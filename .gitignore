@@ -1,0 +1,11 @@
+# Unpacked Godot binaries (auto-extracted offline from tracked Godot_v4.4.1-stable_win64.exe.zip on first click!)
+tools/godot/Godot_v4.4.1-stable_win64.exe
+tools/godot/Godot_v4.4.1-stable_win64_console.exe
+
+# Local machine runtime caches / logs / user settings (auto-created per machine inside workspace)
+tools/godot/appdata/
+tools/godot/localappdata/
+tools/godot/editor_data/
+project/.godot/editor/
+*.log
+*.tmp
