@@ -59,25 +59,14 @@ func setup() -> void:
 	edit_lo.custom_minimum_size.x = 66
 	edit_lo.pressed.connect(edit_loadout_requested.emit)
 
-	add_child(HudStyles.make_label("竞技地图 (1 人 + 5 AI · 先到 15 分)", 12, HudStyles.MENU_PALE))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 5)
-	add_child(grid)
+	add_child(HudStyles.make_label("选择战场（蒙德城实景大地图 / 靶场训练）", 12, HudStyles.MENU_PALE))
 
 	_buttons.resize(Maps.NAMES.size())
-	var grid_max := mini(11, Maps.NAMES.size())
-	for i: int in range(1, grid_max):
-		var btn := HudStyles.make_menu_button(grid, "%02d     %s" % [i, Maps.NAMES[i]], 34, 14)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.pressed.connect(select_map.bind(i))
-		_buttons[i] = btn
-	for i: int in range(grid_max, Maps.NAMES.size()):
-		var feat := HudStyles.make_menu_button(self, "%02d     %s     /     原神实景大地图" % [i, Maps.NAMES[i]], 36, 14)
-		feat.pressed.connect(select_map.bind(i))
-		_buttons[i] = feat
-	_buttons[0] = HudStyles.make_menu_button(self, "自由训练场     /     全武器试枪与跑酷", 34, 14)
+	if Maps.NAMES.size() > 1:
+		var feat := HudStyles.make_menu_button(self, "01     %s     /     原神高清实景大地图 (1 人 + 5 AI)" % Maps.NAMES[1], 56, 16)
+		feat.pressed.connect(select_map.bind(1))
+		_buttons[1] = feat
+	_buttons[0] = HudStyles.make_menu_button(self, "00     自由训练场 (靶场)     /     全武器试枪与跑酷", 50, 15)
 	_buttons[0].pressed.connect(select_map.bind(0))
 
 	_tip = HudStyles.make_label("", 13, HudStyles.MENU_ICE)

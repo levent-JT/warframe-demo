@@ -64,12 +64,12 @@ wargame/
    ├─ materials/                       # 17 个纳西妲主材质、描边与边缘光 .tres
    ├─ assets/
    │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
-   │  ├─ world/mondstadt/              # 原神蒙德城官方烘焙 3D 城池/远景地形 .res + 5 张官方漫反射/地形贴图（VRAM+Mipmaps）
+   │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 49 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 12 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 25 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 149 个运行时 GDScript，按职责组织为 7 个一级目录
+   ├─ shaders/                         # 27 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
+   └─ scripts/                         # 136 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, loadout_manager, tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
       │  └─ audio/   (audio_synth, tactical_sound_bank)
@@ -97,8 +97,7 @@ wargame/
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
       │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
       │  ├─ geometry/ (arena_surface_writer, arena_ramp_builder)
-      │  ├─ maps/    (circuit_stadium, circuit_navigation, circuit_layout_base,
-      │  │            corona, freight, tide, overpass, frost, tunnel, kiln, prism, orbit, nexus, mondstadt, mondstadt_ambient)
+      │  ├─ maps/    (mondstadt, mondstadt_ambient)
       │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
       │  └─ vfx/     (impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
       └─ ui/         (start_overlay, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
@@ -114,7 +113,7 @@ wargame/
 
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
 - `WeaponSpecs.STATS` 汇合 12 把重做武器定义，`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把由 `geometry/` 程序化构建）。所有主副武器涂装由 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一管理（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`，默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
-- `circuit_maps.gd` 按 TAGS 分派布局。场馆和布局共用同一批处理器，导航直接读 Box 和 Ramp 的 AABB，按原高度区间与 0.49 m 余量生成平面网格。
+- `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。瞄具在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
@@ -283,4 +282,5 @@ try {
 | **主界面、10 槽位配装与阵亡换装复活** | 重构开局主菜单为四选项中枢（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四合一配置中心并实装 `TacticalAudio` 主音量/音效音量/静音控制；新增 10 槽位持久化配装系统（`LoadoutManager` + `LoadoutPanel`：自定义方案名、角色、机动与生命、主武器/皮肤/1×瞄具、副武器/皮肤、3D 实时预览）；对局按出战配装切换主副武器，阵亡后弹出 `RespawnOverlay` 允许任选 10 套已保存配装复活 |
 | **防耦合架构重构** | 新增 `AGENTS.md` §3.2 架构解耦红线，全仓消灭跨模块武器/角色硬编码分支与私有成员直访（`hud._start_overlay.*`/`bot._body_col`）；落地多武器通用皮肤描述表（`WeaponSpecs.weapon_skins` + `WeaponSkins.get_skin_descriptor` + `ViewmodelRig.set_weapon_skin`）与 `Roster.showcase_profile` 单真源；抽离 `BowChargeController`、`SmartLockScanner`、`ShowcaseCameraController`、`RivalAiController`、`OfflineMapPanel` 与 `ui/settings/` 4 个独立配置页，统一 `HudStyles` 菜单样式原语，核心协调器体积下降 28%–74% |
 | **Warframe 跑酷 2.0 1:1 复刻** | 完整补齐后空翻（地面右键+S/空中S+翻滚带真实 0.48 m 离地弧线与第三人称展体动作）、侧翻、空中 Aim Glide 3.0s 悬空缓降（平滑抑制上升初速、支持换弹滑翔、Glide-Roll 及与 6.0s 贴墙吸附共享滞空池）、翻滚 0s 地面无缝连滚 + 每滞空段限 1 次 + 75% 减伤、子弹跳 0.45s 内置 CD 与空中跳共享池、20 m/s 重落地硬直与无伤取消、0.50s 滑铲加速 CD 与 HUD 实时滞空条（37/37 120 Hz 无头测试全过） |
-| **全 7 名非标杆角色精修至刻晴/阿哈水准（当前 `main`）** | ① 彻底修复 6 名官方扩展角色（芙宁娜、雷电将军、胡桃、流萤、卡芙卡、黄泉）此前 100% 顶点误绑 `2:Head` 僵直雕像缺陷，逐一重构定制解耦骨骼与布料拓扑（芙宁娜/胡桃/雷电将军/黄泉 `2×6` 双燕尾布片、雷电将军中央统一 7 节麻花辫 `Braid` + 发带同步 + 鬓发、流萤胸骨锚定 `2×5` 蝶翼后摆 + 独立百褶裙推离、卡芙卡 `5×5` 25 关节披肩大衣内外层统一布片），全量重算 15 肢体平滑蒙皮 + 8 握把/扳机指骨 + `CUSTOM1` GPU 防穿插权重 + `boot_support`/`head_support`（保留全部官方 PMX 眨眼向量）；② 纠正旧版通用 `face_sdf.png` 水平极性反转与鼻子偏移问题，基于各角色真实 3D `Face0` 网格逐一烘焙 512×512 3D 对称校准 Face SDF；③ 升级 `official_toon.gdshader` 与 `official_material_builder.gd` 至 Gen-3 肖像级水准（额头刘海投影、鼻尖微影、唇彩高光、各角色专属宝石瞳辉与角膜反光、发冠至发梢渐变、丝绒/绸缎菲涅尔光泽、选择性元素微光与大衣内衬无重影描边）；④ 同步精修纳西妲（新增 `head_support` 冠部防穿地凸包、专属展示站姿、肖像面部细节与四叶草碧瞳增强、内衬赛璐璐着色）；全 9 角色通过 `verify_topology.gd`（0 裂缝/0 翻面）与 `verify_cloth.gd`（全 6 帧率 0 失败、`0.0000 mm` 静置漂移、`0.0000 mm` 布片解耦） |
+| **全 7 名非标杆角色精修至刻晴/阿哈水准** | ① 彻底修复 6 名官方扩展角色（芙宁娜、雷电将军、胡桃、流萤、卡芙卡、黄泉）此前 100% 顶点误绑 `2:Head` 僵直雕像缺陷，逐一重构定制解耦骨骼与布料拓扑（芙宁娜/胡桃/雷电将军/黄泉 `2×6` 双燕尾布片、雷电将军中央统一 7 节麻花辫 `Braid` + 发带同步 + 鬓发、流萤胸骨锚定 `2×5` 蝶翼后摆 + 独立百褶裙推离、卡芙卡 `5×5` 25 关节披肩大衣内外层统一布片），全量重算 15 肢体平滑蒙皮 + 8 握把/扳机指骨 + `CUSTOM1` GPU 防穿插权重 + `boot_support`/`head_support`（保留全部官方 PMX 眨眼向量）；② 纠正旧版通用 `face_sdf.png` 水平极性反转与鼻子偏移问题，基于各角色真实 3D `Face0` 网格逐一烘焙 512×512 3D 对称校准 Face SDF；③ 升级 `official_toon.gdshader` 与 `official_material_builder.gd` 至 Gen-3 肖像级水准（额头刘海投影、鼻尖微影、唇彩高光、各角色专属宝石瞳辉与角膜反光、发冠至发梢渐变、丝绒/绸缎菲涅尔光泽、选择性元素微光与大衣内衬无重影描边）；④ 同步精修纳西妲（新增 `head_support` 冠部防穿地凸包、专属展示站姿、肖像面部细节与四叶草碧瞳增强、内衬赛璐璐着色）；全 9 角色通过 `verify_topology.gd`（0 裂缝/0 翻面）与 `verify_cloth.gd`（全 6 帧率 0 失败、`0.0000 mm` 静置漂移、`0.0000 mm` 布片解耦） |
+| **双图精简与 1.65M 面高清蒙德城完整复原（当前 `main`）** | ① 删除全部 10 张旧程序化竞技场地图（`corona`–`nexus`）及废弃 `circuit_stadium`/`circuit_navigation`/`circuit_layout_base`，收敛为 **`00 训练场（靶场）`** + **`01 蒙德城`** 双地图架构并精简 `OfflineMapPanel` 与 `CircuitTheme`；② 彻底淘汰旧版 10,277 面远景 HLOD 蒙德城（292 KB + 单张 1K 图集），接入官方全细节 **1,649,383 三角面** 高清蒙德城 PMX 资产，重烘焙为 **8 分区视锥裁剪实心建筑块**（`99.990%` Godot CW 朝外法线、C++ `create_trimesh_shape()` 精确碰撞）+ **4 非实心植被/花坛/旗帜/喷泉水体带** + **7 座官方实时旋转风车**（3 座巨型风车 + 4 座城墙塔楼风车）+ **49 张原版 2K/1K 官方 VRAM BC7/BC5 贴图**（WebP 仅 4.67 MB，含官方 `walltrouble_n` 法线与天空岛 `Area_Celestia_SkyIsland`）；③ 新建 `mondstadt_hd.gdshader`（8 类材质物理分型、窗户玻璃高光与路灯微发光）、`mondstadt_foliage.gdshader`（双面 Alpha Scissor、微风摇曳与逆光透射）、`mondstadt_fountain_water.gdshader`（喷泉/风神像水池动态波纹），挖空 `mondstadt_vista.res` 中央旧山包并无缝对接正门果酒湖石桥；④ 基于真实 3D 物理射线烘焙 `mondstadt_nav.res`（3,537 连通多高程格 `-0.03..33.46 m`，8 标志性出生点 `28/28` 互通、全出生点贴地误差 `0.080 m`） |

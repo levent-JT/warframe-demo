@@ -55,8 +55,8 @@ void fragment() {
 	float hz = wave_height(wp + vec2(0.0, eps), t);
 	vec3 wave_n = normalize(vec3((h0 - hx) * 0.55, 1.0, (h0 - hz) * 0.55));
 
-	// Elliptical distance from Mondstadt Island footprint for turquoise shallows & shore foam
-	vec2 island_rel = (wp - vec2(4.0, -4.0)) / vec2(84.0, 114.0);
+	// Elliptical distance from HD Mondstadt Island footprint (X:-72..60, Z:-136..116) for turquoise shallows & shore foam
+	vec2 island_rel = (wp - vec2(-6.0, -10.0)) / vec2(76.0, 130.0);
 	float island_r = length(island_rel);
 	float shallow_t = 1.0 - smoothstep(0.88, 1.55, island_r);
 	float far_t = smoothstep(2.2, 5.2, island_r);

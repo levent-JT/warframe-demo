@@ -9,7 +9,7 @@ Godot 4.4.1 · Windows x64 · Vulkan 1.4 Forward+ · 120 Hz 物理更新
 ## 主界面、自定义配装与角色
 
 启动游戏后进入简洁的**四选项主菜单**（左侧操作栏 + 右侧实时 3D 角色展示棚，支持左键拖动旋转、滚轮缩放、双击复位、主/副武器切换预览与场景切换）：
-- **离线模式**：快速切换当前出战配装，选择 11 张竞技场地图（含原神蒙德城实景大地图）开启 1v5 混战，或进入「自由训练场」体验全部 12 把武器与跑酷。
+- **离线模式**：快速切换当前出战配装，选择 **「01 蒙德城（原神 165 万面高清实景大地图）」** 开启 1v5 混战，或进入 **「00 自由训练场（靶场）」** 体验全部 12 把武器与跑酷。
 - **配装（10 套持久化方案）**：支持自由自定义并保存 **10 套配装方案**（自动写入 `user://wargame_settings.json`），每套配装包含：
   - **出战角色**：原神（刻晴、纳西妲、芙宁娜、雷电将军、胡桃）与崩坏：星穹铁道（阿哈、流萤、卡芙卡、黄泉）共 9 名官方角色；
   - **角色属性**：机动性 `0.7–1.3×` 对应生命上限 `175–25 HP`（另加固定 `100` 护盾）；
@@ -44,19 +44,10 @@ Godot 4.4.1 · Windows x64 · Vulkan 1.4 Forward+ · 120 Hz 物理更新
 
 按 `Esc` 查看得分和地图菜单。选其他地图并点击「结束本局并切图」会清空本局分数，按 `Esc` 直接返回当前对局。训练场保留五个训练区和十个角色靶。
 
-| 地图 | 玩法 |
+| 地图 | 玩法与精度 |
 |---|---|
-| 01 日冕环站 | 中央对坡、双侧高台与中桥下的穿行路线 |
-| 02 双轨货港 | 交错货箱和跨线栈桥 |
-| 03 潮汐泵房 | 四座泵塔、双侧斜坡与水渠 |
-| 04 悬空回廊 | 高低十字桥和桥下的通道 |
-| 05 霜脊阵列 | 高低错落的石柱、连续蹬墙和侧坡 |
-| 06 风洞列车 | 纵向射界与低矮滑铲门 |
-| 07 熔炉工坊 | 环形中庭、大型遮挡物和近战绕后路线 |
-| 08 折光庭院 | 折角外廊、双侧狙击位 |
-| 09 引力天井 | 环绕中柱的螺旋跳台 |
-| 10 零点中枢 | 双入口、多层核心据点 |
-| **11 蒙德城** | **原神实景大地图（170×232 m）**：正门广场、果酒湖大桥、喷泉广场、旋转风车、西风骑士团、风神像广场与西风大教堂立体跑酷与 6 人混战，附 360° 官方提瓦特环湖群山远景与实时地标提示 |
+| **00 自由训练场（靶场）** | 5 个标准跑酷与射击训练区 + 10 个固定/移动角色靶，全 12 把武器随时试枪与打断练习 |
+| **01 蒙德城（高清复原版）** | **165 万三角面原神官方原版高清全城**（49 张 2K/1K VRAM 官方贴图 + 8 分区实心精准碰撞 + 7 座实时旋转风车 + 动态微风花草松树 + 喷泉/风神像水池与果酒湖水体 + 远景天空岛 Celestia 与提瓦特群山）：正门广场、果酒湖大桥、喷泉广场、炼金台与商业街、西风骑士团、风神像广场与西风大教堂全高程立体跑酷与 1v5 混战 |
 
 ## 操作
 
@@ -139,17 +130,17 @@ project/
    ├─ player/                 移动、输入、相机与战斗
    ├─ characters/             layouts/ 骨架、materials/ 材质、rig/ 姿态、cloth/ 布料
    ├─ weapons/                definitions/ 枪械与皮肤、geometry/ 几何、vfx/ 第一人称特效
-   ├─ world/                  maps/ 场馆与十张地图、prefabs/ 预制件、geometry/ 表面、vfx/ 世界特效
+   ├─ world/                  maps/ 高清蒙德城与环境动画、prefabs/ 预制件、geometry/ 表面、vfx/ 世界特效
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 149 个 GDScript、25 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 136 个 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 - [main.gd](project/scripts/main.gd) — 组织场景、对局、角色预览与视口。[反馈路由](project/scripts/core/combat_feedback_router.gd) 随切图重新绑定，[镜头预设与截图](project/scripts/presentation/capture_director.gd) 独立处理。
 - [characters/rig/](project/scripts/characters/rig/) 负责下肢、持枪和展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
 - [parkour_config.gd](project/scripts/core/parkour_config.gd) / [keybind_manager.gd](project/scripts/core/keybind_manager.gd) — 机动性、CS2 鼠标灵敏度与持久化改键。
 - [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) — 子弹跳、滑铲、滑翔翻滚、后空翻/侧翻、贴墙蹬墙与非锁定自动翻越。
-- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — 十张混战地图、训练场与 1v5 电脑对战。
+- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — 靶场 + 高清蒙德城双图管理与 1v5 电脑对战。
 - [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) — 角色骨骼拓扑、单真源投影与动作重定向。
 - [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) / [panel_solver.gd](project/scripts/characters/panel_solver.gd) / [xpbd_cloth.gd](project/scripts/characters/xpbd_cloth.gd) — 裙摆独立按 120 Hz 基准分片，240 Hz XPBD 子步插值采样全身与裙摆碰撞包络。
 - [body_plan.gd](project/scripts/characters/body_plan.gd) / [parkour_pose.gd](project/scripts/characters/parkour_pose.gd) / [ground_stride.gd](project/scripts/characters/ground_stride.gd) / [runner_rig.gd](project/scripts/characters/runner_rig.gd) — 15 关节程序化步态、腾空转体与持枪姿势。
@@ -161,7 +152,7 @@ project/
 - **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
 - **武器与第一人称装备**：12 把重做武器与近战刀完整数据/程序化几何，含第一/第三人称 9 个 GLB（M4、WSP、刀、双瞄具、PEQ-15、战术手部）与 12 张武器/手部 PBR 贴图，以及 AWP M200-幻影专属模型与着色器。
-- **地图与渲染**：训练场 + 11 张竞技场地图（含蒙德城实景大地图）、31 张 2K/512 PBR 场地贴图（已预导入 22 BC7 + 9 BC5）、25 个 Forward+ 着色器与 10 个公共着色器头文件。
+- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、27 个 Forward+ 着色器与 10 个公共着色器头文件。
 
 ### 近期演进
 
