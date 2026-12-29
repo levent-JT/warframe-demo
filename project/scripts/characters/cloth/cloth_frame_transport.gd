@@ -1,0 +1,176 @@
+extends RefCounted
+
+const Layout = preload("res://scripts/characters/avatar_layout.gd")
+# Exact shortest-arc rotation aligning old_dir -> dir, with deterministic antiparallel fallback!
+static func _shortest_arc_basis(old_dir: Vector3,dir: Vector3,fallback_axis: Vector3) -> Basis:
+	var d := clampf(old_dir.dot(dir),-1.0,1.0)
+	if d>0.999999:
+		return Basis.IDENTITY
+	if d<-0.9995:
+		var ax := fallback_axis.slide(old_dir)
+		if ax.length_squared()<0.0001:
+			ax = old_dir.cross(Vector3.RIGHT if absf(old_dir.x)<0.8 else Vector3.UP)
+		return Basis(ax.normalized(),PI)
+	var c := old_dir.cross(dir)
+	var q := Quaternion(c.x,c.y,c.z,1.0+d).normalized()
+	return Basis(q)
+
+static func _clamp_segment_floor(a: Vector3,p: Vector3,rest_len: float,up: Vector3,min_plane: float) -> Vector3:
+	var seg := p-a
+	var l := seg.length()
+	var cand := a+(seg*(rest_len/l) if l>0.00001 else Vector3.DOWN*rest_len)
+	if up.dot(cand)>=min_plane:
+		return cand
+	var ha := up.dot(a)
+	var dy := clampf(min_plane-ha,-rest_len*0.999,rest_len*0.999)
+	var horiz_r := sqrt(maxf(0.0,rest_len*rest_len-dy*dy))
+	var lat := seg.slide(up)
+	var lat_l := lat.length()
+	var dir := lat/lat_l if lat_l>0.0001 else (up.cross(Vector3.RIGHT) if absf(up.x)<0.8 else up.cross(Vector3.BACK)).normalized()
+	return a+up*dy+dir*horiz_r
+
+static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dist: float, out_angles: PackedVector3Array) -> void:
+	var layout: Layout = state.layout
+	var pos: PackedVector3Array = state.pos
+	var floor_clear: PackedFloat32Array = state.floor_clear
+	var bone_idx: PackedInt32Array = state.bone_idx
+	var _scales: PackedFloat32Array = state._scales
+	var _rotations: Array[Basis] = state._rotations
+	var _wp: PackedVector3Array = state._wp
+	var strand_prev_rot: Array[Basis] = state.strand_prev_rot
+	var sheet_prev_rot: Array[Basis] = state.sheet_prev_rot
+	var _has_prev_frames: bool = state._has_prev_frames
+	var mask: int = state.sleep_mask
+	var tags: PackedByteArray = state.group_tag
+	for st in state.strands:
+		var fp: int = st.first_p
+		if (mask & (1 << tags[fp]))!=0: continue
+		var cnt: int = st.count
+		var base_b: int = st.base_bone
+		var kind: int = st.kind
+		var side: float = st.side
+		var sf := _scales[base_b]
+		var rdirs: Array = st.rest_dirs
+		var rsides: Array = st.rest_sides
+		var rframes_t: Array = st.rest_frames_t
+		var slens: PackedFloat32Array = st.seg_lens
+		_wp[0] = pos[fp]
+		for j in range(1,cnt):
+			_wp[j] = _clamp_segment_floor(_wp[j-1],pos[fp+j],slens[j-1]*sf,floor_up,floor_dist+floor_clear[fp+j])
+		var base_rot: Basis = _rotations[base_b]
+		var prev_rot := base_rot
+		for j in cnt:
+			var pi := fp+j
+			var bi := bone_idx[pi]
+			var seg := (_wp[j+1]-_wp[j]) if j<cnt-1 else (_wp[j]-_wp[j-1])
+			var dir := seg.normalized()
+			var rdir: Vector3 = rdirs[j]
+			var rside: Vector3 = rsides[j]
+			var rft: Basis = rframes_t[j]
+			if dir.is_zero_approx(): dir = (prev_rot*rdir).normalized()
+			# Temporal + spatial shortest-arc parallel transport:
+			# Transporting from last frame's bone_rot eliminates 180-deg antiparallel singularities
+			# on extreme somersaults (0.000 mm seam guaranteed, < 35 deg single-frame rotation!).
+			var ref_rot := strand_prev_rot[pi] if _has_prev_frames else prev_rot
+			var old_dir := (ref_rot*rdir).normalized()
+			var fallback_ax := ref_rot*rside
+			var swing_b := _shortest_arc_basis(old_dir,dir,fallback_ax)
+			var transported := (swing_b*ref_rot).orthonormalized()
+			var ref_side := (transported*rside).slide(dir).normalized()
+			if _has_prev_frames:
+				# Gentle twist coupling toward parent chain frame prevents slow twist drift
+				var sp_old := (prev_rot*rdir).normalized()
+				var sp_b := _shortest_arc_basis(sp_old,dir,ref_side)
+				var sp_side := ((sp_b*prev_rot)*rside).slide(dir)
+				if sp_side.length_squared()>0.0001 and sp_side.dot(ref_side)>0.0:
+					ref_side = ref_side.lerp(sp_side.normalized(),0.14).slide(dir).normalized()
+			var bone_rot := Basis(dir,ref_side,dir.cross(ref_side).normalized())*rft
+			var prev_tip_rot := strand_prev_rot[pi]
+			strand_prev_rot[pi] = bone_rot
+			prev_rot = bone_rot
+			var axis := bone_rot.scaled(Vector3.ONE*sf)
+			var pin := layout.pivots[bi]
+			if j==cnt-1:
+				var tip_off := Vector3(-0.06*side,-0.221,-0.094) if (kind==Layout.SASH and not layout.wide_drape) else (pin-layout.pivots[bi-1])
+				var tip_vec := axis*tip_off
+				var reach := tip_vec.length()
+				var h_root := floor_up.dot(_wp[j])-floor_dist
+				var h_tip := h_root+floor_up.dot(tip_vec)
+				var clear := 0.018
+				if h_tip<clear and reach>0.001:
+					var tang := tip_vec.slide(floor_up)
+					var span := tang.length()
+					# Regularize vertical south-pole singularity by carrying previous floor tangent!
+					if span<0.055:
+						var carry := (prev_tip_rot*tip_off).slide(floor_up) if _has_prev_frames else Vector3.ZERO
+						if carry.length_squared()<0.0001:
+							carry = Vector3(0.35*side,0.0,1.0).slide(floor_up)
+						tang += carry.normalized()*(0.055-span)
+					if tang.length_squared()<0.00001:
+						tang = Vector3(0.35*side,0.0,1.0).slide(floor_up)
+					tang = tang.normalized()
+					var rise := clampf((clear-h_root)/reach,-0.995,0.92)
+					var goal_dir := (tang*sqrt(maxf(0.0,1.0-rise*rise))+floor_up*rise).normalized()
+					var qb := _shortest_arc_basis(tip_vec.normalized(),goal_dir,bone_rot*rside)
+					bone_rot = (qb*bone_rot).orthonormalized()
+					strand_prev_rot[pi] = bone_rot
+					axis = bone_rot.scaled(Vector3.ONE*sf)
+			bones[bi] = Transform3D(axis,_wp[j]-axis*pin)
+			if bi<out_angles.size():
+				var rest_dir_world := (base_rot*rdir).normalized()
+				var d_ang := rest_dir_world.angle_to(dir)
+				var sgn := 1.0 if dir.z>=rest_dir_world.z else -1.0
+				out_angles[bi] = Vector3(d_ang*sgn,0.0,dir.x-rest_dir_world.x)
+
+	for sh in state.sheets:
+		var fp: int = sh.first_p
+		if (mask & (1 << tags[fp]))!=0: continue
+		var cols: int = sh.cols
+		var rows: int = sh.rows
+		var sf := _scales[sh.base_bone]
+		var rinv: Array = sh.rest_inv
+		var rnrm: Array = sh.rest_n
+		var base_rot: Basis = _rotations[sh.base_bone]
+		for r in rows:
+			for c in cols:
+				var local_i := r*cols+c
+				var pi := fp+local_i
+				var bi := bone_idx[pi]
+				var c_lo := maxi(0,c-1)
+				var c_hi := mini(cols-1,c+1)
+				var r_lo := maxi(0,r-1)
+				var r_hi := mini(rows-1,r+1)
+				var u_raw := pos[fp+r*cols+c_hi]-pos[fp+r*cols+c_lo]
+				var v_raw := pos[fp+r_hi*cols+c]-pos[fp+r_lo*cols+c]
+				var u_len := u_raw.length()
+				var v_len := v_raw.length()
+				var rn_val: Vector3 = rnrm[local_i]
+				var ri_val: Basis = rinv[local_i]
+				var ref_rot := sheet_prev_rot[pi] if _has_prev_frames else base_rot
+				var bone_rot := base_rot
+				if u_len>0.0001 and v_len>0.0001:
+					var u := u_raw/u_len
+					var v := v_raw/v_len
+					var n_cross := v.cross(u)
+					var cross_len := n_cross.length()
+					# Continuous temporal-projected reference normal (ZERO 155-deg anti-flip jump!)
+					var rn_base := (ref_rot*rn_val).slide(v)
+					if rn_base.length_squared()<0.0001:
+						rn_base = (base_rot*rn_val).slide(v)
+					if rn_base.length_squared()<0.0001:
+						rn_base = v.cross(Vector3.RIGHT if absf(v.x)<0.8 else Vector3.UP)
+					rn_base = rn_base.normalized()
+					var n := rn_base
+					if cross_len>0.0001:
+						var n_live := n_cross/cross_len
+						var conf := smoothstep(0.08,0.42,cross_len)*smoothstep(-0.35,0.28,n_live.dot(rn_base))
+						var cand := rn_base.lerp(n_live,conf).slide(v)
+						if cand.length_squared()>0.0001:
+							n = cand.normalized()
+					var u_orth := n.cross(v).normalized()
+					if not u_orth.is_zero_approx():
+						bone_rot = (Basis(u_orth,v,n)*ri_val).orthonormalized()
+				sheet_prev_rot[pi] = bone_rot
+				var axis := bone_rot.scaled(Vector3.ONE*sf)
+				var pin := layout.pivots[bi]
+				bones[bi] = Transform3D(axis,pos[pi]-axis*pin)

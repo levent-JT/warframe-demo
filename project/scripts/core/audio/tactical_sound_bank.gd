@@ -1,0 +1,87 @@
+extends "res://scripts/core/audio/audio_synth.gd"
+
+# Independent of the scene tree and the selected audio driver.
+func build() -> Dictionary:
+	_rng.seed = SYNTH_SEED
+	var sounds := {}
+	# 1. Bullet Jump
+	var bj := PackedFloat32Array()
+	var bj_n := int(SAMPLE_RATE * 0.36)
+	bj.resize(bj_n)
+	var lp := 0.0; var p1 := 0.0; var p2 := 0.0
+	for i in bj_n:
+		var t := float(i) / SAMPLE_RATE
+		var prog := t / 0.36
+		var env := pow(1.0 - prog, 1.8)
+		p1 += TAU * lerpf(160.0, 36.0, minf(1.0, t * 4.6)) / SAMPLE_RATE
+		p2 += TAU * lerpf(430.0, 940.0, minf(1.0, t * 6.0)) / SAMPLE_RATE
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lp += lerpf(0.08, 0.46, sin(minf(1.0, prog * 2.2) * PI)) * (noise - lp)
+		bj[i] = sin(p1) * 0.68 * pow(1.0 - minf(1.0, t / 0.24), 1.5) + (noise - lp) * 0.44 * env + sin(p2) * 0.14 * pow(1.0 - minf(1.0, t / 0.18), 2.0)
+	sounds["bullet_jump"] = make_wav(bj)
+
+	# 2. Parkour Foley
+	sounds["jump"] = _synth_chirp(0.14, 155.0, 310.0, 0.28, 0.20)
+	sounds["double_jump"] = _synth_chirp(0.16, 250.0, 580.0, 0.36, 0.28)
+	sounds["roll"] = _synth_whoosh(0.24, 0.34, 0.06, 0.50)
+	sounds["slide_start"] = _synth_whoosh(0.18, 0.42, 0.14, 0.42)
+	sounds["wall_latch"] = _synth_chirp(0.08, 680.0, 260.0, 0.36, 0.10)
+	sounds["mantle"] = _synth_chirp(0.11, 180.0, 460.0, 0.30, 0.24)
+	sounds["footstep"] = _synth_impact(0.07, 120.0, 48.0, 0.26)
+	sounds["land_soft"] = _synth_impact(0.10, 95.0, 36.0, 0.45)
+	sounds["land_hard"] = _synth_impact(0.26, 125.0, 26.0, 0.85)
+
+	# Wall Hop
+	var wh := PackedFloat32Array(); var wh_n := int(SAMPLE_RATE * 0.12); wh.resize(wh_n)
+	var wh_p := 0.0
+	for i in wh_n:
+		var t := float(i) / SAMPLE_RATE
+		var env := pow(1.0 - t / 0.12, 2.2)
+		wh_p += TAU * lerpf(380.0, 125.0, t / 0.12) / SAMPLE_RATE
+		wh[i] = ((1.0 if sin(wh_p) >= 0.0 else -1.0) * 0.28 + _rng.randf_range(-1.0, 1.0) * 0.36) * env
+	sounds["wall_hop"] = make_wav(wh)
+
+	# Melee Swings & Ground Slam
+	sounds["melee_swing"] = _synth_blade(0.16, 1620.0, 420.0, 0.54)
+	sounds["melee_spin"] = _synth_blade(0.26, 2150.0, 380.0, 0.70)
+	sounds["slam_impact"] = make_wav(_add_arena_reverb(_synth_impact_raw(0.36, 150.0, 22.0, 0.98), 0.30, 0.42))
+
+	# ==========================================================================
+	# LAYERED AAA GUNSHOTS (Supersonic Crack + Sub Body + Bolt Clack + Concrete Echo!)
+	# ==========================================================================
+
+	sounds["rifle_shot"] = _report(64.0, 206.0, 25.0, 1.15, 0.021, 0.41)
+	sounds["shotgun_shot"] = _report(42.0, 126.0, 13.0, 1.28, 0.040, 0.58)
+	sounds["smg_shot"] = _report(88.0, 226.0, 43.0, 0.86, 0.014, 0.24)
+	sounds["brass"] = _resonance(2430.0, 37.0, 0.38, 0.066)
+	# Mechanical Foley
+	sounds["pump_rack"] = _synth_mechanical_double(0.32, 690.0, 1240.0)
+	sounds["reload_out"] = _synth_chirp(0.09, 580.0, 290.0, 0.28, 0.18)
+	sounds["reload_in"] = _synth_chirp(0.10, 320.0, 760.0, 0.34, 0.22)
+	sounds["reload_bolt"] = _synth_mechanical_double(0.16, 1180.0, 1650.0)
+	sounds["weapon_swap"] = _synth_whoosh(0.11, 0.38, 0.12, 0.28)
+	sounds["dry_fire"] = _synth_chirp(0.035, 1900.0, 900.0, 0.25, 0.15)
+
+	# Material Bullet Impacts
+	sounds["impact_concrete"] = _synth_impact(0.14, 470.0, 82.0, 0.66)
+	sounds["impact_metal"] = _resonance(1070.0, 30.0, 0.86)
+	sounds["hitmarker"] = _resonance(1450.0, 78.0, 0.55)
+	sounds["cancel_click"] = _synth_chirp(0.042, 980.0, 1520.0, 0.20, 0.0)
+	sounds["headshot_dink"] = _resonance(1980.0, 26.0, 0.69)
+	sounds["kill_hitmarker"] = _resonance(770.0, 24.0, 0.48, 0.057)
+
+	# Continuous loops
+	var sl := PackedFloat32Array(); sl.resize(SAMPLE_RATE)
+	var f1 := 0.0; var f2 := 0.0
+	for i in SAMPLE_RATE:
+		var r := _rng.randf_range(-1.0, 1.0)
+		f1 += 0.24 * (r - f1); f2 += 0.06 * (f1 - f2)
+		sl[i] = (f1 - f2) * 0.75
+	sounds["slide_loop"] = make_wav(sl, true)
+
+	var gl := PackedFloat32Array(); var gl_n := int(SAMPLE_RATE * 0.5); gl.resize(gl_n)
+	for i in gl_n:
+		var t := float(i) / SAMPLE_RATE
+		gl[i] = sin(TAU * 144.0 * t) * 0.35 + sin(TAU * 288.0 * t) * 0.14
+	sounds["glide_loop"] = make_wav(gl, true)
+	return sounds

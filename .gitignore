@@ -7,5 +7,7 @@ tools/godot/appdata/
 tools/godot/localappdata/
 tools/godot/editor_data/
 project/.godot/editor/
+project/.godot/exported/
+dist/
 *.log
 *.tmp

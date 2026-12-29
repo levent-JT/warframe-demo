@@ -1,0 +1,13 @@
+﻿Arena 2K PBR Texture Pack Attribution (CC0 1.0 Universal Public Domain)
+Source: Poly Haven (https://polyhaven.com/textures)
+Assets used (2K Diffuse color-calibrated for clean architectural arena lighting + untouched nor_gl + arm):
+- concrete_panels -> concrete_panel_*
+- white_plaster_02 -> white_plaster_*
+- square_floor -> plaza_floor_*
+- floor_tiles_08 -> plaza_pad_*
+- anti_skid_tiles -> tactile_ramp_*
+- ribbed_concrete_wall -> wall_grip_*
+- blue_metal_plate -> metal_panel_* (and darkened albedo variant dark_steel_albedo)
+- dashed_anti_skid_tiles -> grate_deck_*
+skyline_facade_* (including dusk/night variant skyline_dark_albedo) and chevron_* (512x512) are original project-generated assets.
+Total: 31 arena textures (20 2K Albedo/ARM + 2 512x512 Chevron compressed as BC7, 9 2K OpenGL Normals compressed as BC5).

@@ -7,7 +7,7 @@ config_version=5
 
 config/name="WARGAME // Parkour 2.0 FPS"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.4", "Mobile")
+config/features=PackedStringArray("4.4", "Forward Plus")
 
 [display]
 
@@ -15,7 +15,7 @@ window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/vsync/vsync_mode=3
+window/vsync/vsync_mode=1
 
 [input]
 
@@ -56,11 +56,14 @@ common/max_physics_steps_per_frame=8
 
 [rendering]
 
-renderer/rendering_method="mobile"
-anti_aliasing/quality/msaa_3d=0
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/16_bits=true
+scaling_3d/scale=1.33
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+textures/default_filters/anisotropic_filtering_level=3
 textures/vram_compression/import_etc2_astc=false
 
 [shader_globals]

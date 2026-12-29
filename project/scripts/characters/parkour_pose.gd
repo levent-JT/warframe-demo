@@ -1,0 +1,366 @@
+extends RefCounted
+
+# Continuous pose controls on the physics clock. An impulse owns a short
+# animation envelope, never the player's input or their movement state.
+var crouch := Vector2.ZERO
+var slide := Vector2.ZERO
+var flight := Vector2.ZERO
+var glide := Vector2.ZERO
+var glide_vel := Vector2.ZERO
+var _glide_x := Vector2.ZERO
+var _glide_z := Vector2.ZERO
+var wall := Vector2.ZERO
+var wall_latch := 0.0
+var wall_dash := 0.0
+var wall_climb := 0.0
+var wall_local_n := Vector3.ZERO
+var wall_distance := 0.0
+var hop_parity := 1.0
+var wall_step := 0.0
+var _dash := Vector2.ZERO
+var _climb := Vector2.ZERO
+var _step := Vector2.ZERO
+var _wall_n := Vector3.ZERO
+var _wall_point := Vector3.ZERO
+var kick := Vector2.ZERO
+var landing := Vector2.ZERO
+var bank := Vector2.ZERO
+var brake := Vector2.ZERO
+var anticipation := 0.0
+var launch_time := 2.0
+const MIN_SHORT_SECONDS := 0.24
+var launch_duration := 0.38
+var launch_pitch := 0.0
+var launch_local_dir := Vector3.FORWARD
+var launch_turn := 0.0
+var launch_recovery := 0.0
+var launch := 0.0
+var second_time := 2.0
+var hop_time := 2.0
+var roll_time := 2.0
+var roll_duration := 0.34
+var roll := 0.0
+var roll_direction := Vector3.FORWARD
+var roll_kind := "FORWARD"
+var mantle := Vector2.ZERO
+const FLIP_DURATION := 0.34
+var flip_angle := 0.0
+var flip_tuck := 0.0
+var _flip_time := 2.0
+var _flip_interrupted := false
+var _flip_from := 0.0
+var _flip_age := 0.0
+var wall_sign := 1.0
+var lead := 1.0
+var scissor := 0.0
+var extend := 0.0
+var hop := 0.0
+var ascent := 0.0
+var descent := 0.0
+var landing_side := 1.0
+var relaxed := Vector2.ZERO
+var jog := Vector2.ZERO
+var action := Vector2.ZERO
+var recovery := 0.0
+var firing := 0.0
+var drift := 0.0
+var shoulder_turn := Vector2.ZERO
+var gaze := Vector2.ZERO
+var carry_turn := Vector2.ZERO
+var heave := Vector2.ZERO
+var wrist_load := Vector2.ZERO
+var _tracked := false
+var _heading := 0.0
+var _prev_v := Vector3.ZERO
+var _was_air := false
+var _can_double := true
+var spin_angle := 0.0
+var chest_spin := 0.0
+var _spinning := false
+var _spin_rate := 0.0
+var _release_from := 0.0
+var _release_end := 0.0
+var _release_age := 1.0
+var _last_roll := 0.0
+var _launch_pending := false
+var _launch_dir := Vector3.ZERO
+var _hop_pending := false
+var _short := false
+var _bank_only := false
+var _bank_start := 0.0
+var _bank_angle := 0.0
+var _handoff_weight := 0.0
+var _interrupted := false
+var _floor := PhysicsRayQueryParameters3D.new()
+
+func _init() -> void:
+	_floor.collision_mask = 1
+
+# Exact damped spring for a constant goal. Keep the incoming derivative on
+# reversals, including a slide that is cancelled halfway into a jump.
+static func follow(state: Vector2, goal: float, rate: float, dt: float) -> Vector2:
+	var offset := state.x-goal
+	var b := state.y+offset*rate
+	var decay := exp(-rate*dt)
+	return Vector2(goal+(offset+dt*b)*decay,(state.y-dt*rate*b)*decay)
+
+static func pulse(time: float, peak: float, fade: float, end: float) -> float:
+	return smoothstep(0,peak,time)*(1.0-smoothstep(fade,end,time))
+
+# Events survive same-tick state changes, such as jump + roll or a
+# wall push while holding aim. A state name cannot represent both.
+func launched(dir: Vector3) -> void:
+	_launch_pending = true
+	_launch_dir = dir.normalized()
+
+func pushed() -> void:
+	_hop_pending = true
+
+func _launch_pose(p: PlayerController,frame: Basis,dt: float,rolling: bool,jumping: bool) -> void:
+	if _launch_pending:
+		launch_time = 0.
+		launch_pitch = asin(clampf(_launch_dir.y,-1.,1.))
+		var hang := 2.*maxf(0.,p.velocity.y)/p.config.gravity
+		_short = not _was_air and hang<.315
+		# The action has a minimum duration even when the capsule touches
+		# down early. Landing and air link input remain on the physics clock.
+		launch_duration = clampf(hang, MIN_SHORT_SECONDS, 0.34) if _short else clampf(0.86 * hang, 0.38, 0.54)
+		_bank_only = false
+		_interrupted = false
+		launch = 0.
+		launch_turn = 0.
+		launch_recovery = 0.
+	if launch_time>launch_duration+.16:
+		return
+	# A low arc still spins. Only an actual overhead collision or an
+	# immediate roll substitutes a bank. Other links take over on this tick.
+	var ceiling := p.is_on_ceiling() and launch_time<.08
+	var cancel := jumping or rolling or _hop_pending or p.locomotion in ["AIM_GLIDE","WALL_LATCH"]
+	if not _interrupted and (ceiling or cancel):
+		_interrupted = true
+		_bank_only = ceiling or (rolling and launch_time<.044)
+		_bank_start = launch_time
+		_bank_angle = wrapf(launch_turn-launch_recovery,-PI,PI)
+		_handoff_weight = launch
+		launch_recovery = 0.
+	launch_time += dt
+	if launch_time>launch_duration+.16:
+		launch = 0.
+		launch_turn = 0.
+		launch_recovery = 0.
+		return
+	# The launcher reports a world-space vector. Counter-rotate mouse yaw
+	# throughout the dive so looking aside cannot steer the twist axis.
+	launch_local_dir = frame*_launch_dir
+	if _interrupted:
+		var handoff := launch_time-_bank_start
+		var release := 1.-smoothstep(0.,.105+.035*absf(_bank_angle),handoff)
+		launch_turn = _bank_angle*release
+		launch = _handoff_weight*(1.-smoothstep(0.,.115,handoff))
+		if _bank_only:
+			launch_turn -= .58*pulse(handoff,.09,.11,.27)
+		return
+	var phase := minf(1.,launch_time/launch_duration)
+	launch = pulse(phase,.16,.64,1.)
+	# Keep the extra quarter turn through the end of the spin. Recover
+	# from the side-on pose without snapping the pelvis back by 90 degrees.
+	launch_turn = 1.25*TAU*pow(phase,.72)
+	launch_recovery = .25*TAU*smoothstep(0.,.16,launch_time-launch_duration)
+
+func _wall_pose(p: PlayerController,frame: Basis,dt: float,airborne: bool) -> void:
+	var solver := p.movement.wall
+	var mode := solver.wall_action if airborne else "NONE"
+	if mode!="NONE" and not solver.wall_contact_normal.is_zero_approx():
+		_wall_n = solver.wall_contact_normal.normalized()
+		_wall_point = solver.wall_contact_point
+		hop_parity = solver.wall_hop_parity
+	wall_local_n = frame*_wall_n
+	wall_distance = _wall_n.dot(p.global_position-_wall_point)
+	if absf(wall_local_n.x)>.18:
+		wall_sign = -signf(wall_local_n.x)
+	_dash = follow(_dash,float(mode=="DASH"),41.,dt)
+	_climb = follow(_climb,float(mode=="CLIMB"),41.,dt)
+	wall = follow(wall,float(mode=="LATCH"),34.,dt)
+	_step = follow(_step,hop_parity,48.,dt)
+	wall_latch = wall.x
+	wall_dash = _dash.x
+	wall_climb = _climb.x
+	wall_step = _step.x
+
+func _release_angle(duration: float) -> float:
+	var t := minf(_release_age/duration,1.0)
+	return lerpf(_release_from,_release_end,smoothstep(0.0,1.0,t)) + _spin_rate*duration*t*(1.0-t)*(1.0-t)
+
+func _advance_spin(p: PlayerController, dt: float) -> void:
+	if p.combat == "MELEE_SPIN":
+		var duration := maxf(p.combat_duration,0.01)
+		var t := clampf(p.combat_timer/duration,0.0,1.0)
+		spin_angle = TAU*smoothstep(0.0,1.0,t)
+		chest_spin = spin_angle
+		_spin_rate = TAU*6.0*t*(1.0-t)/duration
+		_spinning = true
+		return
+	if _spinning:
+		_spinning = false
+		_release_age = 0.0
+		_release_from = spin_angle
+		_release_end = TAU if spin_angle+_spin_rate*0.026 > PI else 0.0
+	_release_age += dt
+	if _release_age < 0.128:
+		spin_angle = _release_angle(0.128)
+		chest_spin = _release_angle(0.092)
+	else:
+		spin_angle = 0.0
+		chest_spin = 0.0
+
+func _advance_flip(p: PlayerController, dt: float, airborne: bool, jumping: bool, rolling: bool) -> void:
+	if jumping:
+		_flip_time = 0.0
+		_flip_interrupted = false
+		_flip_from = 0.0
+		_flip_age = 0.0
+	if _flip_time >= FLIP_DURATION + 0.16:
+		flip_angle = 0.0
+		flip_tuck = 0.0
+		return
+	var cancel := (not airborne) or rolling or _hop_pending or _launch_pending or p.locomotion in ["AIM_GLIDE", "WALL_LATCH", "MANTLE"]
+	if not _flip_interrupted and cancel:
+		_flip_interrupted = true
+		_flip_from = wrapf(flip_angle, -PI, PI)
+		_flip_age = 0.0
+	_flip_time += dt
+	if _flip_interrupted:
+		_flip_age += dt
+		var dur := 0.095 + 0.030 * absf(_flip_from)
+		if _flip_age >= dur:
+			flip_angle = 0.0
+			flip_tuck = 0.0
+			_flip_time = FLIP_DURATION + 0.2
+		else:
+			var rem := 1.0 - smoothstep(0.0, dur, _flip_age)
+			flip_angle = _flip_from * rem
+			flip_tuck *= rem
+		return
+	var phase := clampf(_flip_time / FLIP_DURATION, 0.0, 1.0)
+	if phase >= 1.0:
+		flip_angle = 0.0
+		flip_tuck = 0.0
+		_flip_time = FLIP_DURATION + 0.2
+	else:
+		flip_angle = TAU * smoothstep(0.0, 1.0, phase)
+		flip_tuck = sin(PI * phase)
+
+func advance(p: PlayerController,dt: float,foot_phase: float) -> void:
+	_advance_spin(p,dt)
+	var airborne := not p.is_on_floor()
+	var state := p.locomotion
+	if not _tracked:
+		_heading = p.yaw
+		_prev_v = p.velocity
+		_tracked = true
+	var frame := Basis(Vector3.UP,-p.yaw)
+	var local := frame*p.velocity
+	var acceleration := frame*(p.velocity-_prev_v)/maxf(dt,0.0001)
+	var jumping := _can_double and not p.double_jump_available and airborne
+	var wall_jump := _hop_pending
+	var rolling := p.roll_timer>_last_roll
+	if airborne and not _was_air:
+		lead = 1.0 if foot_phase<0.5 else -1.0
+		recovery = 0.0
+	_launch_pose(p,frame,dt,rolling,jumping)
+	_advance_flip(p,dt,airborne,jumping,rolling)
+	_wall_pose(p,frame,dt,airborne)
+	if jumping:
+		second_time = 0.0
+	if wall_jump:
+		hop_time = 0.0
+	if _last_roll > dt*1.5 and p.roll_timer <= 0.0:
+		roll_time = roll_duration
+	if rolling:
+		roll_time = 0.0
+		roll_duration = p.config.roll_duration
+		roll_direction = p.movement.maneuvers.roll_direction
+		roll_kind = p.roll_kind
+	if not airborne and _was_air:
+		var impact := smoothstep(1.8,20.0,-_prev_v.y)
+		landing.y += (1.95+impact*7.5)*(1.0-slide.x)
+		landing_side = lead
+		recovery = 1.0
+	second_time += dt
+	roll_time += dt
+	hop_time += dt
+	roll = roll_time/roll_duration if roll_time<roll_duration else 0.0
+	var approach := 0.0
+	if airborne and local.y< -0.5 and state!="WALL_LATCH":
+		var ahead := p.velocity*0.054
+		_floor.from = p.global_position+Vector3(ahead.x,0.18,ahead.z)
+		_floor.to = _floor.from+Vector3.DOWN*(0.68-local.y*0.14)
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(_floor)
+		if not hit.is_empty() and hit.normal.y>0.48:
+			var gap := maxf(0.0,p.global_position.y-hit.position.y)
+			var eta := (sqrt(local.y*local.y+2.0*p.config.gravity*gap)+local.y)/p.config.gravity
+			approach = 1.0-smoothstep(0.012,0.15,eta)
+	# Keep reaching through contact. Retracting as soon as the collision
+	# reports floor made the feet spring upwards for two or three frames.
+	if airborne:
+		anticipation = lerpf(anticipation,approach,1.0-exp(-39*dt))
+	else:
+		anticipation = maxf(anticipation,flight.x)
+		anticipation *= exp(-7*dt)
+	recovery = maxf(0.0,recovery-dt*6.0)
+	# Look into a turn first. A heavier chest and the lowered weapon catch
+	# up independently, even when the next turn reverses before settling.
+	var delta_yaw := angle_difference(p.yaw,_heading)
+	var turning := clampf(delta_yaw/maxf(dt,0.0001),-6.0,6.0)
+	drift = clampf((drift+delta_yaw)*exp(-13.0*dt),-0.44,0.44)
+	shoulder_turn = follow(shoulder_turn,turning*0.036,35.0,dt)
+	gaze = follow(gaze,turning*0.012,65.0,dt)
+	carry_turn = follow(carry_turn,turning*0.052,26.0,dt)
+	_heading = p.yaw
+	if p.recoil_kick>0.025 or p.input_buf.is_fire_held():
+		firing = 0.24
+	firing = maxf(0.0,firing-dt)
+	var aiming := p.cam_rig.wants_ads(p.input_buf.is_aim_held()) or p.ads_blend>0.05 or firing>0.0 or p.reload_timer>0
+	# Regular RUN uses a smooth two-handed low-ready jog (both hands firmly on rifle);
+	# SPRINT transitions cleanly into athletic one-handed carry + full arm swing!
+	var h_speed := p.get_horizontal_speed()
+	var sprint_lo := p.config.walk_speed * 1.06
+	var sprint_hi := maxf(sprint_lo + 0.5, p.config.sprint_speed * 0.92)
+	var run := smoothstep(sprint_lo, sprint_hi, h_speed) if state == "SPRINT" else 0.0
+	var jog_goal := smoothstep(1.2, 4.4, h_speed) if (state == "RUN" and not airborne and not p.crouching and p.combat == "NONE") else 0.0
+	jog = follow(jog, 0.0 if (aiming or run > 0.01) else jog_goal, 48.0 if aiming else 19.0, dt)
+	# The tucked pose already owns the wrist at mid-roll. Prepare its
+	# airborne exit now, avoiding a brief grab and release of the foregrip.
+	var spread := 1. if state!="ROLL" else smoothstep(.36,.63,roll)
+	var open := maxf(run,.80*spread if airborne else 0.)
+	relaxed = follow(relaxed,0.0 if aiming else open,48 if aiming else 21,dt)
+	action = follow(action,float(airborne or state in ["SLIDE","ROLL"]),32,dt)
+	var low := (p.crouching and state!="ROLL" and not airborne) or state=="HARD_LAND" or p.combat=="MELEE_SLAM_RECOVERY"
+	slide = follow(slide,float(state=="SLIDE"),27.0 if not airborne else 32.0,dt)
+	crouch = follow(crouch,float(low),32.0,dt)
+	flight = follow(flight,float(airborne and state!="MANTLE"),31.0 if airborne else 38.0,dt)
+	glide = follow(glide,float(state=="AIM_GLIDE" or (state=="ROLL" and p.roll_gliding)),23.0,dt)
+	mantle = follow(mantle,float(state=="MANTLE"),36.0,dt)
+	_glide_x = follow(_glide_x,clampf(local.x / 9.0, -1.0, 1.0),26.,dt)
+	_glide_z = follow(_glide_z,clampf(local.z / 9.0, -1.0, 1.0),26.,dt)
+	glide_vel = Vector2(_glide_x.x,_glide_z.x)
+	kick = follow(kick,float(state=="AIR_SLIDE" or (airborne and p.crouching and state=="AIR" and h_speed>7.0)),28,dt)
+	landing = follow(landing,0.0,18.0,dt)
+	bank = follow(bank,clampf(local.x*0.015+acceleration.x*0.0005,-0.28,0.28),17.0,dt)
+	brake = follow(brake,clampf(acceleration.z*0.0024,-0.20,0.22),19.0,dt)
+	# The pelvis accepts the impact first. Weight reaches the sternum,
+	# then the hands. An upward impulse also briefly loads the wrists.
+	var strain := landing.x*1.45+brake.x*0.38+ascent*0.076
+	heave = follow(heave,strain,42.0,dt)
+	wrist_load = follow(wrist_load,strain,29.0,dt)
+	ascent = lerpf(ascent,smoothstep(-1,9,local.y),1.0-exp(-16*dt))
+	descent = lerpf(descent,smoothstep(0,13,-local.y),1.0-exp(-15*dt))
+	scissor = pulse(second_time,0.145,0.18,0.47)
+	extend = pulse(second_time,0.058,0.076,0.21)
+	hop = pulse(hop_time,0.065,0.082,0.32)
+	_prev_v = p.velocity
+	_was_air = airborne
+	_last_roll = p.roll_timer
+	_launch_pending = false
+	_hop_pending = false
+	_can_double = p.double_jump_available

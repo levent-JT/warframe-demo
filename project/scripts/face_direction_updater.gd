@@ -20,6 +20,6 @@ func _process(_delta: float) -> void:
 		return
 	var pose := _skeleton.get_bone_global_pose(_head_bone)
 	var dir := (_skeleton.global_transform.basis * pose.basis.orthonormalized() * head_direction).normalized()
-	for mat in face_materials:
+	for mat: ShaderMaterial in face_materials:
 		if mat:
 			mat.set_shader_parameter(&"face_direction", dir)

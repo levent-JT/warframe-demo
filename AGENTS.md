@@ -1,0 +1,240 @@
+# WARGAME — 项目上下文与 Agent 协作手册
+
+> 本文档是仓库的持久化工程上下文与协作规范。任何新会话或外部 Agent（Antigravity / Codex / Qoder / DSH 等）在改动代码、调试或推送前，均应先阅读本文档，并在重大变更后同步维护。
+
+## 1. 协作与调试硬规则（最高优先级）
+
+1. **禁止擅自弹出可见窗口（无打扰调试铁律）**
+   - 日常调试、脚本验证、回归测试、语法与资源检查 **一律使用无头无声模式**：
+     ```powershell
+     & ".\tools\godot\Godot_v4.4.1-stable_win64_console.exe" --path project --headless --audio-driver Dummy ...
+     ```
+   - **严禁**未经用户明确许可启动任何可见的 Godot GUI / Vulkan 桌面窗口，避免抢占焦点、打断用户正常操作。
+   - 凡确实依赖真实 Vulkan 图形设备的任务（视觉截图/录屏 `inspect_*.gd`、GPU 碰撞探针 `--gpu-contacts`、贴墙像素检查 `verify_walls.gd`、图形基准 `bench.gd`、或读取 FBX 眼部 BlendShape 的 `bake_avatars.gd`），**必须先向用户说明原因并征得同意**后再执行；执行完毕后确认无残留窗口或后台进程。
+
+2. **仓库洁净与零残留原则**
+   - 本仓库定位为「克隆/下载后双击即玩」的干净工程。**严禁提交**预览截图或录屏（`.jpg`/`.png`/`.mjpg`/`.mp4`）、一次性排查/验证脚本、临时日志或中间产物。
+   - 临时提取或编写的辅助脚本必须落盘在系统临时目录（`%TEMP%`），并在 `try { ... } finally { Remove-Item -Force }` 中用完即删。提交前确保 `git status --short` 仅包含预期变更。
+
+3. **环境变量与便携引擎隔离红线**
+   - 运行便携版 Godot 时，**仅重定向** `APPDATA` 与 `LOCALAPPDATA` 至工作区内的 `tools/godot/appdata` 与 `tools/godot/localappdata`（与 `启动试玩.bat` 保持一致）。
+   - **严禁将 `USERPROFILE` 覆盖指向 `tools/godot`**，否则 Git/Shell 或其他本机工具会在 `tools/godot/` 下生成 `.bashrc`、`.git-ai`、`.copilot`、`.vscode` 等污染目录甚至拉起常驻进程。
+
+4. **工作区边界与直玩完整性**
+   - 所有下载的依赖、素材、模型、工具链必须严格限制在当前工作区目录内，便于整包清理或直接分发。
+   - 保持根目录 [启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip` 离线首次自动解压启动链路完整可用。
+
+5. **上下文文档同步维护**
+   - 每当发生架构调整、角色/布料拓扑升级、武器增删、核心键位/参数变更或新增协作约束时，必须同步更新本文件（`AGENTS.md`）与 [README.md](README.md) 并推送至远端 `origin/main`。
+
+---
+
+## 2. 项目定位、运行环境与核心手感基准
+
+- **目标定位**：Warframe Parkour 2.0 机动体系（滑铲、子弹跳、二段跳、空中翻滚、空中瞄准滑翔、蹬墙跳/贴墙吸附、近战连斩/旋风斩/下砸及随时打断）结合干净明快的现代化竞技场画风（参考 THE FINALS / Fortnite）与二次元高精角色。目标运行平台为高帧率 Windows x64 桌面端（9800X3D + RTX 5080）。
+- **远程仓库**：`https://github.com/levent-JT/warframe-demo`（分支 `main`）。
+- **引擎与渲染**：
+  - Godot **4.4.1 Stable**（Windows x64 便携包内置），渲染后端 **`forward_plus`（Vulkan 1.4）**，主场景 `res://scenes/main.tscn`。
+  - 物理更新 **120 Hz**（`physics_ticks_per_second=120`，`physics_jitter_fix=0.0`，`max_physics_steps_per_frame=8`）；`physics_interpolation=false`，仅对相机位置插值，鼠标转镜保持渲染时钟 0 延迟。
+  - 两档画质（`GraphicsQuality`）：
+    - **`0` 性能**：100% 原生清晰 3D 渲染比例、FXAA（关闭 MSAA 与 SSAO/SSIL/Glow）、2048 2-split 柔影（72 m）、流畅档角色网格（`*_play.res`），依然全额启用 2K VRAM 压缩（BC7/BC5）高清 PBR 地图材质包（共用 ORM 贴图，保留烘焙 AO）。
+    - **`1` 满配（默认）**：133% 超采样、4× MSAA + FXAA、8192 4-split 高级柔影（140 m）、高质量 SSAO + 中等 SSIL 实时全局间接光、Screen-Blend 辉光、高精档角色网格（`*_detail.res`）、第一人称武器视口 4× MSAA。
+- **用户偏好与不可擅改的默认控制**：
+  - `Alt`：按住蹲下 / 地面滑铲 / 空中滑铲（`C` 切换蹲姿）；在蹲下、地面滑铲或空中滑铲期间按 `Space` 触发子弹跳（先跳后按 `Alt` 触发空中滑铲，不抢拍误触发子弹跳）；
+  - `Ctrl`：翻滚（地面 / 空中 0 ms 延迟）；
+  - `Space`：跳跃 / 二段跳 / 贴墙按住连续蹬墙；`Right Click`：瞄准 / 空中滑翔 / 贴墙吸附；
+  - `E`：近战连斩 / 地面及空中滑铲旋风斩 / 空中下砸（开火可瞬时打断）；`F` 切第三/第一人称、`Q` 左右换肩、`V` 切换自动冲刺；
+  - **CS2 标准鼠标灵敏度**：`m_yaw = 0.022°/count`，垂直基准 FOV 支持 `65°–120°`（默认 `74°`，对应 16:9 原生 `106.26°` HFOV），冲刺/子弹跳 FOV 动态加成不影响腰射转向比，开镜按 `(ads_vfov / base_vfov) * cs_zoom_ratio` 平滑缩放；
+  - 所有键位与参数持久化于 `user://wargame_settings.json`（即 `tools/godot/appdata/` 下），支持全键盘键、鼠标侧键（MB4/MB5）改键以及清空不绑定（`type="none"`）。
+
+---
+
+## 3. 代码架构与目录地图
+
+```text
+wargame/
+├─ AGENTS.md                           # 本文件：项目上下文与协作规范
+├─ README.md                           # 面向玩家的试玩与特性说明
+├─ 启动试玩.bat / 打开Godot编辑器.bat / 构建发布包.bat  # Windows 一键离线解压启动、编辑器与轻量 Release 导出入口
+├─ tools/godot/
+│  └─ Godot_v4.4.1-stable_win64.exe.zip # 随仓分发的便携引擎压缩包（解压后 .exe 与 appdata 已 gitignore）
+└─ project/
+   ├─ project.godot                    # 引擎配置（Forward+, 120 Hz, 8192 阴影）
+   ├─ scenes/                          # main.tscn 与 nahida.tscn
+   ├─ materials/                       # 17 个纳西妲主材质、描边与边缘光 .tres
+   ├─ assets/
+   │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
+   │  ├─ world/mondstadt/              # 原神蒙德城官方烘焙 3D 城池/远景地形 .res + 5 张官方漫反射/地形贴图（VRAM+Mipmaps）
+   │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
+   │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 11 个 GLB 与 12 张 PBR 贴图
+   │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
+   ├─ shaders/                         # 25 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
+   └─ scripts/                         # 135 个运行时 GDScript，按职责组织为 7 个一级目录
+      ├─ main.gd / face_direction_updater.gd
+      ├─ core/       (parkour_config, keybind_manager, tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
+      │  └─ audio/   (audio_synth, tactical_sound_bank)
+      ├─ presentation/ (capture_director)
+      ├─ player/     (player_controller, parkour_movement, parkour_maneuvers, wall_parkour_solver, ledge_mantle_solver,
+      │               player_camera_rig, player_input_buffer, weapon_combat, ballistics_solver, melee_combat, combat_feedback)
+      ├─ characters/ (roster, avatar_layout, body_plan, playable_avatar, character_registry, character_visual_rig,
+      │               avatar_material_library, fitting_stage, runner_rig, runner_ik, runner_pose_buffer,
+      │               parkour_pose, ground_stride, character_animator, character_fx,
+      │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
+      │               arena_rival, target_bot, damage_popup_pool)
+      │  ├─ cloth/   (cloth_collision, cloth_frame_transport, secondary_chain_solver)
+      │  ├─ rig/     (runner_weapon_pose, runner_lower_body, runner_showcase)
+      │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
+      │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
+      ├─ weapons/    (weapon_specs, weapon_model_factory, weapon_materials, weapon_animator,
+      │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
+      │               viewmodel_rig, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
+      │  ├─ definitions/ (standard_weapons, special_weapons, weapon_skins)
+      │  ├─ geometry/ (weapon_components, blade_geometry, warden_geometry, chime_geometry,
+      │  │             lance_geometry, kite_geometry, triad_geometry, breach_geometry, cyclone_geometry, loom_geometry)
+      │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
+      ├─ world/      (circuit_maps, circuit_theme, offline_round, world_builder, arena_layout, arena_prefabs,
+      │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
+      │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
+      │  ├─ geometry/ (arena_surface_writer, arena_ramp_builder)
+      │  ├─ maps/    (circuit_stadium, circuit_navigation, circuit_layout_base,
+      │  │            corona, freight, tide, overpass, frost, tunnel, kiln, prism, orbit, nexus, mondstadt, mondstadt_ambient)
+      │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
+      │  └─ vfx/     (impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
+      └─ ui/         (start_overlay, tactical_hud, reticle_canvas, hud_telemetry_bar,
+                      round_display, tuning_panel, hud_styles)
+         ├─ scopes/ (classic_scope, phantom_scope, delta_optics)
+         └─ telemetry/ (weapon_readout, mobility_readout)
+```
+
+---
+
+### 3.1 运行时资源与状态归属
+
+- `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
+- `WeaponSpecs.STATS` 汇合武器定义，`GUN_SPECS` 只含三把基础 GLB 枪。弹丸图案由 `pattern` 选择，几何由 `geometry` 分派。玩家狙击皮肤保存到 `ParkourConfig.lance_skin`，无效值回退到幻影，对手用经典款。
+- `circuit_maps.gd` 按 TAGS 分派布局。场馆和布局共用同一批处理器，导航直接读 Box 和 Ramp 的 AABB，按原高度区间与 0.49 m 余量生成平面网格。
+- 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
+- 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验。瞄具在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
+- `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
+- `runner_rig.gd` 协调躯干和贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑实装全身联动动力学链：`ground_stride.gd` 统一输出对侧摆臂波 `arm_pump`、双频踩踏冲击波 `pulse`、骨盆矢状前倾波 `stride_pitch`、三轴重心起伏/横向转移与前推涌动；`runner_rig.gd` 与 `runner_weapon_pose.gd` 据此驱动 180° 反相肩盆倾角平衡、胸盆对称反扭、双频脊柱缓冲起伏、头部自然微动稳定（消除陀螺仪锁死），常规 `RUN` 为双手斜跨八字韵律低姿小跑（0 脱手），冲刺 `SPRINT` 为严格对侧相锁的左臂 `70°–108°` 完整摆臂与右臂带惯性摆枪。`cloth_topology.gd` 只在初始化时写入求解器持有的 SoA 数组，骨骼顺序由 `AvatarLayout` 定义。
+- `avatar_material_library.gd` 按 `Roster.source(id)` 缓存刻晴/纳西妲/阿哈模板，6 名扩展官方角色通过 `official_material_builder.gd` 直接按烘焙表面名绑定 `official_toon.gdshader` + 平滑法线描边 + 深度边缘光 + 眉睫透发渲染链，并登记面向与 `garment_obstacles` 贴墙约束。`garment_obstacles.bind()` 只收集引用，`sync()` 发布与渲染姿态配对的盒体快照。
+- 场地使用 20 张 2K 颜色和 ARM 贴图、9 张 2K OpenGL 法线及 2 张 512×512 箭头贴图。Windows Forward+ 重导入目标为颜色、ARM 和箭头 BC7，法线 BC5，均使用 Mipmaps。各地图独立创建 `StandardMaterial3D`，多个材质槽共用同一张 ORM 贴图（R 为 AO，G 为粗糙度，B 为金属度），实际采样次数由渲染器决定。钢构件保留 AO 和法线，暗钢、钢、金属包边分别使用 0.38、0.35、0.32 的固定粗糙度。`mesh_batcher.gd` 通过 `geometry/` 写入世界坐标 UV 与正交切线，斜坡使用坡宽和真实坡长，圆柱使用弧长和轴向距离。竞技地图交战区按 28 m 网格划分静态大件，远景按方向分组，训练场保留原批次。特效只共享静态资源，烟雾、枪焰与刀光的可变参数由实例持有。曳光弹使用 `tracer.gdshader` 的 `UV.y` 和 `bolt_fade`。
+
+- `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
+- `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
+- `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片，XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零。直接改写位置或速度只唤醒对应分组。验收目标为静置漂移 < 0.06 mm。切换视角重新锚定布料，保留动作时钟。
+- `main.gd` 在实例化玩家前解析画质，切图只调用 `GraphicsQuality.apply_world()`。释放旧世界前解绑 `combat_feedback_router.gd`，建图后重新绑定。弹着聚类独立于音效限频。
+- 机动与战斗打断体系（`parkour_config` / `parkour_movement` / `parkour_maneuvers` / `wall_parkour_solver` / `ledge_mantle_solver` / `player_input_buffer` / `player_camera_rig` / `offline_round`）：
+  - 对标 Warframe Parkour 2.0 + Conclave 机动比例：`mobility` 默认 `1.0`、可调 `0.7–1.3`（步进 `0.1`），直接 1:1 缩放子弹跳/滑铲初速/翻滚/蹬墙跳并反比缩放滑铲摩擦，基础奔跑温和缩放；每提高 `0.1` 减少 `25` 生命，每降低 `0.1` 增加 `25` 生命（`0.7→175` … `1.0→100` … `1.3→25`）。
+  - 统一 `100 生命 + 100 护盾` 战斗模型（标准 `200 EHP`）：护盾优先承伤，脱战 `5.0s` 后按 `30/s` 恢复；击杀立刻将生命值回满（护盾按自身冷却独立恢复）；`round_display.gd` 在竞技场与训练场均实时显示双条状态。
+  - 动作打断与触发铁律：子弹跳严格由蹲下、地面滑铲或空中滑铲（`AIR_SLIDE`）期间按跳跃触发（移除 `Space→Alt` 反序抢拍）；空中按蹲下进入 `AIR_SLIDE`（每段滞空 1 次水平前冲爆发 + 飞踢姿态 + 飞踢碰撞判定 + 空中滑铲旋风斩 + 触地无缝衔接地面滑铲 + 期间按跳衔接空中子弹跳）。翻滚（`ROLL`/`AIR ROLL`/`GLIDE ROLL`/`BACKFLIP`/`SIDE ROLL`）同时打断换弹与开镜；子弹跳不打断换弹但打断开镜（需松开重按右键再次开镜）；滑铲/跳跃/二段跳/蹬墙/滑翔/贴墙保持原行为不变。
+  - 腰射与弹道平衡：全武器实装首枪/移动/滞空/连发动态腰射扩散惩罚（下蹲稳定 `0.78×`，满 ADS 无腰射移动/滞空惩罚，准星按实时弧度同步扩张），并围绕 `200 EHP` 重新平衡 11 把武器伤害/爆头倍率与分段线性距离伤害衰减（`WeaponSpecs.damage_at()`）。
+  - 步枪与微冲（`carbine`/`smg`/`warden`/`triad`/`kite`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` 全景红点 / `holo2` 全息二型 / `osight` Osight 微型红点 / `cobra` Cobra 准直），同步渲染于第一人称视差着色器 `holo_reticle.gdshader` 与第三人称开镜 `ui/scopes/delta_optics.gd`，选择持久化于 `ParkourConfig.optic_1x`。
+
+## 4. 角色资产矩阵、布料拓扑与武器配置
+
+### 4.1 可选角色（9 名全官方阵容：原神 5 名 + 崩坏：星穹铁道 4 名）
+
+全部 9 名官方二次元角色均通过 `playable_avatar.gd` 从共享 15 关节驱动骨架重定向（外加 8 个左右手握把/食指扳机关节 = 23 基础关节），不改变碰撞体、跑速、弹道与生命值。原 5 名自研 Atelier 角色（霁锋/绮奏/澜汐/绯烬/夜棠）与玩家可选战甲已从出战池移除；电脑对手固定使用战甲（`runner.res` 72,666 面近景 / `runner_far.res` 5,816 面远景，9 m 内近景 / 12 m 外远景）。
+
+| ID | 名称（来源） | 性能档三角面 (`_play.res`) | 满配档三角面 (`_detail.res`) | 蒙皮关节 | 布料 / 头发物理拓扑 | 主着色器 |
+|---|---|---:|---:|---:|---|---|
+| `keqing` | 刻晴（原神 · 默认） | 19,979 | 79,916 | **148** | `16×4 Panel` 百褶裙 + 统一 `3×5 Cloak` 开放二维莲瓣披风 + 4 束分层双马尾 `TailL0/L1/R0/R1` + 2 条独立 5 节 `Ribbon0/1` | `keqing_toon.gdshader` + `keqing_outline.gdshader` |
+| `nahida` | 纳西妲（原神） | 30,591 | 119,292 | **133** | 非对称前短后长 `16×4 Panel` 莲瓣钟形裙 + `5×5 LeafCape`（25 关节、16 气动面片）叶翼披风 + 6 节侧马尾 `Pony` | `toon.gdshader` / `toon_doublesided.gdshader` + `toon_common.gdshaderinc` |
+| `furina` | 芙宁娜（原神） | 33,542 | 134,168 | **123** | `16×4 Panel` 燕尾短摆 + 4 束分层 240 Hz XPBD 后发 `HairL0/L1/R0/R1` + 侧刘海 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `raiden` | 雷电将军（原神） | 22,573 | 90,292 | **123** | `16×4 Panel` 和风裙摆 + 4 束分层 240 Hz XPBD 长辫 `HairL0/L1/R0/R1` + 侧发 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `hutao` | 胡桃（原神） | 23,944 | 95,776 | **123** | `16×4 Panel` 燕尾衣摆 + 4 束分层 240 Hz XPBD 双马尾 `HairL0/L1/R0/R1` + 侧发 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `aha` | 阿哈（崩铁 · 欢愉星神） | 57,941 | 231,764 | **179** | `16×4 Panel` 蓬蓬短裙 + 独立 `2×6 TailCoatL/R` 燕尾 + `2×5 Bustle` 后蓬 + 5 节 `SashL/R` + 6 束分层 `HairL0..2/R0..2` | `hsr_aha_toon.gdshader` + `hsr_aha_eye_overlay.gdshader` |
+| `firefly` | 流萤（崩铁） | 37,117 | 148,468 | **123** | `16×4 Panel` 层叠短裙 + 4 束分层 240 Hz XPBD 银发 `HairL0/L1/R0/R1` + 侧刘海 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `kafka` | 卡芙卡（崩铁） | 23,314 | 93,256 | **123** | `16×4 Panel` 披肩大衣下摆 + 4 束分层 240 Hz XPBD 酒红长发 `HairL0/L1/R0/R1` + 侧刘海 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `acheron` | 黄泉（崩铁） | 40,318 | 161,272 | **123** | `16×4 Panel` 腰带长摆 + 4 束分层 240 Hz XPBD 紫发 `HairL0/L1/R0/R1` + 侧刘海 + 官方 PMX 真实眨眼向量 | `official_toon.gdshader` + `keqing_outline.gdshader` |
+
+### 4.2 武器系统（11 把，定义于 `weapon_specs.gd` 与 `weapons/definitions/`）
+
+顺序：`carbine` (1, MK-18)、`shotgun` (2, M870)、`smg` (3, CAR-9)、`warden` (4, 守望)、`chime` (5, 暮钟)、`lance` (6, 狙击枪)、`kite` (7, 游隼)、`triad` (8, 鸣弦)、`breach` (9, 破晓)、`cyclone` (0, 涡轮)、`loom` (-, 裂帛)。
+- 6 号狙击枪 `lance` 默认皮肤为 **`m200_phantom`（CF M200-幻影）**，使用专属着色器 `m200_phantom.gdshader`，开局界面支持切换回 `classic`（极光·经典），选择持久化于 `ParkourConfig.lance_skin`（`user://wargame_settings.json`）；对手狙击固定使用 `classic`。
+
+### 4.3 随仓直玩完整性清单（克隆即玩）
+
+- **全量 Git 跟踪**：全部 `204` 处去重 `res://` 引用 0 缺失、0 漏跟踪；`project/.godot/imported/` 内 `119/119` 份预导入缓存 100% 对齐 `.import`（0 孤立冗余缓存；其中 9 张场地 ARM 贴图已优化为 1K BC7、6 名新官方角色漫反射贴图已优化为 WebP 0.92 + Mipmaps，总缓存从 `215.1 MB` 降至 `165.9 MB`），无任何外部盘符或网络依赖。
+- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`，较 `627 MB` 开发目录减重 52%）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、23 个武器/手部/瞄具资产（11 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、135 个运行时 GDScript。
+
+---
+
+## 5. 布料、渲染与动画核心技术不变量（防踩坑清单）
+
+修改 `characters/` 或 `shaders/` 前必须确认以下不变量不被破坏：
+
+1. **坐标系与 `AvatarLayout` 单一真源**
+   - `avatar_layout.gd` 源坐标为米制（`+Z` 朝前，`+X` 朝左），运行时经 `Layout.TURN = Basis(Vector3.UP, PI)` 映射到 Godot `-Z` 前向空间。
+   - `project_sheet_uv()`、`project_strand_t()`、`sample_strand_abs_x()`、`panel_bottom_at()` 是离线烘焙与运行时布料映射的唯一权威接口，禁止在两处各自维护近似公式。
+   - Open 2D 布片列顺序遵循 `-X -> +X`（如 `Cloak`、`LeafCape`、`TailCoatR`），保证切向量 `u = col1 - col0` 与外法线绕向一致。
+
+2. **XPBD v3 求解器与裙摆约束（`xpbd_cloth.gd` / `panel_solver.gd` / `fabric_motion.gd`）**
+   - **240 Hz 动量守恒 XPBD**：所有长发、飘带、披风与二维开放布片走统一 SoA 粒子池 + 真实拉格朗日乘子累加（`edge_lambda`），保证不同迭代数下柔度一致。
+   - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧，防止 153°–179° 扭转爆跳。
+   - **防撕裂与层间隔离**：二维布片包含多列水平拱弯约束（`c ↔ c+2`）与根部对称宽幅稳定；外层披风/飘带与内层实时 `16×4 Panel` 裙摆做逐子步层间推离；`OuterSheet` 启用冠状面后背保护，防止 360° 空中转体时披风甩穿胸口或步枪。
+   - **静止零漂移**：风场相位与 Strouhal 涡街扰动受角色运动速度门控（静止漂移 < 0.06 mm）；轴向应变率采用阈值化 Rayleigh 阻尼，地面贴地滑行采用速度混合各向异性库仑摩擦。
+   - **性能与掉帧安全**：9 个身体变径胶囊采用预分配 SoA + 保守 AABB 宽相裁剪，热循环严禁动态分配数组/字典；掉帧时 `fabric_motion.gd` 按 240 Hz 插值全 15 根骨骼（含双臂与双腿），防止摆臂/抬膝隧穿布料。
+
+3. **GPU 次级防穿插与着色器规范**
+   - `garment_fit.gdshaderinc` 结合 `garment_obstacles.gd`（为第三人称玩家采集附近最多 4 个世界轴对齐静态盒体侧面）对活动布料顶点做躯干/四肢/武器/地面/墙体二次投影。
+   - `CUSTOM0` 存储平滑平均法线（供 `*_outline.gdshader` 沿平滑法线外扩描边，消除棱角裂边），顶点色 Alpha 存储离线接触阴影 AO。改动烘焙逻辑时严禁丢失 `CUSTOM0` 或顶点数/通道布局。
+   - **GLSL 严格防 UB**：`smoothstep(edge0, edge1, x)` 必须保证 `edge0 < edge1`；`dFdx`/`dFdy` 仅可在 `fragment()` 的非发散控制流中使用（用于有符号一阶曲率褶皱阴影与缎面织纹高光）。
+   - `npr_math`、`npr_lighting`、`cloth_shading` 共用基础数学、角色灯光和织物响应。主光按视空间方向与 `main_light_direction` 匹配，主光乘底色后和高光一并写入 `SPECULAR_LIGHT`，`DIFFUSE_LIGHT` 只累计受限补光。展示棚与竞技场切换时同步更新全局方向。
+   - `keqing_pose` 统一姿态变换，`outline_common` 按投影和视口高度限制描边像素宽度，`rim_common` 还原 Reverse-Z 深度。`hard_surface` 只接收原始高度的一阶梯度，滤波权重不得进入求导输入。战甲和枪械使用独立材质，只有远景战甲启用 `far_suit`。
+   - `garment_fit.gdshaderinc` 必须独立保留实例槽 0–15、`wall_limits[8]` 及逐行声明格式，供历史 GPU 接触探针直接解析。
+
+---
+
+## 6. 离线工具恢复与无头验收方式
+
+为保持主仓库纯净，所有 19 个离线验证、烘焙、基准与视觉检视脚本均已从主分支工作区移除，但完整归档在轻量 Git 标签 **`tools-archive`** 的 `tools/` 目录下（仅 217 KB 纯文本脚本，不含二进制历史）：
+
+- **纯无头可用（可随时按需临时恢复执行，零弹窗）**：
+  `verify.gd`、`verify_motor.gd`、`verify_camera.gd`、`verify_stride.gd`、`verify_support.gd`、`verify_motion.gd`（不带 `--gpu-contacts`/`--record`）、`verify_avatars.gd`、`verify_topology.gd`、`verify_cloth.gd`、`bake_suit.gd`、`atelier_occlusion.gd`、`pmx_to_glb.py`。
+- **需要 Vulkan 图形设备（必须先征得用户同意再运行）**：
+  `verify_walls.gd`、`verify_motion.gd -- --gpu-contacts`、`gpu_contacts.gd`、`bench.gd`、`inspect_runner.gd`、`inspect_wardrobe.gd`、`inspect_grip.gd`、`bake_avatars.gd`（Godot 4.4 无头后端无法读取 FBX 眼部 BlendShape）。
+
+归档的 `verify_avatars.gd` 仍按四档断言。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
+
+### 标准无头临时运行模板（PowerShell，零弹窗 + 自动清理）
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$tmp = Join-Path $env:TEMP ('verify_cloth_' + [guid]::NewGuid().ToString('N') + '.gd')
+try {
+    & 'C:\Program Files\Git\cmd\git.exe' show 'tools-archive:tools/verify_cloth.gd' | Set-Content -Path $tmp -Encoding UTF8
+    $env:APPDATA = (Resolve-Path 'tools\godot\appdata').Path
+    $env:LOCALAPPDATA = (Resolve-Path 'tools\godot\localappdata').Path
+    & '.\tools\godot\Godot_v4.4.1-stable_win64_console.exe' --path project --headless --audio-driver Dummy --script $tmp -- --layers
+} finally {
+    if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Force }
+}
+```
+
+> 若脚本内部 `preload`/`load` 引用了同目录其他工具脚本（如 `bake_avatars.gd` 依赖 `atelier_occlusion.gd`），则一并临时提取至 `%TEMP%\wargame_tools_<guid>\` 并在 `finally` 中 `Remove-Item -Recurse -Force` 整目录清除。
+
+---
+
+## 7. 关键演进里程碑（Git 锚点）
+
+| Commit | 里程碑内容 |
+|---|---|
+| `d9aac55` | Gen-3：升级 Forward+ HoYoverse PBR-NPR、`CUSTOM0` 平滑法线描边、THE FINALS 干净竞技场与清晰全息瞄具 |
+| `e82de0c` | Gen-4：加入星铁欢愉星神阿哈、CF M200-幻影狙击皮肤、Warframe 跑酷 2.0（子弹跳/空中瞄准/贴墙蹬墙）全面重构 |
+| `7706e0c` | 官方 HSR 4.7 阿哈 PMX 管线重建、Forward+ 专属着色器与 0 失败 GPU 接触校验 |
+| `cc87e2b` → `b9c7af5` | 布料三阶段大改：`16×4 Panel` + 240 Hz XPBD 独立二维布片/发链、阿哈服饰完全解耦与动态褶皱法线着色 |
+| `607241e` | 落实 Codex 审查 P0–P2 全部升级：消除 153°–179° 翻转、真实 XPBD 乘子、重心权重、宽相 AABB（-15% CPU）与有符号曲率着色 |
+| `83f9a37` | 刻晴（148 关节）与纳西妲（133 关节）解耦二维 XPBD 披风与 `16×4 Panel` 裙摆、XPBD v3 求解器与 2.82M 探针全过（离线脚本最终存档点） |
+| `4a8e1a9` | 清理全部预览图与离线脚本，收敛为纯净双击即玩仓库 |
+| `6d1e059` | 新增 `AGENTS.md` 持久化协作与调试规范，刷新 `README.md` |
+| `889067d` → `d82141a` → `83ca7cc` | 第一轮 Codex `gpt-6.3-astra` 全仓深审与三批落地：拆出 15 个高内聚 GDScript 与 7 个公共 `.gdshaderinc`，清零全部 GLSL UB/分支求导，统一主光源与画质升级，落地 3D 空间音效、活跃特效池、逐目标命中分类、命中停顿保点射、`screen_relative` 鼠标与全 8 角色 0.0000 mm 静置布料（18/18 无头验证 0 失败） |
+| `1d8d00f` | 收敛为「性能 / 满配」两档画质，接入 2K CC0 VRAM 压缩 PBR 地图材质包并去 Triplanar，升级 `MeshBatcher` 世界坐标 UV/切线与斜坡合批 |
+| `d5c8567` | 第二轮批次一（运行时修复与核心拆分）：修纳西妲 RG 法线解码与双面判面、120 Hz 裙摆 + 240 Hz 固定步长 XPBD、休眠静态端点、近战边沿锁存、命中停顿点按、第一人称低顶保护、四向斜坡 0% 拉伸与 22 份 BC7 升级；拆出 `cloth/`、`rig/`、`geometry/`、`combat_feedback_router`、`capture_director`（13 套归档脚本 + 专项探针 0 失败，8 角色静置漂移 0.0000 mm） |
+| `ea70139` | 第二轮批次二（内容与表现层扩容拆分）：新增 51 个脚本与 2 个独立子弹跳着色器（累计 138 GDScript、24 `.gdshader`、10 `.gdshaderinc`），拆出 `layouts/`、`tailoring/`、`materials/`、`definitions/`、`geometry/`、`maps/`、`prefabs/`、`vfx/`、`audio/`、`scopes/`、`telemetry/`，落地狙击皮肤持久化、改键冲突互换与整组校验、固定种子无头可测音效合成、速度线可见性门控（13 套归档脚本 + 全模块探针 + 22 次切图 `delta=0` 零泄漏全过） |
+| `b9dd01a` | Warframe Parkour 2.0 第三人称全细节复刻 + 9 项战斗/手感大改（FOV 65–120、翻滚/子弹跳打断铁律、全武器腰射惩罚、三角洲行动 4 款一倍镜、按键可清空、WF Conclave 0.7–1.3 机动/血量换算、统一 100 血+100 盾与击杀回满、11 把武器 200 EHP 重平衡与距离衰减） |
+| `a06e4a4` | ① 全身联动奔跑动力学重构（修复手臂 112° 相位错位，建立对侧相锁摆臂 + 180° 肩盆反相倾角 + 双频脊柱/骨盆起伏 + 头部自然微动稳定 + 双手八字小跑/单手惯性摆枪）；② 子弹跳改为严格「蹲下/地面滑铲/空中滑铲 + 跳」触发，实装完整空中滑铲 `AIR_SLIDE`（前冲爆发、飞踢姿态、飞踢判定、空中旋风斩、落地无缝转滑铲）；③ 删除全部 5 名自研 Atelier 角色与玩家战甲选项，拉取并烘焙 6 名官方星铁/原神角色（流萤、卡芙卡、黄泉、芙宁娜、雷电将军、胡桃）组成 9 名全官方 3×3 阵容，配套通用 `official_toon.gdshader`、真实 PMX 眨眼向量与 240 Hz XPBD 布料/头发（全 9 角色 `0.00000 mm` 静置漂移、全套回归 0 失败） |
+| **蒙德城实景大地图** | 新增 11 号特色大地图 **蒙德城（MONDSTADT）**：离线烘焙原神官方 1:1 蒙德城 3D 城池（`170×232 m`、正门/喷泉广场/商业街/西风骑士团/风神像广场/西风大教堂全高低差立体结构，Godot CW 绕向与 `ConcavePolygonShape3D` 网格碰撞）+ 4 块官方提瓦特周边地形远景（`1.1 km` 果酒湖群山视野）+ 动态果酒湖水体着色器 `cider_lake_water.gdshader` + 建筑微细节 PBR 增强着色器 `mondstadt_city.gdshader` + 可行可跑酷果酒湖石桥 + 3 座实时旋转风车；全面升级 `circuit_maps`/`offline_round`/`arena_rival`/`main`/`graphics_quality`/`ballistics_solver` 支持大尺度多高程地图、动态自定义出生点、2.5 m 连通多高程 A* 寻路与 AI 贴地爬坡（30/30 出生点连通、12 图切换与核心回归 0 失败） |
+| **历史基线清理（当前 `main`）** | 将历代废弃二进制历史（旧 Atelier 资产、旧未压缩贴图与预览图）压缩合并为单提交洁净基线并保留轻量文本脚本归档标签 `tools-archive`，大幅削减 `.git/` 与克隆体积 |
