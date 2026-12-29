@@ -58,6 +58,8 @@ var current_fov: float = 74.0
 var ads_blend: float = 0.0
 var _ads_progress: float = 0.0
 var _ads_repress_required: bool = false
+var ads_repress_required: bool:
+	get: return _ads_repress_required
 var slide_blend: float = 0.0
 var speed_lines_intensity: float = 0.0
 var visual_impact := Vector2.ZERO
@@ -266,21 +268,27 @@ func update_physics_feel(
 	reload_timer: float,
 	roll_timer: float,
 	roll_side_sign: float,
-	last_wall_normal: Vector3
+	last_wall_normal: Vector3,
+	roll_active_duration: float = 0.44,
+	roll_kind: String = "FORWARD"
 ) -> void:
 	_sample_dt = dt
 	# Extrapolating downwards would predict a wall inside the floor on landing.
 	_travel = Vector3(velocity.x,0,velocity.z)
 	var target_eye := CROUCH_EYE_HEIGHT if crouching or locomotion=="SLIDE" else STAND_EYE_HEIGHT
-	_check_headroom = crouching or locomotion in ["SLIDE","ROLL"]
+	_check_headroom = crouching or (locomotion in ["SLIDE","ROLL"] and roll_kind != "BACKFLIP")
 	if third_person:
 		# Holding crouch during a chain is a compact airborne pose, not a
 		# reason to drop the shoulder camera by an entire standing height.
 		if locomotion=="ROLL":
-			var phase := clampf((roll_timer+0.5*dt)/maxf(0.01,config.roll_duration),0.0,1.0)
-			# Keep ADS side-rolls / backflips steadier on crosshair while normal rolls tuck crisply
-			var drop := 0.09 if aim_held else 0.19
-			target_eye = (1.50 if aim_held else 1.44) - drop * sin(PI * phase)
+			var phase := clampf((roll_timer+0.5*dt)/maxf(0.01,roll_active_duration),0.0,1.0)
+			if roll_kind == "BACKFLIP":
+				# Athletic handspring arc lifts gently instead of ducking camera into floor
+				target_eye = 1.56 + 0.08 * sin(PI * phase)
+			else:
+				# Keep ADS side-rolls steadier on crosshair while forward rolls tuck crisply
+				var drop := 0.09 if aim_held else 0.19
+				target_eye = (1.50 if aim_held else 1.44) - drop * sin(PI * phase)
 		elif crouching and locomotion in ["AIR","AIR_SLIDE","BULLET_JUMP","DOUBLE_JUMP","AIM_GLIDE","WALL_HOP"]:
 			target_eye = 1.42
 		var height := _spring(eye_height,_eye_velocity,target_eye,24.0,dt)
@@ -306,8 +314,13 @@ func update_physics_feel(
 	var on_wall := locomotion=="WALL_HOP" or locomotion=="WALL_LATCH"
 	_follow_wall(dt,on_wall,last_wall_normal)
 	if locomotion == "ROLL":
-		var p := clampf((roll_timer+0.5*dt)/maxf(0.01,config.roll_duration),0.0,1.0)
-		target_roll = sin(p * PI) * (0.036 if aim_held else 0.074) * roll_side_sign
+		var p := clampf((roll_timer+0.5*dt)/maxf(0.01,roll_active_duration),0.0,1.0)
+		if roll_kind == "BACKFLIP":
+			target_roll = 0.0
+		elif roll_kind.begins_with("SIDE_"):
+			target_roll = sin(p * PI) * 0.052 * roll_side_sign
+		else:
+			target_roll = sin(p * PI) * (0.036 if aim_held else 0.074) * roll_side_sign
 	elif locomotion == "SLIDE":
 		target_roll = -0.072 - clampf(strafe / 14.0, -1.0, 1.0) * 0.038
 	elif locomotion == "AIR_SLIDE":

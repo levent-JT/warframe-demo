@@ -43,6 +43,8 @@ var _breath := 0.0
 var _launch := 0.0
 var _coil_angle := Vector2.ZERO
 var _tuck := 0.0
+var _backflip := 0.0
+var _side_roll := 0.0
 var _outfit_plane := Plane(Vector3.UP,0)
 var _near_ground := false
 var _ground_probe := PhysicsRayQueryParameters3D.new()
@@ -184,6 +186,9 @@ func reset_motion() -> void:
 	roll = 0.0
 	_launch = 0.0
 	_coil_angle = Vector2.ZERO
+	_tuck = 0.0
+	_backflip = 0.0
+	_side_roll = 0.0
 	lean = 0.0
 	compression = 0.0
 	swing = 0.0
@@ -277,7 +282,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var supported := _near_ground and not preview
 		costume.floor_up = basis.inverse()*_outfit_plane.normal if supported else Vector3.UP
 		costume.ground = clampf(-_outfit_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
-		var impact := maxf(_tuck,maxf(compression*7.,_motion.firing*4.2))
+		var impact := maxf(maxf(_tuck, _backflip), maxf(compression * 7., _motion.firing * 4.2))
 		costume.reload_weight = 0. if preview else reload
 		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)
 		costume.free_arm = 0. if preview else _motion.relaxed.x*(1.0-ads)*(1.0-reload)*(1.0-lift)*(1.0-_motion.wall_latch)
@@ -324,8 +329,14 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		var yaw_step := Basis(Vector3.UP,-clampf(yaw_rate*dt,-.07,.07)*(1.-_stride._rapid*.7))
 		for i in 2: _stride.ankles[i] = yaw_step*_stride.ankles[i]
 	_last_yaw = yaw
-	_tuck = Pose.pulse(roll,0.315,0.63,1.0)
-	var support := (1.0-air)*(1.0-dive)*(1.0-_tuck)
+	var is_backflip := roll > 0.0 and _motion.roll_kind == "BACKFLIP"
+	var is_side_roll := roll > 0.0 and _motion.roll_kind.begins_with("SIDE_")
+	_backflip = Pose.pulse(roll, 0.16, 0.78, 1.0) if is_backflip else 0.0
+	_side_roll = Pose.pulse(roll, 0.22, 0.72, 1.0) if is_side_roll else 0.0
+	# Forward & glide rolls use the compact shoulder tuck; Backflip uses an extended athletic handspring arch; Side Roll uses a sleek lateral dodge tuck.
+	_tuck = 0.0 if is_backflip else (Pose.pulse(roll, 0.24, 0.68, 1.0) * 0.72 if is_side_roll else Pose.pulse(roll, 0.315, 0.63, 1.0))
+	var dodge_w := maxf(_tuck, maxf(_backflip, _side_roll))
+	var support := (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
 	_stride.phase = stride
 	# Crouch and slide share a key. Do not lower the pelvis twice.
 	_stride.advance(dt,local,support,maxf(duck-dive,slam))
@@ -336,10 +347,16 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	_running = _stride.running
 	lean = lerpf(lean,clampf(_motion.bank.x-_turn*0.023,-0.31,0.31),follow)
 	_breath = sin(clock*2.38)*(1.0-ads*0.72)
-	if roll>0 and _cycle:
-		_roll_axis = Vector3.UP.cross(basis.inverse()*_motion.roll_direction).normalized()
-		if _roll_axis.is_zero_approx():
-			_roll_axis = Vector3.LEFT
+	if roll > 0.0 and _cycle:
+		if is_backflip:
+			# Pure backward handspring axis (+X) so backflips never skew awkwardly into a crooked side roll
+			_roll_axis = Vector3.RIGHT
+		elif is_side_roll:
+			_roll_axis = Vector3.FORWARD * (1.0 if _motion.roll_kind == "SIDE_R" else -1.0)
+		else:
+			_roll_axis = Vector3.UP.cross(basis.inverse() * _motion.roll_direction).normalized()
+			if _roll_axis.is_zero_approx():
+				_roll_axis = Vector3.LEFT
 	var wind := _motion.launch_turn-_motion.launch_recovery
 	# The power curve has an infinite derivative at zero. Filter the
 	# unwrapped angle, not the basis, to preserve the full revolution.
@@ -352,7 +369,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var axis := Vector3.UP.cross(_motion.launch_local_dir).normalized()
 	if axis.is_zero_approx(): axis = Vector3.LEFT
 	var tumble := Basis(_roll_axis,TAU*smoothstep(0.0,1.0,roll))
-	# Enter on the free shoulder for forward rolls; keep backflips and side-rolls crisp and axis-pure.
+	# Enter on the free shoulder for forward/glide rolls; keep backflips and sidesprings crisp and axis-pure.
 	if roll>0.0 and (_motion.roll_kind=="FORWARD" or _motion.roll_kind=="GLIDE_ROLL"):
 		var entry := Pose.pulse(roll,0.28,0.32,0.54)
 		var shoulder := Pose.pulse(roll,0.43,0.57,0.90)
@@ -369,12 +386,14 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	sink -= .73*dive*(1.-dive)*smoothstep(0.,3.,_motion.slide.y)*(1.-air)
 	pivot = pivot.lerp(Vector3(0.057,0.136,0.04),sink)
 	pivot = pivot.lerp(Vector3(0,0.91+0.06*_motion.ascent,0),air)
-	var backflip_arc := 0.24*sin(PI*roll) if (roll>0.0 and _motion.roll_kind=="BACKFLIP") else 0.0
-	pivot = pivot.lerp(Vector3(0,0.63+air*0.28+backflip_arc,0),_tuck)
+	pivot = pivot.lerp(Vector3(0,0.63+air*0.28,0),_tuck)
+	if _backflip > 0.001:
+		# Athletic Warframe Backspring: high arching aerial center-of-mass trajectory!
+		pivot = pivot.lerp(Vector3(0.0, 0.98 + 0.24 * sin(PI * roll), 0.05), _backflip)
 	var vault_w := _motion.mantle.x
 	if vault_w>0.001:
 		pivot = pivot.lerp(Vector3(0.0,0.82,-0.08),vault_w)
-	var centre := Vector3(0,0.083,-0.165)*_tuck
+	var centre := Vector3(0,0.083,-0.165)*_tuck + Vector3(0,0.12,0.04)*_backflip
 	pivot += centre-tumble*centre
 	if _motion.flip_tuck>0.001:
 		var flip_c := Vector3(0,0.08,-0.04)*_motion.flip_tuck
@@ -385,7 +404,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var latch := _motion.wall_latch
 	var n := _motion.wall_local_n
 	var reach := _motion.hop*_motion.wall_sign*dash
-	var brace := (1.-_launch)*(1.-_tuck)
+	var brace := (1.-_launch)*(1.-dodge_w)
 	var travel := _motion.glide_vel
 	# Roll about the tangent, so the upper body always clears the face.
 	var tangent := Vector3.UP.cross(n).normalized()
@@ -397,7 +416,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var cross_reach := .048 if costume and costume.profile.small else .012
 	var sit := .022+cross_reach*maxf(0.,-n.x)
 	pivot += n*(.05*dash-sit*latch)*brace
-	var idle := (1.0-gait)*(1.0-dive)*(1.0-air)*(1.0-_tuck)*(1.0-ads)*(1.0-duck)
+	var idle := (1.0-gait)*(1.0-dive)*(1.0-air)*(1.0-dodge_w)*(1.0-ads)*(1.0-duck)
 	var shift := sin(clock*1.13)*idle
 	var stance: Dictionary = STANCES[hero] if preview and STANCES.has(hero) else Showcase.NO_STANCE
 	var hip_roll := 0.0
@@ -406,7 +425,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		pivot.x += .009*shift
 		hip_roll = stance.roll+.011*shift
 	var hip_yaw := 0.025*shift+_motion.drift+_stride.twist+0.35*dive+0.26*_motion.kick.x*air+leap*0.43+reach*0.26
-	var hip_pitch := -0.13*duck-0.29*_tuck+_stride.stride_pitch*support
+	var hip_pitch := -0.13*duck-0.29*_tuck+0.28*_backflip+_stride.stride_pitch*support
 	var hips := root*Basis.from_euler(Vector3(hip_pitch,hip_yaw,hip_roll+_stride.bank-0.17*dive-0.12*_motion.kick.x*air+0.15*leap))
 	hips = hips.slerp(root,_launch)
 	if lift>.01:
@@ -415,8 +434,8 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		hips = hips.slerp(root*Basis.from_euler(Vector3(incline,-.13*travel.x,lateral)),lift*brace)
 	hips = away*hips*Basis(Vector3.UP,climb*_motion.wall_step*.24+latch*n.x*.46)
 	# Full-body cohesive running lean + double-frequency sagittal impact absorption & push-off surge
-	var sprint_free := _motion.relaxed.x * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - _tuck)
-	var jog_free := _motion.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - _tuck)
+	var sprint_free := _motion.relaxed.x * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var jog_free := _motion.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
 	var stride_nod := -(0.028 + 0.026 * _running) * _stride.pulse * support * (1.0 - ads * 0.65)
 	var nod := -0.050 - _running * gait * 0.118 - sprint_free * gait * 0.088 + stride_nod + minf(_motion.brake.x, 0.0) * 0.65 - 0.40 * compression
 	nod -= maxf(duck,slam)*0.61*(1.0-dive)*(1.0-air)
@@ -425,9 +444,12 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	nod = lerpf(nod,0.26,_motion.kick.x*air*(1.0-lift)*(1.0-_launch))
 	nod = lerpf(nod,-0.12,_launch)-0.23*_motion.scissor
 	nod = lerpf(nod,-1.05,_tuck)-0.6*slam
+	if _backflip > 0.001:
+		# Athletic Warframe Backspring arches spine cleanly backward instead of curling forward!
+		nod = lerpf(nod, 0.46, _backflip)
 	if vault_w>0.001:
 		nod = lerpf(nod,-0.46,vault_w)
-	var loose := (1.0-_tuck)*(1.0-dive)*(1.0-_launch)
+	var loose := (1.0-dodge_w)*(1.0-dive)*(1.0-_launch)
 	nod -= _motion.heave.x*loose
 	# Elastic pelvis-to-thorax counter-rotation: shoulders wind opposite hips every step!
 	var base_twist := lerpf(lerpf(-0.43, -0.18, jog_free), 0.0, sprint_free)
@@ -442,10 +464,10 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var bank := -hip_roll*.58-lean+0.016*shift+lift*0.24+shoulder_sway+0.22*dive+0.14*_motion.kick.x*air-0.28*reach
 
 	# Let the hips drive the gait while a shouldered weapon limits chest swing.
-	var sighted := ads*(1.0-air)*(1.0-dive)*(1.0-_tuck)
+	var sighted := ads*(1.0-air)*(1.0-dive)*(1.0-dodge_w)
 	twist = lerpf(twist,-.50,.65*sighted)
 	bank *= 1.-.58*sighted
-	var look := pitch*(1.0-_launch)*(1.0-_tuck)*(1.0-_motion.relaxed.x*0.57)
+	var look := pitch*(1.0-_launch)*(1.0-dodge_w)*(1.0-_motion.relaxed.x*0.57)
 	var torso := root*Basis.from_euler(Vector3(nod+look*0.34+_breath*0.011,twist,bank))
 	torso = torso.slerp(root*Basis(Vector3.UP,-.10),_launch)
 	# Keep the shoulder line independent of the bank at the hips.
@@ -465,7 +487,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	# Natural head stabilization with subtle vertical-impact bob, micro counter-roll & yaw inertia (never gyro-frozen!)
 	var head_bob := -(0.024 + 0.022 * _running) * _stride.pulse * support * (1.0 - ads * 0.72)
 	var head_level := -nod * 0.14 * gait * support * (1.0 - ads)
-	var head_pitch := look * 0.82 + nod * (0.23 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.41 * _tuck - 0.13 * reload + 0.56 * _launch
+	var head_pitch := look * 0.82 + nod * (0.23 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.41 * _tuck + 0.52 * _backflip - 0.13 * reload + 0.56 * _launch
 	head_pitch += (0.15*_motion.heave.x-0.3*_motion.wrist_load.x)*loose*(1.0-ads)
 	var heading := -0.05 - 0.18 * _stride.drive * support * (1.0 - ads * 0.80) + _motion.gaze.x*loose*(1.0-ads)-0.22*_tuck
 	var tilt := -lean*0.32 + 0.42 * _stride.bank * support * (1.0 - ads * 0.75) - ads*0.12 - 0.34*_tuck
@@ -477,13 +499,14 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	_bones[2] = Transform3D(head,neck+head*Vector3(0.015*ads,0.105,-0.036))
 	LowerBody._legs(self,dt,root)
 	WeaponPose._hold(self,unwind*root,lerpf(look,pitch,maxf(lift,latch)),kick,_stride.step,dt)
-	if roll>0.0 and air<1.0:
-		_ground_roll()
+	# Backflip is an aerial handspring (never squash into the floor); ground forward/side rolls trace floor support cleanly.
+	if roll > 0.0 and air < 1.0 and not is_backflip:
+		_ground_roll(0.55 if is_side_roll else 1.0)
 	_publish(dt)
 
 # Support the body on the shoulder, then back and feet. This is a visual
 # offset only. The movement controller still owns collision and speed.
-func _ground_roll() -> void:
+func _ground_roll(ground_weight: float = 1.0) -> void:
 	var lowest := INF
 	const PADDING := [0.131,0.143,0.127,0.105,0.087,0.09,0.101,0.123,0.072]
 	for i in _bones.size():
@@ -495,7 +518,7 @@ func _ground_roll() -> void:
 		var muzzle: Vector3 = WeaponSpecs.get_gun_spec(grip).muzzle_offset
 		var butt := Vector3(0,0.074,0.192 if WeaponSpecs.is_pistol(grip) else 0.350)
 		lowest = minf(lowest,minf((weapon.transform*muzzle).y-0.052,(weapon.transform*butt).y-0.09))
-	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))
+	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))*ground_weight
 	# The curved back bears part of the load between shoulder and hip.
 	# Transfer support over a finite patch instead of snapping the root
 	# down when the last contact point lifts.

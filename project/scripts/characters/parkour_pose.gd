@@ -278,7 +278,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float) -> void:
 		roll_time = roll_duration
 	if rolling:
 		roll_time = 0.0
-		roll_duration = p.config.roll_duration
+		roll_duration = maxf(0.10, p.roll_active_duration)
 		roll_direction = p.movement.maneuvers.roll_direction
 		roll_kind = p.roll_kind
 	if not airborne and _was_air:

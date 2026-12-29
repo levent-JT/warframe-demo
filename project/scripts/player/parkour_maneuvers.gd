@@ -20,12 +20,15 @@ var _cancel_cb: Callable
 var _emit_cancel_cb: Callable
 
 var slide_boost_cooldown: float = 0.0
+var bullet_jump_cooldown: float = 0.0
 var roll_timer: float = 0.0
+var roll_active_duration: float = 0.44
 var roll_cooldown: float = 0.0
 var roll_side_sign: float = 1.0
 var roll_direction := Vector3.FORWARD
 var roll_kind := "FORWARD"
 var roll_gliding := false
+var roll_started_grounded := true
 var bullet_jump_timer: float = 0.0
 var hard_land_timer: float = 0.0
 var ground_jump_grace: float = 0.0
@@ -56,12 +59,15 @@ func setup(
 func reset() -> void:
 	stop_air_chain()
 	slide_boost_cooldown = 0.0
+	bullet_jump_cooldown = 0.0
 	roll_timer = 0.0
+	roll_active_duration = _config.roll_duration if _config else 0.44
 	roll_cooldown = 0.0
 	roll_side_sign = 1.0
 	roll_direction = Vector3.FORWARD
 	roll_kind = "FORWARD"
 	roll_gliding = false
+	roll_started_grounded = true
 	bullet_jump_timer = 0.0
 	hard_land_timer = 0.0
 	ground_jump_grace = 0.0
@@ -69,6 +75,7 @@ func reset() -> void:
 func tick_cooldowns(dt: float) -> void:
 	chain_window = maxf(0.0,chain_window-dt)
 	slide_boost_cooldown = maxf(0.0, slide_boost_cooldown - dt)
+	bullet_jump_cooldown = maxf(0.0, bullet_jump_cooldown - dt)
 	roll_cooldown = maxf(0.0, roll_cooldown - dt)
 	bullet_jump_timer = maxf(0.0, bullet_jump_timer - dt)
 	ground_jump_grace = maxf(0.0, ground_jump_grace - dt)
@@ -127,6 +134,7 @@ func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: V
 	ground_jump_grace = 0.0
 	chain_window = 0.68
 	bullet_jump_timer = 0.24
+	bullet_jump_cooldown = _config.bullet_jump_cooldown
 
 	var dir: Vector3 = _cam_rig.get_camera_forward()
 	if not push_off_normal.is_zero_approx():
@@ -135,13 +143,20 @@ func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: V
 		if into < 0.16:
 			dir = (dir + push_off_normal * (0.16 - into)).normalized()
 	if was_on_ground and dir.y < 0.0:
-		# Shallow downward view still launches briskly forward with Warframe loft; looking at feet launches vertically up!
-		var angle := lerpf(atan(_config.bullet_jump_loft), PI * 0.5, smoothstep(0.50, 1.06, -_cam_rig.pitch))
+		# Warframe ground BJ pitch rule:
+		# Shallow downward gaze (0°..-40°) still vaults forward with crisp loft;
+		# Deep look-down at feet (-45°..-75°) launches vertically upward!
+		var angle := lerpf(atan(_config.bullet_jump_loft), PI * 0.5, smoothstep(0.68, 1.24, -_cam_rig.pitch))
 		dir = _cam_rig.get_horizontal_forward() * cos(angle) + Vector3.UP * sin(angle)
-	elif dir.y > -0.45 and dir.y < 0.52:
-		# Smooth aerodynamic loft when launching level or slightly downward in air
-		var loft := smoothstep(-0.45, -0.12, dir.y) * (1.0 - smoothstep(0.05, 0.52, dir.y))
+	elif was_on_ground and dir.y < 0.52:
+		# Smooth aerodynamic loft when launching level on ground
+		var loft := 1.0 - smoothstep(0.05, 0.52, dir.y)
 		dir.y += _config.bullet_jump_loft * loft
+		dir = dir.normalized()
+	elif not was_on_ground and dir.y > -0.25 and dir.y < 0.45:
+		# Mid-air BJ: gentle loft when aiming near horizon; diving downward follows reticle cleanly!
+		var loft := smoothstep(-0.25, 0.0, dir.y) * (1.0 - smoothstep(0.05, 0.45, dir.y))
+		dir.y += _config.bullet_jump_loft * 0.72 * loft
 		dir = dir.normalized()
 
 	var bonus: float = maxf(0.0, h_speed - _config.walk_speed) * _config.bullet_jump_momentum_inherit
@@ -263,8 +278,8 @@ func perform_double_jump(wish_dir: Vector3, h_speed: float) -> void:
 	_audio.play("double_jump", -4.6, 1.08 if linked else 1.0)
 	double_jump_fx.emit(_body.global_position)
 
-func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: bool = false, aim_glide_energy: float = 0.0) -> void:
-	var glide_roll := (not grounded) and aim_held and aim_glide_energy > 0.0
+func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: bool = false, hangtime_energy: float = 0.0) -> void:
+	var glide_roll := (not grounded) and aim_held and hangtime_energy > 0.0
 	var fwd := _cam_rig.get_horizontal_forward()
 	var right := _cam_rig.get_horizontal_right()
 
@@ -273,13 +288,16 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 	var r_dot := roll_direction.dot(right)
 	roll_side_sign = signf(r_dot) if absf(r_dot) > 0.25 else 1.0
 
-	# Warframe signature: Aim + Back = Backflip, Aim + Left/Right = Side Roll, Aim + Air = Glide-Roll!
-	if glide_roll and f_dot >= -0.55 and absf(r_dot) <= 0.65:
-		roll_kind = "GLIDE_ROLL"
-	elif aim_held and f_dot < -0.55:
+	# Exact Warframe directional Dodge rules:
+	# - Ground: Aim + Back = Backflip (Backspring); Aim + Left/Right = Side Roll (Sidespring); otherwise Forward Roll.
+	# - Mid-Air: Back + Roll (with OR without Aim!) = Aerial Backflip; Aim + Left/Right = Aerial Sidespring;
+	#            Aim + Forward/Neutral (with hangtime) = Glide-Roll; otherwise tight Air Roll.
+	var has_back_input := not wish_dir.is_zero_approx() and wish_dir.dot(fwd) < -0.50
+	var has_side_input := not wish_dir.is_zero_approx() and absf(wish_dir.dot(right)) > 0.55 and absf(wish_dir.dot(fwd)) <= 0.65
+	if has_back_input and (aim_held or not grounded):
 		roll_kind = "BACKFLIP"
-	elif aim_held and absf(r_dot) > 0.65:
-		roll_kind = "SIDE_R" if r_dot > 0.0 else "SIDE_L"
+	elif aim_held and has_side_input:
+		roll_kind = "SIDE_R" if wish_dir.dot(right) > 0.0 else "SIDE_L"
 	elif glide_roll:
 		roll_kind = "GLIDE_ROLL"
 	else:
@@ -290,50 +308,73 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 	_input.consume_roll()
 	hard_land_timer = 0.0
 	ground_jump_grace = 0.0
-	roll_timer = _config.roll_duration
+	roll_started_grounded = grounded
+	if roll_kind == "BACKFLIP":
+		roll_active_duration = _config.roll_backflip_duration
+	elif roll_kind.begins_with("SIDE_"):
+		roll_active_duration = _config.roll_side_duration
+	else:
+		roll_active_duration = _config.roll_duration
+	roll_timer = roll_active_duration
 	roll_cooldown = _config.roll_cooldown
 	roll_gliding = glide_roll
 
 	var linked := not grounded and chain_window > 0.0
 	var speed := maxf(h_speed, _config.roll_speed)
+	var vy := _body.velocity.y
+
 	if grounded:
 		if roll_kind == "BACKFLIP":
-			speed = maxf(h_speed * 0.65, _config.roll_backflip_speed)
+			# Warframe Ground Backspring: genuine acrobatic backward handspring hop off the floor!
+			speed = _config.roll_backflip_speed
+			vy = maxf(vy, _config.roll_backflip_up_speed)
 		elif roll_kind.begins_with("SIDE_"):
-			speed = maxf(h_speed * 0.72, _config.roll_side_speed)
-
-	var vy := _body.velocity.y
-	if not grounded:
-		var floor_speed := _config.roll_speed * (1.05 if (linked or glide_roll) else 0.96)
-		var boost := _config.roll_air_boost * (1.18 if glide_roll else 0.95)
-		var cap := _config.bullet_jump_max_speed + (2.6 * _config.mobility if glide_roll else 1.8 * _config.mobility)
+			# Warframe Sidespring: nimble lateral evasion with subtle clearance hop
+			speed = maxf(h_speed * 0.65, _config.roll_side_speed)
+			vy = maxf(vy, _config.roll_side_up_speed)
+		else:
+			speed = maxf(h_speed * 0.96, _config.roll_speed)
+	else:
+		var floor_speed := _config.roll_speed * (1.04 if (linked or glide_roll) else 0.94)
+		var boost := _config.roll_air_boost * (1.15 if glide_roll else 0.92)
+		var cap := _config.bullet_jump_max_speed + (2.4 * _config.mobility if glide_roll else 1.6 * _config.mobility)
 		if roll_kind == "BACKFLIP":
-			# Mid-air backflip snaps you cleanly backward to arrest overshoot
-			speed = maxf(_config.roll_backflip_speed, h_speed * 0.78)
+			# Warframe Aerial Backflip: decisively arrests forward overshoot and flips backward!
+			speed = _config.roll_backflip_speed
+			if glide_roll:
+				vy = clampf(vy, 0.8, 2.4)
+			else:
+				vy = maxf(minf(vy * 0.45, 2.2), 1.8 * sqrt(_config.mobility))
 		elif roll_kind.begins_with("SIDE_"):
-			speed = maxf(_config.roll_side_speed, h_speed * 0.85)
+			speed = maxf(_config.roll_side_speed, h_speed * 0.82)
+			if glide_roll:
+				vy = clampf(vy, 0.5, 2.2)
 		else:
 			speed = minf(cap, maxf(floor_speed, h_speed + boost))
-		if glide_roll:
-			# Warframe Glide-Roll: immediately arrests fall and launches horizontally with buoyant Aim-Glide lift!
-			vy = maxf(vy, 1.55)
-		elif vy > -9.5 and vy < 0.6:
-			# Normal Air Roll stays tighter & faster to the floor (for rapid Slide-Landing loops)
-			vy = maxf(0.6, vy + (0.0 if linked else 0.6))
-		if _lift_left > 0.0:
+		if glide_roll and roll_kind == "GLIDE_ROLL":
+			# Warframe Glide-Roll: arrests fast fall / damps excessive rise and launches flat horizontally!
+			vy = clampf(vy, 1.15, 2.6)
+		elif not glide_roll and roll_kind == "FORWARD" and vy > -10.5 and vy < 0.4:
+			# Normal Air Roll stays tight & fast toward the floor for rapid Roll-Slide loops
+			vy = maxf(0.35, vy + (0.0 if linked else 0.35))
+		if _lift_left > 0.0 and roll_kind != "BACKFLIP":
 			vy = maxf(vy, _link_velocity.y)
 
 	if linked or glide_roll:
-		chain_window = 0.42
+		chain_window = 0.44
 		bullet_jump_timer = 0.0
-		_cam_rig.add_fov_kick(6.2 if glide_roll else 4.8)
-		_cam_rig.add_dip_impulse(-1.0)
+		_cam_rig.add_fov_kick(6.0 if glide_roll else 4.6)
+		_cam_rig.add_dip_impulse(-0.9)
 	else:
-		_cam_rig.add_fov_kick(7.2)
-		_cam_rig.add_dip_impulse(-1.3)
+		_cam_rig.add_fov_kick(5.6 if roll_kind == "BACKFLIP" else 6.8)
+		_cam_rig.add_dip_impulse(-0.7 if roll_kind == "BACKFLIP" else -1.25)
 
-	# Start decisively from rest. A running character already has momentum.
-	if h_speed < speed * 0.64:
+	# Backflip reverses velocity crisply; forward/side rolls carry smooth entry heading from rest.
+	if roll_kind == "BACKFLIP":
+		_body.velocity.x = roll_direction.x * speed * 0.82
+		_body.velocity.z = roll_direction.z * speed * 0.82
+		_body.velocity.y = vy
+	elif h_speed < speed * 0.64:
 		var heading := Vector2(roll_direction.x, roll_direction.z).angle()
 		var incoming := Vector2(_body.velocity.x, _body.velocity.z)
 		var carry := smoothstep(0.15, 0.6, h_speed / maxf(speed, 0.01))
@@ -341,7 +382,7 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 		_body.velocity.x = cos(angle) * speed * 0.64
 		_body.velocity.z = sin(angle) * speed * 0.64
 	_steer_to(roll_direction, speed, vy)
-	var sfx_pitch := 1.24 if glide_roll else (1.06 if roll_kind == "BACKFLIP" else (0.96 if grounded else 1.16))
+	var sfx_pitch := 1.24 if glide_roll else (1.12 if roll_kind == "BACKFLIP" else (1.06 if roll_kind.begins_with("SIDE_") else (0.96 if grounded else 1.16)))
 	_audio.play("roll", -4.5, sfx_pitch)
 	roll_fx.emit(_body.global_position, roll_direction, roll_kind)
 
@@ -372,7 +413,7 @@ func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_sta
 	_cam_rig.add_dip_impulse(-impact * 1.9)
 	# Warframe Roll-to-Slide: holding crouch while touching down out of a mid-air roll flows straight into slide!
 	if roll_timer > 0.0:
-		if crouch_held and h_speed > _config.slide_min_speed * 0.80 and roll_timer < _config.roll_duration * 0.86 and not steering():
+		if crouch_held and h_speed > _config.slide_min_speed * 0.80 and roll_timer < roll_active_duration * 0.82 and not steering():
 			roll_timer = 0.0
 			land_in_slide(hard)
 			return "SLIDE"

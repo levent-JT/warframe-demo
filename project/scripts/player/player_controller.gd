@@ -87,6 +87,12 @@ var bullet_jump_available: bool:
 var double_jump_available: bool:
 	get: return movement.double_jump_available
 	set(v): movement.double_jump_available = v
+var air_roll_available: bool:
+	get: return movement.air_roll_available
+	set(v): movement.air_roll_available = v
+var bullet_jump_cooldown: float:
+	get: return movement.bullet_jump_cooldown
+	set(v): movement.bullet_jump_cooldown = v
 var aim_glide_energy: float:
 	get: return movement.aim_glide_energy
 	set(v): movement.aim_glide_energy = v
@@ -96,6 +102,8 @@ var wall_latch_energy: float:
 var roll_timer: float:
 	get: return movement.roll_timer
 	set(v): movement.roll_timer = v
+var roll_active_duration: float:
+	get: return movement.roll_active_duration
 var roll_cooldown: float:
 	get: return movement.roll_cooldown
 	set(v): movement.roll_cooldown = v
@@ -398,7 +406,8 @@ func _physics_process(dt: float) -> void:
 	cam_rig.update_physics_feel(
 		dt, aim_held, velocity, movement.locomotion, combat_sys.combat, movement.crouching,
 		combat_sys.active_weapon, combat_sys.selected_gun, combat_sys.reload_timer,
-		movement.roll_timer, movement.roll_side_sign, movement.last_wall_normal
+		movement.roll_timer, movement.roll_side_sign, movement.last_wall_normal,
+		movement.roll_active_duration, movement.roll_kind
 	)
 	avatar.sample_player(self,dt)
 	if cam_rig.third_person and avatar.costume:

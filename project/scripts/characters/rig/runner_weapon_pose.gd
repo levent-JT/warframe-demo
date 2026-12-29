@@ -53,6 +53,8 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var _breath: float = rig._breath
 	var _launch: float = rig._launch
 	var _tuck: float = rig._tuck
+	var _backflip: float = rig._backflip
+	var dodge_w: float = maxf(_tuck, _backflip)
 	var _bow: float = rig._bow
 	var clock: float = rig.clock
 	var stride: float = rig.stride
@@ -76,7 +78,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var free := pace*(1.0-lift)*(1.0-reload)*(1.-m.wall_latch)
 	var sight := pitch+kick*0.115+reload*0.58-swap*0.64+0.022*step
 	var aim := root*Basis.from_euler(Vector3(sight,-reload*0.46,-reload*0.89))
-	var lock := maxf(lift,m.wall_latch)*(1.-reload)*(1.-swap)*(1.-_tuck)
+	var lock := maxf(lift,m.wall_latch)*(1.-reload)*(1.-swap)*(1.-dodge_w)
 	if lock>.001:
 		aim = aim.slerp(Basis(Vector3.RIGHT,pitch+kick*.115),lock)
 	var stock := shoulders+torso.x*(0.186-0.014*ads)+root.x*(.021*ads)
@@ -118,7 +120,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		# Tactical low-ready two-handed jog during RUN (non-aiming/non-firing):
 		# couples rifle & arms into a rhythmic figure-8 stride sway + vertical footstrike weight bob
 		# while keeping both hands locked on grip/foregrip.
-		var jog_w := (m.jog.x if _cycle else 0.0)*(1.0-free)*(1.0-reload)*(1.0-lift)*(1.0-m.wall_latch)*(1.0-_tuck)*(1.0-_launch)*(1.0-swap)*(1.0-ads)*(0.0 if preview else 1.0)
+		var jog_w := (m.jog.x if _cycle else 0.0)*(1.0-free)*(1.0-reload)*(1.0-lift)*(1.0-m.wall_latch)*(1.0-dodge_w)*(1.0-_launch)*(1.0-swap)*(1.0-ads)*(0.0 if preview else 1.0)
 		if jog_w>0.001:
 			var bow_scale := 0.45 if WeaponSpecs.is_pistol(grip) else 1.0
 			var jog_aim := root*Basis.from_euler(Vector3(
@@ -152,7 +154,12 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var cradle := root*Basis.from_euler(Vector3(-0.72,-0.51,-0.33))
 		var across := pivot+root*Vector3(0.418,0.193,-0.296)-cradle*rear
 		weapon.transform = weapon.transform.interpolate_with(Transform3D(cradle,across),_tuck)
-		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-_tuck)
+		if _backflip > 0.001:
+			# Backspring: tuck firearm safely near right hip while sweeping through the arched flip
+			var bf_aim := root * Basis.from_euler(Vector3(-0.35, -0.22, -0.18))
+			var bf_pos := pivot + root * Vector3(0.32, 0.24, -0.20) - bf_aim * rear
+			weapon.transform = weapon.transform.interpolate_with(Transform3D(bf_aim, bf_pos), _backflip)
+		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
 		if wall_weight>.001: _clear_wall_gun(rig, rear,wall_weight)
 		aim = weapon.basis
 	# At high aim angles the foregrip may leave the support arm's reach.
@@ -160,7 +167,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	# This keeps the gun axis intact and leaves room for a soft elbow.
 	rig._offhand = 0.0
 	if _cycle and grip!="blade":
-		var held := (1.-smoothstep(.01,.18,free+reload+_launch+_tuck+swap))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
+		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
 		if held>0.:
 			rig._foregrip = support
 			rig._offhand = held
@@ -199,6 +206,11 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
 			hand = hand.lerp(pivot+root*Vector3(-0.19,0.37,-0.455),_tuck)
 			wrist_basis = wrist_basis.slerp(root*Basis.from_euler(Vector3(0.76,0.22,-0.44)),_tuck)
+			if _backflip > 0.001:
+				# Warframe Backspring off-arm reaches gracefully overhead/back through the apex
+				var bf_hand := shoulders + root * Vector3(-0.34, 0.34, -0.10)
+				hand = hand.lerp(bf_hand, _backflip)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(1.85, 0.15, -0.25)), _backflip)
 		var wrist := hand+wrist_basis*Vector3(0.009*s,0,0.072)
 		if i==0:
 			wrist += root*Vector3(-.055,0,-.083)*sin(PI*_launch)
@@ -211,19 +223,21 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		if i==0 and grip!="blade":
 			# Keep the support elbow naturally dropped and outward-left of the
 			# receiver so the forearm clears the magazine well in aim and hipfire.
-			var hold_w := (1.0-free)*(1.0-reload)*(1.0-_tuck)*(1.0-_launch)
+			var hold_w := (1.0-free)*(1.0-reload)*(1.0-dodge_w)*(1.0-_launch)
 			var clear_pole := (aim*Vector3(-0.78,-0.72,-0.12)+root*Vector3(-0.34,-0.52,0.06)).normalized()
 			pole = pole.normalized().lerp(clear_pole,0.68*hold_w)
 		if i==0:
 			# Keep the elbow outside the receiver through the release of
 			# a roll, even before the relaxed arm regains its full reach.
 			pole = pole.lerp(root*Vector3(-.95,-.66,.08),_tuck)
+			if _backflip > 0.001:
+				pole = pole.lerp(root * Vector3(-0.55, 0.12, -0.82), _backflip)
 		pole = pole.lerp(root*Vector3(.22*s,-.52,1.),_launch)
 		if i==0:
 			var n := m.wall_local_n
 			var balance := shoulder+n*(.29+.14*m.hop)+Vector3(-.1,-.23+.09*m.wall_step,-.20)
-			wrist = wrist.lerp(balance,m.wall_dash*(1.-_tuck))
-			var brace := minf(1.,m.wall_latch+m.wall_climb)*(1.-_tuck)
+			wrist = wrist.lerp(balance,m.wall_dash*(1.-dodge_w))
+			var brace := minf(1.,m.wall_latch+m.wall_climb)*(1.-dodge_w)
 			if brace>.001:
 				# Project the palm onto the measured plane. Reserve enough arm
 				# length for the normal component before sliding the hand up.

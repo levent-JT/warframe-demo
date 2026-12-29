@@ -36,8 +36,13 @@ func get_max_health() -> float:
 	return clampf(roundf(BASE_HEALTH - (mobility - 1.0) * 10.0 * HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0)
 
 var gravity: float = 23.0
-var aim_glide_gravity_scale: float = 0.065
-var aim_glide_max_fall_speed: float = 0.85
+# Warframe Aim Glide: exact 3.0s base duration (6.0s Wall Latch on shared hangtime pool).
+# Smoothly damps excess upward velocity to hover/glide horizontally, arrests falls cleanly,
+# and drops back to 100% gravity immediately when hangtime expires.
+var aim_glide_gravity_scale: float = 0.14
+var aim_glide_max_fall_speed: float = 1.25
+var aim_glide_upward_soft_cap: float = 2.6
+var aim_glide_upward_damp: float = 6.8
 var aim_glide_duration: float = 3.0
 var air_control_accel: float:
 	get: return 34.0 * mobility
@@ -66,7 +71,8 @@ var slide_friction: float:
 	get: return clampf(1.32 / mobility, 0.96, 1.95)
 var slide_slope_accel: float:
 	get: return 34.0 * mobility
-var slide_boost_cooldown: float = 0.16
+# Warframe slide burst internal CD prevents rapid crouch-tap speed stacking while still allowing sliding anytime.
+var slide_boost_cooldown: float = 0.50
 
 # Jumps & Bullet Jump (Alt + Space — Bullet Jump scales 1:1 with Conclave Mobility!)
 var jump_speed: float:
@@ -76,22 +82,30 @@ var double_jump_up_speed: float:
 var double_jump_preserve_ratio: float = 0.99
 var bullet_jump_speed: float:
 	get: return 21.0 * mobility
-var bullet_jump_momentum_inherit: float = 0.32
+var bullet_jump_momentum_inherit: float = 0.28
 var bullet_jump_max_speed: float:
 	get: return 27.5 * mobility
 var bullet_jump_loft: float = 0.285
+# Warframe Bullet Jump internal re-trigger cooldown (prevents floor/ramp/ceiling BJ spam while keeping normal chains effortless).
+var bullet_jump_cooldown: float = 0.45
 
-# Roll (Ctrl — instant 0ms latency ground, air, glide-roll, side-roll & backflip!)
+# Roll / Backflip (Backspring) / Side Roll (Sidespring) — exact WF timings & once-per-air-phase rule
 var roll_speed: float:
-	get: return 17.4 * mobility
+	get: return 17.6 * mobility
 var roll_air_boost: float:
-	get: return 6.4 * mobility
+	get: return 5.8 * mobility
 var roll_backflip_speed: float:
-	get: return 14.2 * mobility
+	get: return 13.6 * mobility
+var roll_backflip_up_speed: float:
+	get: return 4.8 * sqrt(mobility)
 var roll_side_speed: float:
-	get: return 15.0 * mobility
-var roll_duration: float = 0.32
-var roll_cooldown: float = 0.28
+	get: return 14.4 * mobility
+var roll_side_up_speed: float:
+	get: return 1.65 * sqrt(mobility)
+var roll_duration: float = 0.44
+var roll_backflip_duration: float = 0.46
+var roll_side_duration: float = 0.40
+var roll_cooldown: float = 0.0
 
 # Wall Hop & Wall Latch
 var wall_hop_up_speed: float:
@@ -110,9 +124,10 @@ var coyote_time: float = 0.15
 var input_buffer_time: float = 0.16
 var crouch_jump_grace: float = 0.22
 var jump_to_bj_grace: float = 0.055
+# Warframe exact Hard Landing threshold (20 m/s downward impact) & recovery stagger (negated by Slide / Roll / Aim Glide / Double Jump).
 var hard_landing_velocity: float:
-	get: return 21.8 * sqrt(mobility)
-var hard_landing_duration: float = 0.15
+	get: return 20.0
+var hard_landing_duration: float = 0.42
 
 var hero := "keqing"
 const GRAPHICS_SCHEMA := 2

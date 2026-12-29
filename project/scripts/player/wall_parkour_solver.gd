@@ -22,6 +22,9 @@ var wall_hop_cooldown: float = 0.0
 var wall_hold_hop_timer: float = 0.0
 var last_wall_normal: Vector3 = Vector3.ZERO
 var _last_hop_normal: Vector3 = Vector3.ZERO
+var _last_latch_pos: Vector3 = Vector3(INF, INF, INF)
+var _last_latch_normal: Vector3 = Vector3.ZERO
+var _latched_same_spot_used: bool = false
 
 # Unlike the proximity probe, this plane belongs to an active wall move.
 # Keep the actual surface normal for IK and the horizontal one for movement.
@@ -67,10 +70,18 @@ func reset() -> void:
 	wall_hold_hop_timer = 0.0
 	last_wall_normal = Vector3.ZERO
 	_last_hop_normal = Vector3.ZERO
+	_last_latch_pos = Vector3(INF, INF, INF)
+	_last_latch_normal = Vector3.ZERO
+	_latched_same_spot_used = false
 	wall_probe_hit = false
 	wall_probe_normal = Vector3.ZERO
 	wall_probe_point = Vector3.ZERO
 	wall_probe_side = "front"
+
+func clear_latch_memory() -> void:
+	_last_latch_pos = Vector3(INF, INF, INF)
+	_last_latch_normal = Vector3.ZERO
+	_latched_same_spot_used = false
 
 func clear_contact() -> void:
 	wall_action = "NONE"
@@ -92,6 +103,7 @@ func tick_cooldowns(dt: float) -> void:
 
 func recharge_latch(dt: float) -> void:
 	wall_latch_energy = minf(1.0, wall_latch_energy + dt * 3.5)
+	clear_latch_memory()
 
 func lockout_after_bullet_jump() -> void:
 	clear_contact()
@@ -189,8 +201,9 @@ func perform_wall_hop(wish_dir: Vector3, space_held: bool, h_speed: float, refre
 	wall_hop_cooldown = 0.11
 	wall_hold_hop_timer = _config.wall_hop_interval
 
-	# Warframe signature: wall hop refreshes Bullet Jump, Double Jump, Aim Glide & Wall Latch!
+	# Warframe signature: wall hop refreshes Bullet Jump, Double Jump, Air Roll & hangtime!
 	wall_latch_energy = 1.0
+	clear_latch_memory()
 	if refresh_air_cb.is_valid():
 		refresh_air_cb.call()
 
@@ -227,12 +240,22 @@ func perform_wall_hop(wish_dir: Vector3, space_held: bool, h_speed: float, refre
 	_audio.play("wall_hop", -4.8, 1.0 + clampf(h_speed / 30.0, 0.0, 0.14))
 	wall_hop_fx.emit(wall_probe_point, wn)
 
-func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float) -> bool:
-	return not grounded and aim_held and wall_probe_hit and wall_latch_energy > 0.0 and wall_hop_cooldown <= 0.0 and bullet_jump_timer <= 0.16
+func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float, hangtime_energy: float) -> bool:
+	if grounded or not aim_held or not wall_probe_hit or hangtime_energy <= 0.0 or wall_hop_cooldown > 0.0 or bullet_jump_timer > 0.16:
+		return false
+	# Prevent infinite re-latch spam on the exact same static spot without hopping or moving to a fresh wall.
+	if _latched_same_spot_used and wall_action != "LATCH":
+		var same_plane := not _last_latch_normal.is_zero_approx() and wall_probe_normal.dot(_last_latch_normal) > 0.90
+		if same_plane and _body.global_position.distance_squared_to(_last_latch_pos) < 1.44:
+			return false
+	return true
 
-func step_wall_latch(dt: float, was_latched: bool, refresh_air_cb: Callable) -> void:
+func step_wall_latch(dt: float, was_latched: bool, refresh_air_cb: Callable) -> float:
 	if not was_latched:
 		_audio.play("wall_latch", -6.0)
+		_last_latch_pos = _body.global_position
+		_last_latch_normal = wall_probe_normal
+		_latched_same_spot_used = true
 		if refresh_air_cb.is_valid():
 			refresh_air_cb.call()
 	_contact("LATCH")
@@ -242,4 +265,6 @@ func step_wall_latch(dt: float, was_latched: bool, refresh_air_cb: Callable) -> 
 	var gap := (_body.global_position - wall_probe_point).dot(wall_probe_normal) - CONTACT_DISTANCE
 	var approach := gap * (1.0 - exp(-18.0 * dt)) / maxf(dt, 0.00001)
 	_body.velocity = -wall_probe_normal * clampf(approach, 0.0, 6.0)
-	wall_latch_energy = maxf(0.0, wall_latch_energy - dt / _config.wall_latch_duration)
+	var drain := dt / _config.wall_latch_duration
+	wall_latch_energy = maxf(0.0, wall_latch_energy - drain)
+	return drain

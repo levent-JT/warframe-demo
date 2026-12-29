@@ -15,6 +15,9 @@ var _pip_roll: PanelContainer
 var _pip_bj_dot: ColorRect
 var _pip_2j_dot: ColorRect
 var _pip_roll_dot: ColorRect
+var _glide_row: HBoxContainer
+var _glide_fill: ColorRect
+var _lbl_glide: Label
 
 func update(player: PlayerController) -> void:
 	var spd := player.velocity.length()
@@ -48,9 +51,21 @@ func update(player: PlayerController) -> void:
 			st_col = HudStyles.TEXT_PRIMARY
 		_lbl_state.add_theme_color_override("font_color",st_col)
 
-	_set_pip_state(_pip_bj, _pip_bj_dot, player.bullet_jump_available, HudStyles.ACCENT_CYAN)
+	var bj_ready := player.bullet_jump_available and player.bullet_jump_cooldown <= 0.0
+	var roll_ready := player.roll_timer <= 0.0 and player.roll_cooldown <= 0.0 and (player.is_on_floor() or player.air_roll_available)
+	_set_pip_state(_pip_bj, _pip_bj_dot, bj_ready, HudStyles.ACCENT_CYAN)
 	_set_pip_state(_pip_2j, _pip_2j_dot, player.double_jump_available, HudStyles.ACCENT_CYAN)
-	_set_pip_state(_pip_roll, _pip_roll_dot, player.roll_cooldown <= 0.0, HudStyles.ACCENT_GOLD)
+	_set_pip_state(_pip_roll, _pip_roll_dot, roll_ready, HudStyles.ACCENT_GOLD)
+
+	var gliding := player.locomotion == "AIM_GLIDE" or player.locomotion == "WALL_LATCH" or player.roll_gliding
+	var show_glide := gliding or player.aim_glide_energy < 0.995
+	_glide_row.visible = show_glide
+	if show_glide:
+		var e := clampf(player.aim_glide_energy, 0.0, 1.0)
+		_glide_fill.size.x = 112.0 * e
+		_glide_fill.color = HudStyles.ACCENT_GOLD if e < 0.25 else HudStyles.ACCENT_CYAN
+		var sec_left := e * (player.config.wall_latch_duration if player.locomotion == "WALL_LATCH" else player.config.aim_glide_duration)
+		_lbl_glide.text = ("%s %.1fs" % ["LATCH" if player.locomotion == "WALL_LATCH" else "GLIDE", sec_left])
 
 	var alt := roundi(player.global_position.y*10.0) if player.global_position.y>1.8 and player.melee_combo_count==0 else -1
 	if _combo != player.melee_combo_count or _last_alt != alt:
@@ -106,6 +121,25 @@ func setup(parent: Control) -> void:
 	_pip_roll = rl_pair[0] as PanelContainer
 	_pip_roll_dot = rl_pair[1] as ColorRect
 	pip_row.add_child(_pip_roll)
+
+	_glide_row = HBoxContainer.new()
+	_glide_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_glide_row.add_theme_constant_override("separation", 6)
+	_glide_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glide_row.visible = false
+	bc.add_child(_glide_row)
+
+	_lbl_glide = HudStyles.make_label("GLIDE 3.0s", 10, HudStyles.ACCENT_CYAN, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	_glide_row.add_child(_lbl_glide)
+	var g_bg := ColorRect.new()
+	g_bg.custom_minimum_size = Vector2(112, 4)
+	g_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g_bg.color = Color(0.04, 0.06, 0.09, 0.65)
+	_glide_row.add_child(g_bg)
+	_glide_fill = ColorRect.new()
+	_glide_fill.size = Vector2(112, 4)
+	_glide_fill.color = HudStyles.ACCENT_CYAN
+	g_bg.add_child(_glide_fill)
 
 	_lbl_sub = HudStyles.make_label("", 10, HudStyles.TEXT_MUTED, HORIZONTAL_ALIGNMENT_CENTER, true)
 	bc.add_child(_lbl_sub)

@@ -30,6 +30,9 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var enemy: bool = rig.enemy
 	var _launch: float = rig._launch
 	var _tuck: float = rig._tuck
+	var _backflip: float = rig._backflip
+	var _side_roll: float = rig._side_roll
+	var dodge_w: float = maxf(_tuck, maxf(_backflip, _side_roll))
 	var duck: float = rig.duck
 	var dive: float = rig.dive
 	var air: float = rig.air
@@ -67,16 +70,20 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		# knee instead of folding the ankle through its hip socket.
 		ankle.y -= 0.27*4.0*air*(1.0-air)*dive
 		ankle = ankle.lerp(pivot+Vector3(0.16*s,-0.211,-0.225+s*0.096),_tuck)
+		if _backflip > 0.001:
+			# Athletic Warframe Backspring: extended scissor kick-over arc (never curled into a ball!)
+			var bf_ankle := pivot + Vector3(0.145 * s, -0.58 + 0.16 * lead, 0.12 - 0.24 * lead)
+			ankle = ankle.lerp(bf_ankle, _backflip)
 		var foot := pivot+root*(ankle-pivot)
 		var index := 3+i*6
 		var hip := pivot+hips.x*s*Plan.HIP
 		var n := m.wall_local_n
 		var tangent := Vector3.UP.cross(n).normalized()
 		var near := smoothstep(-.25,.25,-s*n.x)
-		var plant := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash*near)*(1.-_tuck)
+		var plant := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash*near)*(1.-dodge_w)
 		if m.wall_dash>.001:
 			var bent := pivot+n*.14+Vector3(.17*s,-.24+.08*m.wall_step,-.37)
-			foot = foot.lerp(bent,m.wall_dash*(1.-near)*(1.-_tuck))
+			foot = foot.lerp(bent,m.wall_dash*(1.-near)*(1.-dodge_w))
 		if plant>.001:
 			var height := -.37+s*.19
 			height = lerpf(height,-.36+s*m.wall_step*.23-.10*m.hop,m.wall_climb)
@@ -89,12 +96,12 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			foot = foot.lerp(contact,plant)
 		if not enemy and rig.is_inside_tree():
 			_floor(rig, i,foot,dt)
-			foot.y += _ground_offset[i]*(1.0-air)*(1.0-_tuck)
+			foot.y += _ground_offset[i]*(1.0-air)*(1.0-dodge_w)
 		var knee_splay := lerpf(0.14, 0.048, rig.gait)
 		var pole := Vector3(s*(knee_splay+duck*0.48),0,-1).lerp(Vector3(s*0.14,1,-0.26),dive)
 		# Open the bent knee as the low rifle passes through on slide exit.
 		pole.x += 0.48*s*dive
-		pole = pole.lerp(Vector3(s*0.18,0.14,-1),air)
+		pole = pole.lerp(Vector3(s*0.18,0.14,-1),maxf(air, _backflip))
 		var knee := (hips*pole).lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var sole := _stride.soles[i].slerp(Basis.from_euler(Vector3(1.03,-s*0.40,0)),dive)
@@ -102,6 +109,8 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		toe = lerpf(toe,-1.31 if lead<0 else -.42,maxf(_launch,lift))
 		sole = sole.slerp(Basis.from_euler(Vector3(toe,-s*0.19,0.15*split)),air)
 		sole = sole.slerp(Basis.from_euler(Vector3(-0.82,-s*0.12,0)),_tuck)
+		if _backflip > 0.001:
+			sole = sole.slerp(Basis.from_euler(Vector3(-0.96, -s * 0.10, 0.0)), _backflip)
 		_bones[index+2].basis = _slope[i]*root*sole
 		if plant>.001:
 			var planted := Basis.looking_at(Vector3.UP.slide(n).normalized(),n)
