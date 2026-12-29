@@ -12,10 +12,6 @@ signal loadout_equipped(slot_idx: int, slot_data: Dictionary)
 
 const Roster = preload("res://scripts/characters/roster.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
-const ICE := Color("73ebea")
-const PALE := Color("b9c9da")
-const INK := Color("101722")
-const GOLD := Color("ffd45c")
 
 var _manager: LoadoutManager
 var _edit_index: int = 0
@@ -48,14 +44,14 @@ func setup(manager: LoadoutManager) -> void:
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
 	add_child(hdr)
-	var btn_back := _make_btn(hdr, "‹ 返回", 30, 13)
+	var btn_back := HudStyles.make_menu_button(hdr, "‹ 返回", 30, 13)
 	btn_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	btn_back.custom_minimum_size.x = 76
 	btn_back.pressed.connect(back_requested.emit)
 	var title := HudStyles.make_label("自定义配装  (10 槽位)", 17, Color.WHITE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	_status_lbl = HudStyles.make_label("已保存", 12, ICE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_status_lbl = HudStyles.make_label("已保存", 12, HudStyles.MENU_ICE, HORIZONTAL_ALIGNMENT_RIGHT)
 	hdr.add_child(_status_lbl)
 
 	# 10 Saved Loadout Slot Selector (2x5)
@@ -65,7 +61,7 @@ func setup(manager: LoadoutManager) -> void:
 	slot_grid.add_theme_constant_override("v_separation", 4)
 	add_child(slot_grid)
 	for i: int in LoadoutManager.MAX_SLOTS:
-		var sb := _make_btn(slot_grid, "%02d" % (i + 1), 28, 12)
+		var sb := HudStyles.make_menu_button(slot_grid, "%02d" % (i + 1), 28, 12)
 		sb.pressed.connect(_select_slot.bind(i))
 		_slot_btns.append(sb)
 
@@ -84,13 +80,13 @@ func setup(manager: LoadoutManager) -> void:
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	body.add_child(name_row)
-	name_row.add_child(HudStyles.make_label("方案名称", 12, PALE))
+	name_row.add_child(HudStyles.make_label("方案名称", 12, HudStyles.MENU_PALE))
 	_name_edit = LineEdit.new()
 	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_edit.max_length = 18
 	_name_edit.add_theme_font_size_override("font_size", 13)
 	_name_edit.add_theme_stylebox_override("normal", HudStyles.make_button_style(Color("162131"), 5, Color("384b5f"), 8, 4))
-	_name_edit.add_theme_stylebox_override("focus", HudStyles.make_button_style(Color("192a3d"), 5, ICE, 8, 4))
+	_name_edit.add_theme_stylebox_override("focus", HudStyles.make_button_style(Color("192a3d"), 5, HudStyles.MENU_ICE, 8, 4))
 	_name_edit.add_theme_color_override("font_color", Color.WHITE)
 	_name_edit.text_changed.connect(func(txt: String):
 		_draft["name"] = txt
@@ -99,20 +95,20 @@ func setup(manager: LoadoutManager) -> void:
 	name_row.add_child(_name_edit)
 
 	# 1. Hero Selector (3x3)
-	body.add_child(HudStyles.make_label("① 出战角色", 12, ICE))
+	body.add_child(HudStyles.make_label("① 出战角色", 12, HudStyles.MENU_ICE))
 	var hero_grid := GridContainer.new()
 	hero_grid.columns = 3
 	hero_grid.add_theme_constant_override("h_separation", 6)
 	hero_grid.add_theme_constant_override("v_separation", 4)
 	body.add_child(hero_grid)
 	for hid: String in Roster.NAMES.keys():
-		var hb := _make_btn(hero_grid, String(Roster.NAMES[hid]), 28, 12)
+		var hb := HudStyles.make_menu_button(hero_grid, String(Roster.NAMES[hid]), 28, 12)
 		hb.pressed.connect(_pick_hero.bind(hid))
 		_hero_btns[hid] = hb
 
 	# 2. Mobility & Health Attribute Slider
-	body.add_child(HudStyles.make_label("② 角色属性 · 机动性与生命值", 12, ICE))
-	_mob_lbl = HudStyles.make_label("", 12, GOLD)
+	body.add_child(HudStyles.make_label("② 角色属性 · 机动性与生命值", 12, HudStyles.MENU_ICE))
+	_mob_lbl = HudStyles.make_label("", 12, HudStyles.MENU_GOLD)
 	body.add_child(_mob_lbl)
 	_mob_slider = HSlider.new()
 	_mob_slider.min_value = 0.7
@@ -123,7 +119,7 @@ func setup(manager: LoadoutManager) -> void:
 	body.add_child(_mob_slider)
 
 	# 3. Primary Weapon + Skin + Optional 1x Optic
-	body.add_child(HudStyles.make_label("③ 主武器 (9 款)", 12, ICE))
+	body.add_child(HudStyles.make_label("③ 主武器 (9 款)", 12, HudStyles.MENU_ICE))
 	var pri_grid := GridContainer.new()
 	pri_grid.columns = 3
 	pri_grid.add_theme_constant_override("h_separation", 6)
@@ -131,34 +127,34 @@ func setup(manager: LoadoutManager) -> void:
 	body.add_child(pri_grid)
 	for gid: String in LoadoutManager.primary_weapons():
 		var short_name := String(WeaponSpecs.STATS[gid].title).get_slice(" ", 0)
-		var pb := _make_btn(pri_grid, short_name, 28, 12)
+		var pb := HudStyles.make_menu_button(pri_grid, short_name, 28, 12)
 		pb.pressed.connect(_pick_primary.bind(gid))
 		_primary_btns[gid] = pb
 
-	_pri_stats_lbl = HudStyles.make_label("", 11, PALE)
+	_pri_stats_lbl = HudStyles.make_label("", 11, HudStyles.MENU_PALE)
 	body.add_child(_pri_stats_lbl)
 
 	var pri_skin_row := HBoxContainer.new()
 	pri_skin_row.add_theme_constant_override("separation", 6)
 	body.add_child(pri_skin_row)
-	pri_skin_row.add_child(HudStyles.make_label("主武器皮肤", 12, PALE))
-	_pri_skin_btn = _make_btn(pri_skin_row, "默认涂装", 28, 12)
+	pri_skin_row.add_child(HudStyles.make_label("主武器皮肤", 12, HudStyles.MENU_PALE))
+	_pri_skin_btn = HudStyles.make_menu_button(pri_skin_row, "默认涂装", 28, 12)
 	_pri_skin_btn.pressed.connect(_cycle_primary_skin)
 
 	_optic_box = VBoxContainer.new()
 	_optic_box.add_theme_constant_override("separation", 4)
 	body.add_child(_optic_box)
-	_optic_box.add_child(HudStyles.make_label("主武器一倍镜 (三角洲 1×)", 11, PALE))
+	_optic_box.add_child(HudStyles.make_label("主武器一倍镜 (三角洲 1×)", 11, HudStyles.MENU_PALE))
 	var optic_row := HBoxContainer.new()
 	optic_row.add_theme_constant_override("separation", 5)
 	_optic_box.add_child(optic_row)
 	for oid: String in Skins.OPTICS_1X:
-		var ob := _make_btn(optic_row, String(Skins.OPTIC_1X_NAMES[oid]), 26, 11)
+		var ob := HudStyles.make_menu_button(optic_row, String(Skins.OPTIC_1X_NAMES[oid]), 26, 11)
 		ob.pressed.connect(_pick_optic.bind(oid))
 		_optic_btns[oid] = ob
 
 	# 4. Secondary Weapon + Skin
-	body.add_child(HudStyles.make_label("④ 副武器 (3 款)", 12, ICE))
+	body.add_child(HudStyles.make_label("④ 副武器 (3 款)", 12, HudStyles.MENU_ICE))
 	var sec_grid := GridContainer.new()
 	sec_grid.columns = 3
 	sec_grid.add_theme_constant_override("h_separation", 6)
@@ -166,30 +162,30 @@ func setup(manager: LoadoutManager) -> void:
 	body.add_child(sec_grid)
 	for gid: String in LoadoutManager.secondary_weapons():
 		var short_name := String(WeaponSpecs.STATS[gid].title).get_slice(" ", 0)
-		var sb2 := _make_btn(sec_grid, short_name, 28, 12)
+		var sb2 := HudStyles.make_menu_button(sec_grid, short_name, 28, 12)
 		sb2.pressed.connect(_pick_secondary.bind(gid))
 		_secondary_btns[gid] = sb2
 
-	_sec_stats_lbl = HudStyles.make_label("", 11, PALE)
+	_sec_stats_lbl = HudStyles.make_label("", 11, HudStyles.MENU_PALE)
 	body.add_child(_sec_stats_lbl)
 
 	var sec_skin_row := HBoxContainer.new()
 	sec_skin_row.add_theme_constant_override("separation", 6)
 	body.add_child(sec_skin_row)
-	sec_skin_row.add_child(HudStyles.make_label("副武器皮肤", 12, PALE))
-	_sec_skin_btn = _make_btn(sec_skin_row, "默认涂装", 28, 12)
+	sec_skin_row.add_child(HudStyles.make_label("副武器皮肤", 12, HudStyles.MENU_PALE))
+	_sec_skin_btn = HudStyles.make_menu_button(sec_skin_row, "默认涂装", 28, 12)
 	_sec_skin_btn.pressed.connect(_cycle_secondary_skin)
 
 	# Fixed Bottom Save / Equip Bar
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	add_child(foot)
-	var btn_save_equip := _make_btn(foot, "保存并设为出战", 38, 14)
+	var btn_save_equip := HudStyles.make_menu_button(foot, "保存并设为出战", 38, 14)
 	btn_save_equip.size_flags_stretch_ratio = 1.4
-	HudStyles.style_button(btn_save_equip, ICE, Color("acfdf1"), Color("5dcece"), INK, 5)
+	HudStyles.style_primary_cta(btn_save_equip, 5)
 	btn_save_equip.pressed.connect(_save_and_equip)
 
-	var btn_save_only := _make_btn(foot, "仅保存槽位", 38, 13)
+	var btn_save_only := HudStyles.make_menu_button(foot, "仅保存槽位", 38, 13)
 	btn_save_only.pressed.connect(_save_only)
 
 	open_slot(_manager.active_index if _manager != null else 0)
@@ -234,7 +230,7 @@ func _pick_primary(gid: String) -> void:
 	_emit_preview()
 
 func _cycle_primary_skin() -> void:
-	var gid := String(_draft.get("primary", "m4"))
+	var gid := String(_draft.get("primary", WeaponSpecs.DEFAULT_GUN))
 	var list := Skins.get_skins_for_weapon(gid)
 	var cur := String(_draft.get("primary_skin", ""))
 	var idx := 0
@@ -265,7 +261,7 @@ func _pick_secondary(gid: String) -> void:
 	_emit_preview()
 
 func _cycle_secondary_skin() -> void:
-	var gid := String(_draft.get("secondary", "deagle"))
+	var gid := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY))
 	var list := Skins.get_skins_for_weapon(gid)
 	var cur := String(_draft.get("secondary_skin", ""))
 	var idx := 0
@@ -288,7 +284,7 @@ func _save_only() -> void:
 	_draft = saved
 	_dirty = false
 	_status_lbl.text = "已保存 · 槽位 %02d" % (_edit_index + 1)
-	_status_lbl.add_theme_color_override("font_color", Color("59f2a8"))
+	_status_lbl.add_theme_color_override("font_color", HudStyles.MENU_MINT)
 	_sync_ui()
 	loadout_saved.emit(_edit_index, saved)
 
@@ -300,7 +296,7 @@ func _save_and_equip() -> void:
 	_draft = saved
 	_dirty = false
 	_status_lbl.text = "已保存并出战 · %02d" % (_edit_index + 1)
-	_status_lbl.add_theme_color_override("font_color", Color("59f2a8"))
+	_status_lbl.add_theme_color_override("font_color", HudStyles.MENU_MINT)
 	_sync_ui()
 	loadout_saved.emit(_edit_index, saved)
 	loadout_equipped.emit(_edit_index, saved)
@@ -308,12 +304,13 @@ func _save_and_equip() -> void:
 func _mark_dirty() -> void:
 	_dirty = true
 	_status_lbl.text = "有未保存修改"
-	_status_lbl.add_theme_color_override("font_color", GOLD)
+	_status_lbl.add_theme_color_override("font_color", HudStyles.MENU_GOLD)
 
 func _emit_preview() -> void:
-	var hero_id := String(_draft.get("hero", "keqing"))
-	var gun_id := String(_draft.get("secondary", "deagle")) if _preview_secondary else String(_draft.get("primary", "m4"))
-	var skin_id := String(_draft.get("secondary_skin", "default")) if _preview_secondary else String(_draft.get("primary_skin", "default"))
+	var default_hero := String(Roster.NAMES.keys()[0])
+	var hero_id := String(_draft.get("hero", default_hero))
+	var gun_id := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY)) if _preview_secondary else String(_draft.get("primary", WeaponSpecs.DEFAULT_GUN))
+	var skin_id := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN)) if _preview_secondary else String(_draft.get("primary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var optic_id := String(_draft.get("optic_1x", Skins.DEFAULT_OPTIC_1X))
 	preview_changed.emit(hero_id, gun_id, skin_id, optic_id)
 
@@ -329,48 +326,48 @@ func _sync_ui() -> void:
 		var is_active := _manager != null and i == _manager.active_index
 		var is_editing := i == _edit_index
 		_slot_btns[i].text = ("★%02d" % (i + 1)) if is_active else ("%02d" % (i + 1))
-		_style_btn(_slot_btns[i], is_editing, is_active and not is_editing)
+		HudStyles.style_menu_button(_slot_btns[i], is_editing, is_active and not is_editing, 8)
 
 	var nm := String(_draft.get("name", ""))
 	if _name_edit.text != nm:
 		_name_edit.text = nm
 
-	var cur_hero := String(_draft.get("hero", "keqing"))
+	var cur_hero := String(_draft.get("hero", Roster.NAMES.keys()[0]))
 	for hid: String in _hero_btns.keys():
-		_style_btn(_hero_btns[hid] as Button, hid == cur_hero)
+		HudStyles.style_menu_button(_hero_btns[hid] as Button, hid == cur_hero, false, 8)
 
 	var mob := float(_draft.get("mobility", 1.0))
 	_mob_slider.set_value_no_signal(mob)
 	_sync_mobility_label()
 
-	var pri := String(_draft.get("primary", "m4"))
+	var pri := String(_draft.get("primary", WeaponSpecs.DEFAULT_GUN))
 	for gid: String in _primary_btns.keys():
-		_style_btn(_primary_btns[gid] as Button, gid == pri)
+		HudStyles.style_menu_button(_primary_btns[gid] as Button, gid == pri, false, 8)
 	_pri_stats_lbl.text = _format_weapon_stats(pri)
-	var pri_skin := String(_draft.get("primary_skin", "default"))
+	var pri_skin := String(_draft.get("primary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var pri_skins := Skins.get_skins_for_weapon(pri)
 	_pri_skin_btn.text = "%s%s" % [Skins.get_weapon_skin_name(pri, pri_skin), ("  (%d款 · 点击切换)" % pri_skins.size()) if pri_skins.size() > 1 else ""]
-	_style_btn(_pri_skin_btn, pri_skins.size() > 1)
+	HudStyles.style_menu_button(_pri_skin_btn, pri_skins.size() > 1, false, 8)
 
 	var show_optic := Skins.uses_optic_1x(pri)
 	_optic_box.visible = show_optic
 	var cur_optic := String(_draft.get("optic_1x", Skins.DEFAULT_OPTIC_1X))
 	for oid: String in _optic_btns.keys():
-		_style_btn(_optic_btns[oid] as Button, oid == cur_optic)
+		HudStyles.style_menu_button(_optic_btns[oid] as Button, oid == cur_optic, false, 8)
 
-	var sec := String(_draft.get("secondary", "deagle"))
+	var sec := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY))
 	for gid: String in _secondary_btns.keys():
-		_style_btn(_secondary_btns[gid] as Button, gid == sec)
+		HudStyles.style_menu_button(_secondary_btns[gid] as Button, gid == sec, false, 8)
 	_sec_stats_lbl.text = _format_weapon_stats(sec)
-	var sec_skin := String(_draft.get("secondary_skin", "default"))
+	var sec_skin := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var sec_skins := Skins.get_skins_for_weapon(sec)
 	_sec_skin_btn.text = "%s%s" % [Skins.get_weapon_skin_name(sec, sec_skin), ("  (%d款 · 点击切换)" % sec_skins.size()) if sec_skins.size() > 1 else ""]
-	_style_btn(_sec_skin_btn, sec_skins.size() > 1)
+	HudStyles.style_menu_button(_sec_skin_btn, sec_skins.size() > 1, false, 8)
 
 	if not _dirty:
 		var is_active := _manager != null and _edit_index == _manager.active_index
 		_status_lbl.text = "当前出战" if is_active else "已保存"
-		_status_lbl.add_theme_color_override("font_color", ICE if is_active else PALE)
+		_status_lbl.add_theme_color_override("font_color", HudStyles.MENU_ICE if is_active else HudStyles.MENU_PALE)
 
 func _format_weapon_stats(gid: String) -> String:
 	var st: Dictionary = WeaponSpecs.STATS.get(gid, {})
@@ -378,37 +375,14 @@ func _format_weapon_stats(gid: String) -> String:
 		return ""
 	var rpm_f: float = float(st.get("effective_rpm", st.get("rpm", 600.0)))
 	var extra := ""
-	if bool(st.get("bolt_action", false)):
+	if WeaponSpecs.is_bolt_action(gid):
 		extra = " · 拉栓 0.5s · 3.0×镜"
-	elif bool(st.get("scoped", false)):
+	elif WeaponSpecs.is_scoped(gid):
 		extra = " · %.1f×镜" % float(st.get("zoom_mult", 3.0))
-	elif bool(st.get("bow", false)):
+	elif WeaponSpecs.is_bow(gid):
 		return "伤害 50–300 (拉弓 2.5s 每 0.5s +50) · 箭袋 %d · 换弹 %.1fs" % [int(st.mag), float(st.reload)]
-	elif bool(st.get("smart_aim", false)):
+	elif WeaponSpecs.is_smart_aim(gid):
 		extra = " · 50m 视野自瞄"
-	elif bool(st.get("has_recoil", false)):
+	elif WeaponSpecs.has_recoil(gid):
 		extra = " · 三连发(带后坐力)"
 	return "伤害 %d · %.0f RPM · 弹匣 %d · 换弹 %.1fs%s" % [int(st.damage), rpm_f, int(st.mag), float(st.reload), extra]
-
-func _make_btn(parent: Control, caption: String, h: int, font_sz: int) -> Button:
-	var b := Button.new()
-	b.text = caption
-	b.custom_minimum_size = Vector2(0, h)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", font_sz)
-	_style_btn(b, false)
-	parent.add_child(b)
-	return b
-
-func _style_btn(b: Button, selected: bool, gold_outline: bool = false) -> void:
-	var pad_v := 2 if b.custom_minimum_size.y <= 30 else 5
-	var border := ICE if selected else (GOLD if gold_outline else Color("354154"))
-	var bg := Color("183f49") if selected else Color("1d293a")
-	var txt := ICE if selected else (GOLD if gold_outline else Color.WHITE)
-	b.add_theme_stylebox_override("normal", HudStyles.make_button_style(bg, 5, border, 8, pad_v))
-	b.add_theme_stylebox_override("hover", HudStyles.make_button_style(Color("285262"), 5, border, 8, pad_v))
-	b.add_theme_stylebox_override("pressed", HudStyles.make_button_style(Color("29606b"), 5, border, 8, pad_v))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", txt)
-	b.add_theme_color_override("font_hover_color", txt)
-	b.add_theme_color_override("font_pressed_color", txt)

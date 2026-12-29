@@ -33,5 +33,6 @@ func _gun_fallback_lod(id: String) -> void:
 	_cyl(Vector3(0, 0.086, -shroud * 0.9), Vector3(0, 0.086, -tip), 0.012, 0.012, IRON, 8)
 	_ergo_grip_and_trigger()
 	_curved_mag(-0.012, 0.030, 0.14, 0.052, 0.028, 0.14, ANODIZED)
-	_tactical_stock(2 if id == "wsp" else 0, IRON)
+	var stock_kind := int(WeaponSpecs.STATS.get(id, {}).get("stock_style", 0))
+	_tactical_stock(stock_kind, IRON)
 	_reflex_optic(0.01, 0.118, IRON)

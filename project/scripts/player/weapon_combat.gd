@@ -1,10 +1,10 @@
 class_name WeaponCombat
 extends RefCounted
 
-# Weapon state, ammo tracking, weapon switching, reload & reload cancel,
-# sub-tick fire cadence, AWP bolt-action cycle audio, Warframe Knell Prime Death Knell stacking,
-# Bow 2.5s stepped charge (50 + 50 per 0.5s), Smart Pistol 50m FOV nearest-enemy auto-aim,
-# and clean coordination of BallisticsSolver & MeleeCombat.
+# Weapon state, loadout primary/secondary slot management, reload & reload cancel,
+# sub-tick fire cadence, bolt-action audio & Death Knell stacking, delegating
+# charge-draw weapons to BowChargeController, auto-aim locking to SmartLockScanner,
+# hitscan/recoil to BallisticsSolver, and melee combos to MeleeCombat.
 
 signal prepare_shot()
 signal hit_confirmed(killed: bool, is_headshot: bool)
@@ -12,20 +12,15 @@ signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit
 signal slam_shockwave_fx(pos: Vector3)
 signal slam_preview_updated(visible: bool, world_pos: Vector3)
 
+const BowCharge = preload("res://scripts/player/bow_charge_controller.gd")
+const SmartScanner = preload("res://scripts/player/smart_lock_scanner.gd")
+
 var ammo := {}
 var overdrive: float = 0.0
 var knell_stacks: int = 0
 
-# Bow 2.5s draw-charge state
-var bow_drawing: bool = false
-var bow_charge: float = 0.0
-var bow_tier: int = 0
-
-# Smart Pistol 50m FOV nearest-enemy live lock state
-var smart_lock_target: TargetBot = null
-var smart_lock_point: Vector3 = Vector3.ZERO
-var smart_lock_dist: float = 0.0
-
+var bow_ctrl := BowCharge.new()
+var smart_scanner := SmartScanner.new()
 var ballistics := BallisticsSolver.new()
 var melee := MeleeCombat.new()
 
@@ -35,12 +30,11 @@ var _audio: TacticalAudio
 var _viewmodel: ViewmodelRig
 var _cancel_cb: Callable
 var _emit_cancel_cb: Callable
-var _smart_los := PhysicsRayQueryParameters3D.new()
 
 var active_weapon: String = "rifle"   # "rifle" (selected_gun) or "blade"
 var selected_gun: String = WeaponSpecs.DEFAULT_GUN
 var primary_gun: String = WeaponSpecs.DEFAULT_GUN
-var secondary_gun: String = "deagle"
+var secondary_gun: String = WeaponSpecs.DEFAULT_SECONDARY
 var restrict_loadout: bool = false
 
 var reload_timer: float = 0.0
@@ -54,7 +48,22 @@ var _was_firing: bool = false
 var _tap_life: float = 0.0
 var shoot_cooldown: float = 0.0
 
-# Forwarded Ballistics & Melee state for PlayerController
+# --- Forwarded Sub-Controller Properties (Stable Public Contract) ---
+var bow_drawing: bool:
+	get: return bow_ctrl.drawing
+	set(v): bow_ctrl.drawing = v
+var bow_charge: float:
+	get: return bow_ctrl.charge
+	set(v): bow_ctrl.charge = v
+var bow_tier: int:
+	get: return bow_ctrl.tier
+	set(v): bow_ctrl.tier = v
+var smart_lock_target: TargetBot:
+	get: return smart_scanner.target
+var smart_lock_point: Vector3:
+	get: return smart_scanner.point
+var smart_lock_dist: float:
+	get: return smart_scanner.distance
 var combat: String:
 	get: return melee.combat
 	set(v): melee.combat = v
@@ -96,7 +105,6 @@ func setup(
 	_viewmodel = vm
 	_cancel_cb = cancel_cb
 	_emit_cancel_cb = emit_cancel_cb
-	_smart_los.collision_mask = 1
 
 	ballistics.setup(sfx, vm, cam_rig, shot_ray)
 	melee.setup(body, sfx, cam_rig)
@@ -132,83 +140,19 @@ func get_current_max_ammo() -> int:
 	return int(WeaponSpecs.STATS[selected_gun].mag)
 
 func get_bow_tier() -> int:
-	var stats: Dictionary = WeaponSpecs.STATS["bow"]
-	var step_s := float(stats.get("bow_step_sec", 0.5))
-	var max_c := float(stats.get("bow_max_charge", 2.5))
-	var max_tiers := int(roundf(max_c / maxf(0.01, step_s)))
-	return mini(max_tiers, int(floor((bow_charge + 0.0001) / maxf(0.01, step_s))))
+	return bow_ctrl.get_tier(selected_gun)
 
 func get_bow_damage() -> float:
-	var stats: Dictionary = WeaponSpecs.STATS["bow"]
-	return float(stats.damage) + float(get_bow_tier()) * float(stats.get("bow_step_damage", 50.0))
+	return bow_ctrl.get_damage(selected_gun)
 
 func cancel_bow_draw() -> void:
-	bow_drawing = false
-	bow_charge = 0.0
-	bow_tier = 0
+	bow_ctrl.cancel()
 
 func clear_smart_lock() -> void:
-	smart_lock_target = null
-	smart_lock_point = Vector3.ZERO
-	smart_lock_dist = 0.0
+	smart_scanner.clear()
 
 func refresh_smart_lock() -> void:
-	if selected_gun != "smart_pistol" or active_weapon != "rifle" or reload_timer > 0.0:
-		clear_smart_lock()
-		return
-	if _cam_rig == null or _cam_rig.camera == null or _body == null or not _body.is_inside_tree():
-		clear_smart_lock()
-		return
-	var cam: Camera3D = _cam_rig.camera
-	var tree: SceneTree = _body.get_tree()
-	var space: PhysicsDirectSpaceState3D = _body.get_world_3d().direct_space_state
-	if tree == null or space == null:
-		clear_smart_lock()
-		return
-
-	var max_range: float = float(WeaponSpecs.STATS["smart_pistol"].get("smart_range", 50.0))
-	var cam_pos: Vector3 = cam.global_position
-	var cam_inv: Transform3D = cam.global_transform.affine_inverse()
-	var tan_v: float = tan(deg_to_rad(cam.fov * 0.5))
-	var vp := cam.get_viewport()
-	var vp_size := vp.get_visible_rect().size if vp != null else Vector2(1920.0, 1080.0)
-	var aspect: float = (vp_size.x / vp_size.y) if vp_size.y > 1.0 else (16.0 / 9.0)
-	var tan_h: float = tan_v * aspect
-	var los_origin: Vector3 = (_cam_rig.eye_origin - Vector3.UP * 0.14) if _cam_rig.third_person else cam_pos
-
-	var best: TargetBot = null
-	var best_pt := Vector3.ZERO
-	var best_dist := INF
-	for node: Node in tree.get_nodes_in_group("target_bots"):
-		if not (node is TargetBot):
-			continue
-		var bot := node as TargetBot
-		if not bot.alive or not bot.is_inside_tree():
-			continue
-		var chest_y: float = bot._body_col.position.y if bot._body_col != null else 1.05
-		var pt: Vector3 = bot.global_position + Vector3(0.0, chest_y, 0.0)
-		var dist: float = cam_pos.distance_to(pt)
-		if dist > max_range or dist < 0.25 or dist >= best_dist:
-			continue
-		var local: Vector3 = cam_inv * pt
-		if local.z >= -0.15:
-			continue
-		var depth: float = -local.z
-		if absf(local.y) > depth * tan_v or absf(local.x) > depth * tan_h:
-			continue
-		_smart_los.from = los_origin
-		_smart_los.to = pt
-		if not space.intersect_ray(_smart_los).is_empty():
-			continue
-		best = bot
-		best_pt = pt
-		best_dist = dist
-
-	if best != null and best != smart_lock_target and _audio != null:
-		_audio.play("smart_lock", -10.5, 1.0, 0.03)
-	smart_lock_target = best
-	smart_lock_point = best_pt
-	smart_lock_dist = best_dist if best != null else 0.0
+	smart_scanner.scan(selected_gun, active_weapon, reload_timer > 0.0, _cam_rig, _body, _audio)
 
 func cancel_combat_state() -> String:
 	return melee.cancel_combat_state()
@@ -347,7 +291,7 @@ func tick_trigger(dt: float, held: bool, can_fire: bool, melee_pending: bool) ->
 		_fire_rearm_required = true
 
 	if WeaponSpecs.is_bow(selected_gun):
-		_tick_bow_trigger(dt, held, melee_pending)
+		_tick_charge_trigger(dt, held, melee_pending)
 		return
 
 	if melee.started_this_tick or melee_pending or melee.combat != "NONE":
@@ -383,7 +327,7 @@ func tick_trigger(dt: float, held: bool, can_fire: bool, melee_pending: bool) ->
 			break
 	_tap_life = maxf(0.0, _tap_life - dt)
 
-func _tick_bow_trigger(dt: float, held: bool, melee_pending: bool) -> void:
+func _tick_charge_trigger(dt: float, held: bool, melee_pending: bool) -> void:
 	shoot_cooldown = maxf(0.0, shoot_cooldown - dt)
 	if melee.started_this_tick or melee_pending or reload_timer > 0.0:
 		cancel_bow_draw()
@@ -397,34 +341,16 @@ func _tick_bow_trigger(dt: float, held: bool, melee_pending: bool) -> void:
 		_tap_life = maxf(0.0, _tap_life - dt)
 		return
 
-	var max_charge := float(WeaponSpecs.STATS["bow"].get("bow_max_charge", 2.5))
-	if bow_drawing:
-		if held:
-			bow_charge = minf(max_charge, bow_charge + dt)
-			var new_tier := get_bow_tier()
-			if new_tier > bow_tier:
-				bow_tier = new_tier
-				_audio.play("bow_draw", -9.0, 0.96 + 0.11 * float(bow_tier))
-		else:
-			var dmg := get_bow_damage()
-			cancel_bow_draw()
-			_tap_life = 0.0
-			_perform_shoot(dmg)
-	else:
-		if shoot_cooldown <= 0.0:
-			if held and not _fire_rearm_required:
-				if get_current_ammo() <= 0:
-					try_start_reload()
-				else:
-					active_weapon = "rifle"
-					bow_drawing = true
-					bow_charge = 0.0
-					bow_tier = 0
-					_tap_life = 0.0
-					_audio.play("bow_draw", -10.5, 0.88)
-			elif _tap_life > 0.0:
-				_tap_life = 0.0
-				_perform_shoot(float(WeaponSpecs.STATS["bow"].damage))
+	var release_dmg := bow_ctrl.step(
+		selected_gun, dt, held, _tap_life > 0.0, _fire_rearm_required,
+		shoot_cooldown, get_current_ammo(), _audio, try_start_reload
+	)
+	if bow_ctrl.drawing:
+		active_weapon = "rifle"
+		_tap_life = 0.0
+	if release_dmg > 0.0:
+		_tap_life = 0.0
+		_perform_shoot(release_dmg)
 	_tap_life = maxf(0.0, _tap_life - dt)
 
 func _perform_shoot(override_damage: float = -1.0) -> void:
@@ -438,28 +364,26 @@ func _perform_shoot(override_damage: float = -1.0) -> void:
 
 	prepare_shot.emit()
 	var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
-	if selected_gun == "smart_pistol":
+	var is_smart := WeaponSpecs.is_smart_aim(selected_gun)
+	if is_smart:
 		refresh_smart_lock()
 	if overdrive <= 0.0:
 		ammo[selected_gun] = int(ammo[selected_gun]) - 1
 
 	var bonus_hs: float = 0.0
-	if selected_gun == "knell" and overdrive > 0.0 and knell_stacks > 0:
+	if WeaponSpecs.has_death_knell(selected_gun) and overdrive > 0.0 and knell_stacks > 0:
 		bonus_hs = float(knell_stacks) * float(stats.get("death_knell_crit_bonus", 0.5))
 
-	var lock_bot: TargetBot = smart_lock_target if selected_gun == "smart_pistol" else null
-	var lock_pt: Vector3 = smart_lock_point if lock_bot != null else Vector3.ZERO
+	var lock_bot: TargetBot = smart_scanner.target if is_smart else null
+	var lock_pt: Vector3 = smart_scanner.point if lock_bot != null else Vector3.ZERO
 	var cadence := ballistics.fire_discharge(selected_gun, override_damage, bonus_hs, lock_bot, lock_pt)
 
-	# Warframe Knell Prime Death Knell: headshot grants/refreshes 2.0s infinite-ammo full-auto + stacks +0.5x crit (max 3).
-	if bool(stats.get("death_knell", false)) and ballistics.headshot:
+	if WeaponSpecs.has_death_knell(selected_gun) and ballistics.headshot:
 		overdrive = float(stats.get("death_knell_duration", 2.0))
-		var max_st := int(stats.get("death_knell_max_stacks", 3))
-		knell_stacks = mini(max_st, knell_stacks + 1)
+		knell_stacks = mini(int(stats.get("death_knell_max_stacks", 3)), knell_stacks + 1)
 		ammo[selected_gun] = int(stats.mag)
 
-	# AWP bolt-action cycle sound after shot if magazine still has rounds.
-	if bool(stats.get("bolt_action", false)) and get_current_ammo() > 0:
+	if WeaponSpecs.is_bolt_action(selected_gun) and get_current_ammo() > 0:
 		_bolt_audio_timer = float(stats.get("bolt_audio_delay", 0.15))
 
 	shoot_cooldown += cadence

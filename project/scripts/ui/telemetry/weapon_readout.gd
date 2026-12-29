@@ -35,7 +35,7 @@ func update(player: PlayerController) -> void:
 		_boost = boost
 		_stacks = stacks
 		_extra_tag = extra_tag
-		if boost >= 0 and _weapon == "knell":
+		if boost >= 0 and WeaponSpecs.has_death_knell(_weapon):
 			_lbl_gun_name.text = "圣装丧钟 · 丧钟×%d  %.1fs" % [maxi(1, stacks), boost * 0.1]
 		elif extra_tag != "":
 			_lbl_gun_name.text = "%s  ·  %s" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), extra_tag]
@@ -51,7 +51,7 @@ func update(player: PlayerController) -> void:
 
 	var reload := roundi(player.reload_timer * 10.0) if player.reload_timer > 0.0 else -1
 	var ammo := player.get_current_ammo()
-	var inf_ammo := cs.overdrive > 0.0 and _weapon == "knell"
+	var inf_ammo := cs.overdrive > 0.0 and WeaponSpecs.has_death_knell(_weapon)
 	var max_ammo := player.get_current_max_ammo()
 	if reload != _reload or ammo != _ammo or inf_ammo != _inf_ammo:
 		var low_thresh := 1 if max_ammo <= 5 else 3

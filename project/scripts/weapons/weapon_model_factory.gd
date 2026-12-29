@@ -17,7 +17,7 @@ func build_all(rig: Node3D) -> Dictionary:
 	var parts_by_gun: Dictionary = {}
 	var laser_beams: Array[MeshInstance3D] = []
 	var holo_mats: Array[ShaderMaterial] = []
-	var lance_mesh: MeshInstance3D = null
+	var custom_meshes: Dictionary = {}
 
 	for gun_id: String in WeaponSpecs.GUN_ORDER:
 		var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
@@ -26,24 +26,20 @@ func build_all(rig: Node3D) -> Dictionary:
 		rig.add_child(root)
 		roots[gun_id] = root
 
-		# 1. Mount multi-part articulated weapon GLB and apply clean stylized PBR palette
+		# 1. Mount multi-part articulated weapon GLB or procedural mesh + skin shader
 		var gun_inst: Node3D
 		if WeaponSpecs.GUN_SPECS.has(gun_id):
-			gun_inst = _mount_glb(root,spec.glb_path,spec.glb_scale,spec.glb_offset,spec.glb_rot_y)
+			gun_inst = _mount_glb(root, spec.glb_path, spec.glb_scale, spec.glb_offset, spec.glb_rot_y)
 			if gun_inst:
 				_apply_material_map(gun_inst, _mats.weapon_mats)
 		else:
 			var custom := MeshInstance3D.new()
-			if gun_id == "awp":
-				var skin_id: String = WeaponSpecs.lance_skin
-				custom.name = "AwpMesh"
-				custom.mesh = Foundry.new().build(gun_id, false, skin_id)
-				custom.material_override = Foundry.finish_m200_phantom() if skin_id == "m200_phantom" else Foundry.finish()
-				lance_mesh = custom
-			else:
-				custom.mesh = Foundry.new().build(gun_id)
-				custom.material_override = Foundry.finish()
+			var skin_id := WeaponSpecs.get_weapon_skin(gun_id)
+			custom.name = gun_id.capitalize() + "Mesh"
+			custom.mesh = Foundry.new().build(gun_id, false, skin_id)
+			custom.material_override = Foundry.material_for_skin(gun_id, skin_id, false)
 			root.add_child(custom)
+			custom_meshes[gun_id] = custom
 			gun_inst = custom
 
 		# 2. Mount sculpted optic (Delta Force 1x parallax shader OR Ghost Ring)
@@ -104,7 +100,7 @@ func build_all(rig: Node3D) -> Dictionary:
 		"katana_edge_mat": _mats.katana_edge_mat,
 		"laser_beams": laser_beams,
 		"holo_mats": holo_mats,
-		"lance_mesh": lance_mesh,
+		"custom_meshes": custom_meshes,
 	}
 
 

@@ -102,7 +102,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var spec := WeaponSpecs.get_gun_spec(grip)
 		if WeaponSpecs.GUN_SPECS.has(grip): rear = spec.rear_grip
 		support = spec.front_grip+Vector3(-0.015,-0.042,0.036)
-	if grip == "bow":
+	if WeaponSpecs.is_bow(grip):
 		support = Vector3(-0.012, 0.006, -0.172)
 		stock += root * Vector3(0.026, -0.010, -0.036)
 	elif WeaponSpecs.is_pistol(grip):

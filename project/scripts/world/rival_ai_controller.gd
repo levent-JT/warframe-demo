@@ -1,0 +1,197 @@
+class_name RivalAiController
+extends RefCounted
+
+# Self-contained offline bot navigation, target selection, elevation stepping,
+# visual LOD posing, and firing logic (extracted from OfflineRound so future
+# online/networked match sessions share the exact same round/HUD contract).
+
+const Rival = preload("res://scripts/characters/arena_rival.gd")
+
+var _grid: AStarGrid2D
+var _nav_origin := Vector2.ZERO
+var _nav_cell_size := 1.0
+var _nav_bounds := Rect2(-32.0, -32.0, 64.0, 64.0)
+var _has_elevation := false
+var _engage_range := 31.0
+var _shot_range := 68.0
+
+var _los := PhysicsRayQueryParameters3D.new()
+var _ground_q := PhysicsRayQueryParameters3D.new()
+
+func setup(nav: AStarGrid2D, arena) -> void:
+	_grid = nav
+	_los.collision_mask = 1
+	_ground_q.collision_mask = 1
+	if arena != null:
+		_nav_origin = arena.nav_origin
+		_nav_cell_size = arena.nav_cell_size
+		_nav_bounds = arena.nav_bounds
+		_has_elevation = arena.has_elevation
+		_engage_range = arena.engage_range
+		_shot_range = arena.shot_range
+
+func _chest(fighters: Array[Node3D], player: PlayerController, i: int) -> Vector3:
+	if i == 0:
+		return fighters[0].position + Vector3.UP * (0.63 if player.crouching else 1.16)
+	var bot := fighters[i] as TargetBot
+	return bot.get_aim_point() if bot != null else (fighters[i].position + Vector3.UP * 1.16)
+
+func _clear(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> bool:
+	_los.from = a
+	_los.to = b
+	return space.intersect_ray(_los).is_empty()
+
+func _cell(pos: Vector3) -> Vector2i:
+	var reg := _grid.region
+	var ix := roundi((pos.x - _nav_origin.x) / _nav_cell_size)
+	var iz := roundi((pos.z - _nav_origin.y) / _nav_cell_size)
+	return Vector2i(clampi(ix, reg.position.x, reg.end.x - 1), clampi(iz, reg.position.y, reg.end.y - 1))
+
+func _cell_world(tile: Vector2i) -> Vector3:
+	return Vector3(_nav_origin.x + float(tile.x) * _nav_cell_size, 0.0, _nav_origin.y + float(tile.y) * _nav_cell_size)
+
+func _choose_target(bot: Rival, fighters: Array[Node3D], player: PlayerController, space: PhysicsDirectSpaceState3D, is_alive_cb: Callable) -> void:
+	var best := INF
+	var id := -1
+	var my_chest := _chest(fighters, player, bot.slot)
+	for i: int in fighters.size():
+		if i == bot.slot or not bool(is_alive_cb.call(i)):
+			continue
+		var d := bot.position.distance_to(fighters[i].position)
+		if i == 0:
+			d *= 0.76
+		if not _clear(space, my_chest, _chest(fighters, player, i)):
+			d += 27.0
+		if i == bot.target:
+			d *= 0.76
+		if d < best:
+			best = d
+			id = i
+	if id != bot.target:
+		bot.path_time = 0.0
+		bot.cooldown = maxf(bot.cooldown, 0.30)
+	bot.target = id
+	bot.decision = 0.26 + 0.017 * bot.slot
+
+func step_bot(
+	bot: Rival,
+	dt: float,
+	seconds: float,
+	fighters: Array[Node3D],
+	player: PlayerController,
+	world: WorldBuilder,
+	space: PhysicsDirectSpaceState3D,
+	is_alive_cb: Callable,
+	damage_player_cb: Callable
+) -> void:
+	bot.decision -= dt
+	bot.path_time -= dt
+	bot.cooldown -= dt
+	bot.recoil = maxf(0.0, bot.recoil - dt * 4.6)
+	if bot.decision <= 0.0 or not bool(is_alive_cb.call(bot.target)):
+		_choose_target(bot, fighters, player, space, is_alive_cb)
+	if bot.target < 0:
+		return
+
+	var my_chest := _chest(fighters, player, bot.slot)
+	var tgt_chest := _chest(fighters, player, bot.target)
+	var to := tgt_chest - my_chest
+	var range_m := to.length()
+	var aim := to.normalized()
+	bot.facing = lerp_angle(bot.facing, atan2(-aim.x, -aim.z), 1.0 - exp(-10.0 * dt))
+	bot.pitch = asin(clampf(aim.y, -0.99, 0.99))
+
+	var engage := range_m < _engage_range and _clear(space, my_chest, tgt_chest)
+	var velocity := Vector3.ZERO
+	if engage and range_m < 15.0:
+		var drift := sin(2.4 * seconds + bot.slot)
+		velocity = Vector3(-aim.z, 0.0, aim.x) * drift * 4.3 + Vector3(aim.x, 0.0, aim.z) * clampf(range_m - 8.0, -3.0, 3.0)
+		bot.path_time = 0.0
+	else:
+		if bot.path_time <= 0.0:
+			bot.route = _grid.get_id_path(_cell(bot.position), _cell(fighters[bot.target].position), true)
+			if bot.route.size() > 1:
+				bot.route.pop_front()
+			bot.path_time = 0.45
+		var wp_tol := maxf(0.24, _nav_cell_size * 0.35)
+		while not bot.route.is_empty():
+			var wp := _cell_world(bot.route[0])
+			var to_cell := Vector3(wp.x - bot.position.x, 0.0, wp.z - bot.position.z)
+			if to_cell.length() > wp_tol:
+				velocity = to_cell.normalized() * 5.8
+				break
+			bot.route.pop_front()
+
+	var next := bot.position + velocity * dt
+	var in_bounds := _nav_bounds.has_point(Vector2(next.x, next.z))
+	if in_bounds and not _grid.is_point_solid(_cell(next)):
+		if _has_elevation:
+			_ground_q.from = Vector3(next.x, bot.position.y + 1.75, next.z)
+			_ground_q.to = Vector3(next.x, bot.position.y - 2.35, next.z)
+			var ghit := space.intersect_ray(_ground_q)
+			if not ghit.is_empty() and (ghit.normal as Vector3).y > 0.52:
+				var gy: float = (ghit.position as Vector3).y
+				if absf(gy - bot.position.y) <= 1.65:
+					next.y = gy
+					bot.position = next
+				else:
+					velocity = Vector3.ZERO
+			else:
+				velocity = Vector3.ZERO
+		else:
+			bot.position = next
+	else:
+		velocity = Vector3.ZERO
+
+	bot.motion = velocity
+	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
+		_fire(bot, aim, range_m, my_chest, player, world, space, is_alive_cb, damage_player_cb)
+
+func update_visuals(dt: float, fighters: Array[Node3D], player: PlayerController) -> void:
+	for i: int in range(1, fighters.size()):
+		var bot := fighters[i] as Rival
+		if bot.alive:
+			var distance := player.camera.global_position.distance_to(bot.global_position)
+			bot.badge.pixel_size = clampf(distance * 0.00091, 0.001, 0.009)
+			bot.rig.set_distance(distance)
+			bot.rig.pose(dt, bot.facing, bot.pitch, bot.motion, bot.weapon_id, bot.recoil)
+
+func _fire(
+	bot: Rival,
+	aim: Vector3,
+	range_m: float,
+	from: Vector3,
+	player: PlayerController,
+	world: WorldBuilder,
+	space: PhysicsDirectSpaceState3D,
+	is_alive_cb: Callable,
+	damage_player_cb: Callable
+) -> void:
+	var radius := 0.38 + range_m * 0.018
+	var error := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * radius
+	var to := from + aim * range_m + error
+	var q := bot.shot_query
+	q.from = from
+	q.to = from.direction_to(to) * _shot_range + from
+	var hit := space.intersect_ray(q)
+	var end: Vector3 = hit.get("position", to)
+	var heavy := WeaponSpecs.is_ai_heavy(bot.weapon_id)
+	bot.cooldown = randf_range(0.75, 1.12) if heavy else randf_range(0.20, 0.36)
+	bot.recoil = 0.65
+	bot.rig.fired(bot.weapon_id)
+	var tip := bot.rig.weapon.to_global(WeaponSpecs.get_gun_spec(bot.weapon_id).muzzle_offset)
+	world.spawn_tracer(tip if _clear(space, from, tip) else from, end)
+	player.audio.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
+	var amount := WeaponSpecs.damage_at(bot.weapon_id, range_m) * (0.68 if heavy else 0.78)
+	if hit.is_empty():
+		return
+	var obj: Object = hit.collider
+	if not obj.has_meta("bot") and obj != player:
+		var metal := str(obj.get_meta("surface", "")) == "metal"
+		player.audio.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
+	if obj == player and bool(is_alive_cb.call(0)):
+		damage_player_cb.call(amount, bot.slot)
+	elif obj.has_meta("bot"):
+		var victim := obj.get_meta("bot") as Rival
+		if victim:
+			victim.take_damage(amount, aim, 4.0, false, end, bot.slot)

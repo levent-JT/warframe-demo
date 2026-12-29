@@ -112,6 +112,10 @@ func _build_hitboxes(spec: Dictionary) -> void:
 	head_static.add_child(_head_col)
 	add_child(head_static)
 
+func get_aim_point() -> Vector3:
+	var chest_y: float = _body_col.position.y if _body_col != null else _body_y
+	return global_position + Vector3(0.0, chest_y, 0.0)
+
 func take_damage(amount: float, hit_dir: Vector3, force: float = 5.0, is_crit: bool = false, hit_world_pos: Vector3 = Vector3.ZERO) -> bool:
 	if not alive:
 		return false

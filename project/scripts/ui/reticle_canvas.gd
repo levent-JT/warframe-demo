@@ -112,7 +112,7 @@ func _draw_crosshair(c: Vector2, pulse: float) -> void:
 	if not show_delta_1x and (_player.cam_rig.third_person or not WeaponSpecs.GUN_SPECS.has(gun_id)):
 		ch_alpha = 0.97
 	if _player.scoped():
-		if gun_id == "awp" and WeaponSpecs.lance_skin == "m200_phantom":
+		if WeaponSpecs.scope_style(gun_id) == "phantom":
 			var flare := clampf(maxf(_hitmarker_timer * 4.6, _kill_time * 1.5), 0.0, 1.0)
 			PhantomScope.draw(self, c, pulse, _player, _ui_font, _scope_time, flare)
 		else:

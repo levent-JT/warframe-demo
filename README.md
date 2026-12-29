@@ -140,10 +140,10 @@ project/
    ├─ characters/             layouts/ 骨架、materials/ 材质、rig/ 姿态、cloth/ 布料
    ├─ weapons/                definitions/ 枪械与皮肤、geometry/ 几何、vfx/ 第一人称特效
    ├─ world/                  maps/ 场馆与十张地图、prefabs/ 预制件、geometry/ 表面、vfx/ 世界特效
-   └─ ui/                     scopes/ 瞄具、telemetry/ 武器与机动读数
+   └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 140 个 GDScript、25 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 149 个 GDScript、25 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 - [main.gd](project/scripts/main.gd) — 组织场景、对局、角色预览与视口。[反馈路由](project/scripts/core/combat_feedback_router.gd) 随切图重新绑定，[镜头预设与截图](project/scripts/presentation/capture_director.gd) 独立处理。
 - [characters/rig/](project/scripts/characters/rig/) 负责下肢、持枪和展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
@@ -157,7 +157,7 @@ project/
 
 ### 随仓资产与离线直玩完整性
 
-本仓库已包含**全部可直接下载即玩的资产、预导入贴图缓存与便携版引擎**（全部 203 处去重 `res://` 引用零缺失、`117/117` 预导入缓存零孤立冗余，零外部网络或本机环境依赖）：
+本仓库已包含**全部可直接下载即玩的资产、预导入贴图缓存与便携版引擎**（全部 215 处去重 `res://` 引用零缺失、`117/117` 预导入缓存零孤立冗余，零外部网络或本机环境依赖）：
 - **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
 - **武器与第一人称装备**：12 把重做武器与近战刀完整数据/程序化几何，含第一/第三人称 9 个 GLB（M4、WSP、刀、双瞄具、PEQ-15、战术手部）与 12 张武器/手部 PBR 贴图，以及 AWP M200-幻影专属模型与着色器。

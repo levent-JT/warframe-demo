@@ -1,11 +1,8 @@
 class_name WeaponSpecs
 extends RefCounted
 
-# Centralized, read-only Gen-2 weapon configuration table for the 12-weapon reworked arsenal:
-# Primary (9): AWP, Barrett, M4, AK, WSP, Knell Prime, Latron, Bow, Smart Pistol
-# Secondary (3): Deagle, Furis, Glock (3-round burst with recoil)
-# Global rules: Overwatch ultra-low default recoil (except Glock), hipfire spread + 100% pinpoint ADS,
-# unified damage across shields & health.
+# Centralized, read-only Gen-2 weapon configuration & capability query table (12 reworked weapons).
+# Single source of truth for weapon attributes, capabilities, optical zoom math, and per-weapon active skins.
 
 const VIEW_FOV := 66.0
 
@@ -46,6 +43,7 @@ const HOLO_RETICLE_SHADER := "res://shaders/holo_reticle.gdshader"
 const KATANA_SLASH_SHADER := "res://shaders/katana_slash.gdshader"
 
 const DEFAULT_GUN := "m4"
+const DEFAULT_SECONDARY := "deagle"
 const GUN_ORDER: Array[String] = [
 	"awp",
 	"barrett",
@@ -60,8 +58,16 @@ const GUN_ORDER: Array[String] = [
 	"furis",
 	"glock",
 ]
-static var lance_skin: String = Skins.DEFAULT_LANCE
+
+# Active per-weapon skin selection map (gun_id -> skin_id) + backward-compatible lance_skin mirror.
+static var weapon_skins: Dictionary = {}
+static var lance_skin: String = Skins.DEFAULT_LANCE:
+	set(value):
+		var v := Skins.validate_lance(value)
+		lance_skin = v
+		weapon_skins["awp"] = v
 static var optic_1x: String = Skins.DEFAULT_OPTIC_1X
+
 const LANCE_SKINS = Skins.LANCE_SKINS
 const LANCE_SKIN_NAMES = Skins.LANCE_SKIN_NAMES
 const OPTICS_1X = Skins.OPTICS_1X
@@ -84,6 +90,24 @@ const STATS := {
 
 static var _derived := {}
 
+# --- Active Skin Queries (Generic across ALL primary & secondary weapons) ---
+static func get_weapon_skin(gun_id: String) -> String:
+	if weapon_skins.has(gun_id):
+		return Skins.validate_weapon_skin(gun_id, weapon_skins[gun_id])
+	return Skins.default_skin_for_weapon(gun_id)
+
+static func set_weapon_skin(gun_id: String, skin_id: String) -> String:
+	var validated := Skins.validate_weapon_skin(gun_id, skin_id)
+	weapon_skins[gun_id] = validated
+	if gun_id == "awp":
+		lance_skin = validated
+	return validated
+
+static func get_skin_descriptor(gun_id: String, override_skin: String = "") -> Dictionary:
+	var sid := Skins.validate_weapon_skin(gun_id, override_skin) if override_skin != "" else get_weapon_skin(gun_id)
+	return Skins.get_skin_descriptor(gun_id, sid)
+
+# --- Weapon Capability Queries (Data-Driven, Zero Scattered ID Hardcoding) ---
 static func pellet_count(id: String) -> int:
 	return int(STATS[id].pellets) if STATS.has(id) else 1
 
@@ -102,11 +126,26 @@ static func is_bow(id: String) -> bool:
 static func is_smart_aim(id: String) -> bool:
 	return bool(STATS.get(id, {}).get("smart_aim", false))
 
+static func has_death_knell(id: String) -> bool:
+	return bool(STATS.get(id, {}).get("death_knell", false))
+
+static func is_heavy_caliber(id: String) -> bool:
+	return bool(STATS.get(id, {}).get("heavy_caliber", false))
+
+static func is_ai_heavy(id: String) -> bool:
+	return bool(STATS.get(id, {}).get("ai_heavy", false))
+
 static func has_recoil(id: String) -> bool:
 	return bool(STATS.get(id, {}).get("has_recoil", false))
 
 static func is_secondary(id: String) -> bool:
 	return String(STATS.get(id, {}).get("slot_type", "primary")) == "secondary"
+
+static func scope_style(id: String) -> String:
+	var skin_scope := String(get_skin_descriptor(id).get("scope_style", ""))
+	if skin_scope != "":
+		return skin_scope
+	return String(STATS.get(id, {}).get("scope_style", "classic"))
 
 static func spread(id: String, ads: float) -> float:
 	var stats: Dictionary = STATS.get(id, Standard.M4)
@@ -116,7 +155,7 @@ static func dynamic_spread(id: String, ads: float, h_speed: float, airborne: boo
 	var stats: Dictionary = STATS.get(id, Standard.M4)
 	var a := clampf(ads, 0.0, 1.0)
 	var hip := 1.0 - a
-	# ADS is strictly pinpoint accurate across all 12 weapons (0.0 rad spread, zero bloom/move/air penalty).
+	# ADS is strictly pinpoint accurate across all weapons (0.0 rad spread, zero bloom/move/air penalty).
 	if hip <= 0.001:
 		return 0.0
 	var base: float = lerpf(float(stats.spread_hip), float(stats.spread_ads), a)
@@ -169,8 +208,9 @@ static func ads_duration(gun_id: String) -> float:
 	return float(STATS.get(gun_id, Standard.M4).get("ads_time", 0.155))
 
 static func get_gun_title(gun_id: String) -> String:
-	if gun_id == "awp" and lance_skin == "m200_phantom":
-		return "AWP · M200-幻影"
+	var title_override := String(get_skin_descriptor(gun_id).get("title_override", ""))
+	if title_override != "":
+		return title_override
 	return String(STATS.get(gun_id, Standard.M4).title)
 
 static func get_gun_spec(gun_id: String) -> Dictionary:
@@ -178,7 +218,7 @@ static func get_gun_spec(gun_id: String) -> Dictionary:
 		return GUN_SPECS[gun_id]
 	if not _derived.has(gun_id):
 		var stats: Dictionary = STATS.get(gun_id, Standard.M4)
-		var spec: Dictionary = GUN_SPECS["m4"].duplicate()
+		var spec: Dictionary = GUN_SPECS[DEFAULT_GUN].duplicate()
 		spec.peq_enabled = false
 		spec.optic_type = "integral"
 		var pistol := bool(stats.get("pistol", false))

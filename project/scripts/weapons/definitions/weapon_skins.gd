@@ -7,13 +7,23 @@ const LANCE_SKIN_NAMES := {
 	"m200_phantom": "CF M200-幻影",
 }
 
-# Extensible per-weapon skin catalog (both primary & secondary weapons support skin selection).
-# Weapons without custom skins yet expose their default finish slot so future skins plug in cleanly.
+# Extensible declarative per-weapon skin catalog (primary & secondary).
+# To add a new skin for ANY weapon in the future, register an entry here with optional
+# mesh_variant / shader / scope_style / title_override — zero edits required in combat, rig, or HUD!
 const DEFAULT_WEAPON_SKIN := "default"
+const DEFAULT_SKIN_DESCRIPTOR := {
+	"id": DEFAULT_WEAPON_SKIN,
+	"name": "默认涂装 (暂无更多皮肤)",
+	"mesh_variant": "",
+	"shader": "",
+	"scope_style": "",
+	"title_override": "",
+}
+
 const WEAPON_SKINS := {
 	"awp": [
-		{"id": "classic", "name": "原厂经典"},
-		{"id": "m200_phantom", "name": "CF M200-幻影"},
+		{"id": "classic", "name": "原厂经典", "mesh_variant": "", "shader": "", "scope_style": "", "title_override": ""},
+		{"id": "m200_phantom", "name": "CF M200-幻影", "mesh_variant": "m200_phantom", "shader": "m200_phantom", "scope_style": "phantom", "title_override": "AWP · M200-幻影"},
 	],
 }
 
@@ -31,7 +41,11 @@ const OPTIC_1X_WEAPONS: Array[String] = ["m4", "ak", "wsp", "latron"]
 static func get_skins_for_weapon(gun_id: String) -> Array:
 	if WEAPON_SKINS.has(gun_id):
 		return WEAPON_SKINS[gun_id]
-	return [{"id": DEFAULT_WEAPON_SKIN, "name": "默认涂装 (暂无更多皮肤)"}]
+	return [DEFAULT_SKIN_DESCRIPTOR]
+
+static func default_skin_for_weapon(gun_id: String) -> String:
+	var list := get_skins_for_weapon(gun_id)
+	return String(list[0].get("id", DEFAULT_WEAPON_SKIN))
 
 static func validate_weapon_skin(gun_id: String, value: Variant) -> String:
 	var list := get_skins_for_weapon(gun_id)
@@ -41,11 +55,15 @@ static func validate_weapon_skin(gun_id: String, value: Variant) -> String:
 				return value
 	return String(list[0].get("id", DEFAULT_WEAPON_SKIN))
 
-static func get_weapon_skin_name(gun_id: String, skin_id: String) -> String:
-	for item: Dictionary in get_skins_for_weapon(gun_id):
+static func get_skin_descriptor(gun_id: String, skin_id: String) -> Dictionary:
+	var list := get_skins_for_weapon(gun_id)
+	for item: Dictionary in list:
 		if String(item.get("id", "")) == skin_id:
-			return String(item.get("name", skin_id))
-	return "默认涂装"
+			return item
+	return list[0]
+
+static func get_weapon_skin_name(gun_id: String, skin_id: String) -> String:
+	return String(get_skin_descriptor(gun_id, skin_id).get("name", "默认涂装"))
 
 static func validate_lance(value: Variant) -> String:
 	if value is String and value in LANCE_SKINS:

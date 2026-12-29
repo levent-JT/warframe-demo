@@ -69,13 +69,14 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 12 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 25 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 140 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 149 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, loadout_manager, tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
       │  └─ audio/   (audio_synth, tactical_sound_bank)
-      ├─ presentation/ (capture_director)
+      ├─ presentation/ (capture_director, showcase_camera_controller)
       ├─ player/     (player_controller, parkour_movement, parkour_maneuvers, wall_parkour_solver, ledge_mantle_solver,
-      │               player_camera_rig, player_input_buffer, weapon_combat, ballistics_solver, melee_combat, combat_feedback)
+      │               player_camera_rig, player_input_buffer, weapon_combat, bow_charge_controller, smart_lock_scanner,
+      │               ballistics_solver, melee_combat, combat_feedback)
       ├─ characters/ (roster, avatar_layout, body_plan, playable_avatar, character_registry, character_visual_rig,
       │               avatar_material_library, fitting_stage, runner_rig, runner_ik, runner_pose_buffer,
       │               parkour_pose, ground_stride, character_animator, character_fx,
@@ -92,7 +93,7 @@ wargame/
       │  ├─ geometry/ (weapon_components, blade_geometry, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
-      ├─ world/      (circuit_maps, circuit_theme, offline_round, world_builder, arena_layout, arena_prefabs,
+      ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
       │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
       │  ├─ geometry/ (arena_surface_writer, arena_ramp_builder)
@@ -100,8 +101,9 @@ wargame/
       │  │            corona, freight, tide, overpass, frost, tunnel, kiln, prism, orbit, nexus, mondstadt, mondstadt_ambient)
       │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
       │  └─ vfx/     (impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
-      └─ ui/         (start_overlay, loadout_panel, respawn_overlay, tactical_hud, reticle_canvas, hud_telemetry_bar,
-                      round_display, tuning_panel, hud_styles)
+      └─ ui/         (start_overlay, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
+                      reticle_canvas, hud_telemetry_bar, round_display, tuning_panel, hud_styles)
+         ├─ settings/ (graphics_settings_page, sensitivity_settings_page, audio_settings_page, keybinds_settings_page)
          ├─ scopes/ (classic_scope, phantom_scope, delta_optics)
          └─ telemetry/ (weapon_readout, mobility_readout)
 ```
@@ -111,7 +113,7 @@ wargame/
 ### 3.1 运行时资源与状态归属
 
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
-- `WeaponSpecs.STATS` 汇合 12 把重做武器定义，`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把由 `geometry/` 程序化构建）。`awp` 皮肤持久化于 `ParkourConfig.lance_skin`（默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
+- `WeaponSpecs.STATS` 汇合 12 把重做武器定义，`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把由 `geometry/` 程序化构建）。所有主副武器涂装由 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一管理（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`，默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
 - `circuit_maps.gd` 按 TAGS 分派布局。场馆和布局共用同一批处理器，导航直接读 Box 和 Ramp 的 AABB，按原高度区间与 0.49 m 余量生成平面网格。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。瞄具在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
@@ -129,6 +131,28 @@ wargame/
   - 统一 `100 生命 + 100 护盾` 战斗模型（标准 `200 EHP`）：护盾优先承伤，脱战 `5.0s` 后按 `30/s` 恢复；击杀立刻将生命值回满（护盾按自身冷却独立恢复）；`round_display.gd` 在竞技场与训练场均实时显示双条状态。
   - 动作打断与触发铁律：子弹跳严格由蹲下、地面滑铲或空中滑铲（`AIR_SLIDE`）期间按跳跃触发（移除 `Space→Alt` 反序抢拍）；空中按蹲下进入 `AIR_SLIDE`（每段滞空 1 次水平前冲爆发 + 飞踢姿态 + 飞踢碰撞判定 + 空中滑铲旋风斩 + 触地无缝衔接地面滑铲 + 期间按跳衔接空中子弹跳）。翻滚（`ROLL`/`AIR ROLL`/`GLIDE ROLL`/`BACKFLIP`/`SIDE ROLL`）同时打断换弹与开镜；子弹跳不打断换弹但打断开镜（需松开重按右键再次开镜）；滑铲/跳跃/二段跳/蹬墙/滑翔/贴墙保持原行为不变。
   - 武器数值与弹道平衡：旧 11 把武器全部删除重做为 **12 把固定数值武器（9 主 + 3 副）**，伤害打盾与打血 1:1 不区分且无衰减失真；全默认武器参考 OW 极低后坐力（仅格洛克三连发具备真实上跳后坐力）；全武器实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），**开镜必定精准（`0.0 rad` 零散射）**；AWP 与巴雷特实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
+
+---
+
+### 3.2 架构解耦红线与扩容扩展点（反耦合铁律）
+
+为支撑后续持续扩容（更多武器/涂装/配件、更多角色与地图、在线联机模式与更多玩法设置），任何新功能必须遵守以下架构边界，防止文件膨胀与耦合爆炸：
+
+1. **单一真源注册表（禁止跨模块硬编码 ID 分支）**
+   - **武器与皮肤**：新增武器或涂装只在 `weapons/definitions/`、`weapons/geometry/` 与 `WeaponSpecs` 登记能力标志（`has_death_knell`、`is_heavy_caliber`、`is_bow`、`is_smart_aim`、`scope_style`、`get_weapon_skin(id)`/`set_weapon_skin(id, skin)`）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
+   - **角色元数据**：`Roster` 是角色显示名、副标题、主题色与展示棚构图参数（`Roster.showcase_profile(id)`）的唯一真源；新增角色不得修改 `main.gd` 或 `start_overlay.gd`。
+   - **皮肤多武器通用化**：`WeaponSpecs.weapon_skins` 按 `gun_id -> skin_id` 字典统一管理全部主副武器当前涂装，渲染与 1P/3P 模型工厂统一通过 `WeaponSkins.get_skin_descriptor(gun_id, skin_id)` 驱动，新增任意枪械皮肤零耦合接入。
+
+2. **高内聚单职责拆分（严控核心协调器体积）**
+   - **战斗子机制独立**：特殊射击机制从 `weapon_combat.gd` 抽离为可复用状态机——蓄力类由 `player/bow_charge_controller.gd` 管理，视野自瞄扫描由 `player/smart_lock_scanner.gd` 管理，便于未来新增蓄力步枪、锁定导弹等机制直接复用。
+   - **对局规则与 AI 分离（面向在线模式解耦）**：`world/offline_round.gd` 仅负责计分、玩家护盾/生命、死亡与复活确认协议；电脑对手目标选择、A* 寻路、高程贴地与射击逻辑抽离至 `world/rival_ai_controller.gd`。未来接入 `OnlineRound` 时可直接复用同一套 HUD、`RoundDisplay` 与 `RespawnOverlay` 契约。
+   - **展示镜头与主入口解耦**：`main.gd` 仅负责应用生命周期、场景切换与顶层信号路由；展示棚相机插值、缩放与光照联动抽离至 `presentation/showcase_camera_controller.gd`。
+   - **UI 分层与共享样式**：配置中心 `tuning_panel.gd` 仅做 4 页签容器，各页拆入 `ui/settings/`（`graphics_settings_page` / `sensitivity_settings_page` / `audio_settings_page` / `keybinds_settings_page`）；离线地图选择拆入 `ui/offline_map_panel.gd`；全部菜单按钮与卡片样式统一沉淀在 `HudStyles`，禁止跨面板复制样式函数。
+
+3. **禁止跨模块访问私有成员（`._*`）**
+   - 外部调用方严禁访问 `hud._start_overlay.*`、`bot._body_col` 等下划线私有字段，一律通过明确公开方法通信（如 `hud.is_showcase_spinning()`、`hud.is_studio_backdrop()`、`TargetBot.get_aim_point()`），防止内部结构调整触发级联崩溃。
+
+---
 
 ## 4. 角色资产矩阵、布料拓扑与武器配置
 
@@ -169,9 +193,9 @@ wargame/
 
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
-- **全量 Git 跟踪**：全部 `203` 处去重 `res://` 引用 0 缺失、0 漏跟踪；`project/.godot/imported/` 内 `117/117` 份预导入缓存 100% 对齐 `.import`（0 孤立冗余缓存），无任何外部盘符或网络依赖。
+- **全量 Git 跟踪**：全部 `215` 处去重 `res://` 引用 0 缺失、0 漏跟踪、0 孤立 `.uid`；`project/.godot/imported/` 内 `117/117` 份预导入缓存 100% 对齐 `.import`（0 孤立冗余缓存），无任何外部盘符或网络依赖。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、140 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、149 个运行时 GDScript。
 
 ---
 
@@ -252,4 +276,5 @@ try {
 | **蒙德城实景大地图** | 新增 11 号特色大地图 **蒙德城（MONDSTADT）**：离线烘焙原神官方 1:1 蒙德城 3D 城池（`170×232 m`、正门/喷泉广场/商业街/西风骑士团/风神像广场/西风大教堂全高低差立体结构，Godot CW 绕向与 `ConcavePolygonShape3D` 网格碰撞）+ 4 块官方提瓦特周边地形远景（`1.1 km` 果酒湖群山视野）+ 动态果酒湖水体着色器 `cider_lake_water.gdshader` + 建筑微细节 PBR 增强着色器 `mondstadt_city.gdshader` + 可行可跑酷果酒湖石桥 + 3 座实时旋转风车；全面升级 `circuit_maps`/`offline_round`/`arena_rival`/`main`/`graphics_quality`/`ballistics_solver` 支持大尺度多高程地图、动态自定义出生点、2.5 m 连通多高程 A* 寻路与 AI 贴地爬坡（30/30 出生点连通、12 图切换与核心回归 0 失败） |
 | **历史基线清理** | 将历代废弃二进制历史（旧 Atelier 资产、旧未压缩贴图与预览图）压缩合并为单提交洁净基线并保留轻量文本脚本归档标签 `tools-archive`，大幅削减 `.git/` 与克隆体积 |
 | **12 武器库全面重做** | 删除旧 11 把武器与霰弹资产，重做为 **9 主 + 3 副共 12 把固定数值武器**（AWP / 巴雷特 / M4 / AK / WSP / WF 原版数值圣装丧钟与拉特龙 / 2.5s 阶梯蓄力弓箭 / 50m 视野自瞄智慧手枪 / 沙漠之鹰 / 弗里斯 / 带真实后坐力 540 RPM 三连发格洛克）；落实 OW 极低默认后坐力、腰射动态散射 + 满开镜严格 `0.0 rad` 精准、真 `3.0×` 光学倍率镜与盾血同伤（47/47 无头校验 + 主场景全图全枪冒烟 0 错） |
-| **主界面、10 槽位配装与阵亡换装复活（当前 `main`）** | 重构开局主菜单为四选项中枢（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四合一配置中心并实装 `TacticalAudio` 主音量/音效音量/静音控制；新增 10 槽位持久化配装系统（`LoadoutManager` + `LoadoutPanel`：自定义方案名、角色、机动与生命、主武器/皮肤/1×瞄具、副武器/皮肤、3D 实时预览）；对局按出战配装切换主副武器，阵亡后弹出 `RespawnOverlay` 允许任选 10 套已保存配装复活 |
+| **主界面、10 槽位配装与阵亡换装复活** | 重构开局主菜单为四选项中枢（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四合一配置中心并实装 `TacticalAudio` 主音量/音效音量/静音控制；新增 10 槽位持久化配装系统（`LoadoutManager` + `LoadoutPanel`：自定义方案名、角色、机动与生命、主武器/皮肤/1×瞄具、副武器/皮肤、3D 实时预览）；对局按出战配装切换主副武器，阵亡后弹出 `RespawnOverlay` 允许任选 10 套已保存配装复活 |
+| **防耦合架构重构（当前 `main`）** | 新增 `AGENTS.md` §3.2 架构解耦红线，全仓消灭跨模块武器/角色硬编码分支与私有成员直访（`hud._start_overlay.*`/`bot._body_col`）；落地多武器通用皮肤描述表（`WeaponSpecs.weapon_skins` + `WeaponSkins.get_skin_descriptor` + `ViewmodelRig.set_weapon_skin`）与 `Roster.showcase_profile` 单真源；抽离 `BowChargeController`、`SmartLockScanner`、`ShowcaseCameraController`、`RivalAiController`、`OfflineMapPanel` 与 `ui/settings/` 4 个独立配置页，统一 `HudStyles` 菜单样式原语，核心协调器体积下降 28%–74% |

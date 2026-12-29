@@ -130,14 +130,16 @@ func choose(id: String) -> void:
 	weapon.basis = weapon.basis.orthonormalized()
 
 func _apply_weapon_mesh() -> void:
-	if grip == "": return
-	var use_phantom := (not enemy) and grip == "awp" and WeaponSpecs.lance_skin == "m200_phantom"
-	var variant := ("classic" if enemy else WeaponSpecs.lance_skin) if grip == "awp" else ""
-	weapon.mesh = foundry.build(grip,_distant,variant)
+	if grip == "":
+		return
+	var skin_id := WeaponSpecs.Skins.default_skin_for_weapon(grip) if (enemy and WeaponSpecs.STATS.has(grip)) else (WeaponSpecs.get_weapon_skin(grip) if WeaponSpecs.STATS.has(grip) else "")
+	var desc := WeaponSpecs.get_skin_descriptor(grip, skin_id) if WeaponSpecs.STATS.has(grip) else {}
+	var use_phantom := (not enemy) and String(desc.get("shader", "")) == "m200_phantom"
+	weapon.mesh = foundry.build(grip, _distant, skin_id)
 	weapon.material_override = _phantom_material if use_phantom else _gun_material
 
 func refresh_weapon_skin() -> void:
-	if grip == "awp":
+	if grip != "" and WeaponSpecs.STATS.has(grip):
 		_apply_weapon_mesh()
 
 func set_detail(value: bool) -> void:

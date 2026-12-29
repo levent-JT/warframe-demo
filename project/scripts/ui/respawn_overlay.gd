@@ -9,11 +9,6 @@ signal respawn_confirmed(slot_idx: int)
 
 const Roster = preload("res://scripts/characters/roster.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
-const ICE := Color("73ebea")
-const INK := Color("101722")
-const PALE := Color("b9c9da")
-const GOLD := Color("ffd45c")
-const CRIMSON := Color("ff5d6c")
 
 var _loadouts: LoadoutManager
 var _selected_idx: int = 0
@@ -37,7 +32,7 @@ func setup(loadout_mgr: LoadoutManager) -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(780, 500)
-	card.add_theme_stylebox_override("panel", HudStyles.make_pill_style(Color("0c1421f6"), CRIMSON, 8, 24, 18))
+	card.add_theme_stylebox_override("panel", HudStyles.make_pill_style(Color("0c1421f6"), HudStyles.MENU_CRIMSON, 8, 24, 18))
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -52,14 +47,14 @@ func setup(loadout_mgr: LoadoutManager) -> void:
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_theme_constant_override("separation", 2)
 	hdr.add_child(title_box)
-	title_box.add_child(HudStyles.make_label("已阵亡  /  选择出战配装复活", 22, CRIMSON))
-	_lbl_killer = HudStyles.make_label("", 13, PALE)
+	title_box.add_child(HudStyles.make_label("已阵亡  /  选择出战配装复活", 22, HudStyles.MENU_CRIMSON))
+	_lbl_killer = HudStyles.make_label("", 13, HudStyles.MENU_PALE)
 	title_box.add_child(_lbl_killer)
-	_lbl_timer = HudStyles.make_label("复活就绪", 15, ICE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_lbl_timer = HudStyles.make_label("复活就绪", 15, HudStyles.MENU_ICE, HORIZONTAL_ALIGNMENT_RIGHT)
 	_lbl_timer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(_lbl_timer)
 
-	vb.add_child(HudStyles.make_label("点击选择已保存的自定义配装（数字键 1–9 / 0 亦可快速切换）：", 12, PALE))
+	vb.add_child(HudStyles.make_label("点击选择已保存的自定义配装（数字键 1–9 / 0 亦可快速切换）：", 12, HudStyles.MENU_PALE))
 
 	# 10 Saved Loadouts Grid (2 columns x 5 rows)
 	var grid := GridContainer.new()
@@ -83,7 +78,7 @@ func setup(loadout_mgr: LoadoutManager) -> void:
 	var summary := PanelContainer.new()
 	summary.add_theme_stylebox_override("panel", HudStyles.make_pill_style(Color("132031f0"), Color("365066"), 6, 14, 8))
 	vb.add_child(summary)
-	_lbl_detail = HudStyles.make_label("", 12, ICE)
+	_lbl_detail = HudStyles.make_label("", 12, HudStyles.MENU_ICE)
 	summary.add_child(_lbl_detail)
 
 	# Respawn Confirmation Button
@@ -112,17 +107,17 @@ func update_cooldown(cooldown_sec: float) -> void:
 	var slot_name := String(_loadouts.get_slot(_selected_idx).name) if _loadouts != null else ("配装 %02d" % (_selected_idx + 1))
 	if _cooldown > 0.01:
 		_lbl_timer.text = "复活冷却  %.1fs" % _cooldown
-		_lbl_timer.add_theme_color_override("font_color", GOLD)
+		_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_GOLD)
 		_btn_respawn.disabled = true
 		_btn_respawn.text = "等待复活 (%.1fs)  ·  已选 [%02d] %s" % [_cooldown, _selected_idx + 1, slot_name]
 		_btn_respawn.add_theme_stylebox_override("disabled", HudStyles.make_button_style(Color("1c2635"), 6, Color("38485c"), 12, 8))
-		_btn_respawn.add_theme_color_override("font_disabled_color", PALE)
+		_btn_respawn.add_theme_color_override("font_disabled_color", HudStyles.MENU_PALE)
 	else:
 		_lbl_timer.text = "复活就绪"
-		_lbl_timer.add_theme_color_override("font_color", ICE)
+		_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_ICE)
 		_btn_respawn.disabled = false
 		_btn_respawn.text = "使用 [%02d] %s 立即复活   [Space]" % [_selected_idx + 1, slot_name]
-		HudStyles.style_button(_btn_respawn, ICE, Color("acfdf1"), Color("5dcece"), INK, 6)
+		HudStyles.style_primary_cta(_btn_respawn, 6)
 
 func handle_input_event(event: InputEvent) -> bool:
 	if not visible:
@@ -162,17 +157,7 @@ func _refresh_cards() -> void:
 		var sec_n := String(WeaponSpecs.STATS[s.secondary].title).get_slice(" ", 0)
 		var key_tag := "0" if i == 9 else str(i + 1)
 		_card_btns[i].text = "[%s] %s\n     %s · %.1f×(%d血) · %s / %s" % [key_tag, String(s.name), hero_n, float(s.mobility), hp, pri_n, sec_n]
-		var sel := (i == _selected_idx)
-		var border := ICE if sel else Color("354154")
-		var bg := Color("183f49") if sel else Color("1a2433")
-		var col := ICE if sel else Color.WHITE
-		_card_btns[i].add_theme_stylebox_override("normal", HudStyles.make_button_style(bg, 5, border, 10, 5))
-		_card_btns[i].add_theme_stylebox_override("hover", HudStyles.make_button_style(Color("254e5d"), 5, border, 10, 5))
-		_card_btns[i].add_theme_stylebox_override("pressed", HudStyles.make_button_style(Color("29606b"), 5, border, 10, 5))
-		_card_btns[i].add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		_card_btns[i].add_theme_color_override("font_color", col)
-		_card_btns[i].add_theme_color_override("font_hover_color", col)
-		_card_btns[i].add_theme_color_override("font_pressed_color", col)
+		HudStyles.style_menu_button(_card_btns[i], i == _selected_idx, false, 10)
 
 	var cur := _loadouts.get_slot(_selected_idx)
 	var h_name := String(Roster.NAMES.get(cur.hero, cur.hero))

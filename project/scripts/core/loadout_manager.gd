@@ -115,10 +115,12 @@ func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 	var slot := set_active(idx)
 	config.hero = String(slot.hero)
 	config.mobility = float(slot.mobility)
-	if String(slot.primary) == "awp":
-		config.lance_skin = Skins.validate_lance(slot.primary_skin)
-		WeaponSpecs.lance_skin = config.lance_skin
-	if Skins.uses_optic_1x(String(slot.primary)):
+	var pri := String(slot.primary)
+	var sec := String(slot.secondary)
+	WeaponSpecs.set_weapon_skin(pri, String(slot.primary_skin))
+	WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
+	config.lance_skin = WeaponSpecs.lance_skin
+	if Skins.uses_optic_1x(pri):
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)
 		WeaponSpecs.optic_1x = config.optic_1x
 	return slot

@@ -72,7 +72,7 @@ func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
 	var index := _shells_active.acquire()
 	var slot: Dictionary = _shell_pool[index]
 
-	var is_heavy := gun_id in ["awp", "barrett"]
+	var is_heavy := WeaponSpecs.is_heavy_caliber(gun_id)
 	var is_pistol := WeaponSpecs.is_pistol(gun_id)
 	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
 	mi.material_override = _brass_mat
@@ -107,7 +107,7 @@ func spawn_smoke(gun_transform: Transform3D, gun_id: String) -> void:
 	var mat: StandardMaterial3D = slot["mat"] as StandardMaterial3D
 	var muzzle_off: Vector3 = (spec["muzzle_offset"] as Vector3) + Vector3(0.0, 0.004, -0.020)
 	mi.position = gun_transform * muzzle_off
-	var is_heavy := gun_id in ["awp", "barrett"]
+	var is_heavy := WeaponSpecs.is_heavy_caliber(gun_id)
 	var base_scale: float = 0.88 if is_heavy else (0.38 if WeaponSpecs.is_pistol(gun_id) else 0.52)
 	mi.scale = Vector3.ONE * base_scale
 	mi.visible = true

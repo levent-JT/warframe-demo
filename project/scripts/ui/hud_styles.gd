@@ -15,6 +15,17 @@ const TEXT_PRIMARY := Color(0.965, 0.973, 0.984)         # #F6F8FB Crisp White
 const TEXT_SOFT := Color(0.84, 0.88, 0.93)
 const TEXT_MUTED := Color(0.62, 0.67, 0.75)
 
+# Menu / Overlay Brand Palette (shared across StartOverlay, OfflineMapPanel, LoadoutPanel, RespawnOverlay)
+const MENU_INK := Color("101722")
+const MENU_ICE := Color("73ebea")
+const MENU_ICE_HOVER := Color("acfdf1")
+const MENU_ICE_PRESS := Color("5dcece")
+const MENU_PALE := Color("b9c9da")
+const MENU_GOLD := Color("ffd45c")
+const MENU_MUTED := Color("6e7d8f")
+const MENU_CRIMSON := Color("ff5d6c")
+const MENU_MINT := Color("59f2a8")
+
 # Disciplined Translucent Slate Surfaces
 const GLASS_BG := Color(0.08, 0.10, 0.14, 0.72)
 const GLASS_BG_SUBTLE := Color(0.08, 0.10, 0.14, 0.58)
@@ -199,3 +210,35 @@ static func make_bar(w: int, h: int, col: Color) -> ColorRect:
 	r.color = col
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return r
+
+static func make_menu_button(parent: Control, caption: String, h: int, font_sz: int = 14) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", font_sz)
+	style_menu_button(b, false)
+	parent.add_child(b)
+	return b
+
+static func style_menu_button(b: Button, selected: bool, gold_outline: bool = false, pad_h: int = 10) -> void:
+	var pad_v := 2 if b.custom_minimum_size.y <= 32 else (3 if b.custom_minimum_size.y <= 38 else 6)
+	var border := MENU_ICE if selected else (MENU_GOLD if gold_outline else Color("354154"))
+	var bg := Color("183f49") if selected else Color("1d293a")
+	var txt := MENU_ICE if selected else (MENU_GOLD if gold_outline else Color.WHITE)
+	b.add_theme_stylebox_override("normal", make_button_style(bg, 5, border, pad_h, pad_v))
+	b.add_theme_stylebox_override("hover", make_button_style(Color("285262"), 5, border, pad_h, pad_v))
+	b.add_theme_stylebox_override("pressed", make_button_style(Color("29606b"), 5, border, pad_h, pad_v))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", txt)
+	b.add_theme_color_override("font_hover_color", txt)
+	b.add_theme_color_override("font_pressed_color", txt)
+
+static func style_primary_cta(b: Button, radius: int = 6) -> void:
+	style_button(b, MENU_ICE, MENU_ICE_HOVER, MENU_ICE_PRESS, MENU_INK, radius)
+
+static func style_crimson_toggle(b: Button, selected: bool, radius: int = 5) -> void:
+	if selected:
+		style_button(b, ACCENT_CRIMSON, ACCENT_CRIMSON_HOVER, ACCENT_CRIMSON_PRESS, TEXT_PRIMARY, radius)
+	else:
+		style_button(b, BTN_GLASS_BG, BTN_GLASS_HOVER, BTN_GLASS_PRESS, TEXT_SOFT, radius, GLASS_BORDER)

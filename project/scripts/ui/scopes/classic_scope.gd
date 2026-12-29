@@ -4,8 +4,8 @@ const CARDINALS: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vect
 
 static func draw(canvas: Control, c: Vector2, player: PlayerController = null, font: Font = null) -> void:
 	var size := canvas.size
-	var gun_id := player.selected_gun if player != null else "awp"
-	var is_knell := gun_id == "knell"
+	var gun_id := player.selected_gun if player != null else WeaponSpecs.DEFAULT_GUN
+	var is_knell := WeaponSpecs.scope_style(gun_id) == "orokin" or WeaponSpecs.has_death_knell(gun_id)
 	var radius: float = size.y * (0.40 if is_knell else 0.44)
 	var zoom_mult := WeaponSpecs.zoom_multiplier(gun_id)
 	var dark := Color(0.005, 0.010, 0.018, 0.90)

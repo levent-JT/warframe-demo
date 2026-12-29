@@ -16,7 +16,7 @@ var _animator: WeaponAnimator
 var _vfx: ViewmodelVfx
 var _laser_beams: Array[MeshInstance3D] = []
 var _holo_mats: Array[ShaderMaterial] = []
-var _lance_mesh: MeshInstance3D = null
+var _custom_meshes: Dictionary = {}
 
 
 func setup() -> void:
@@ -28,7 +28,7 @@ func setup() -> void:
 	blade_root = built["blade_root"] as Node3D
 	_laser_beams = built["laser_beams"]
 	_holo_mats = built.get("holo_mats", [])
-	_lance_mesh = built.get("lance_mesh") as MeshInstance3D
+	_custom_meshes = built.get("custom_meshes", {})
 
 	_animator = WeaponAnimator.new()
 	_animator.setup(
@@ -43,12 +43,19 @@ func setup() -> void:
 	_vfx.setup()
 
 
-func set_sniper_skin(skin_id: String) -> void:
-	if _lance_mesh == null:
+func set_weapon_skin(gun_id: String, skin_id: String) -> void:
+	if not _custom_meshes.has(gun_id):
 		return
-	var normalized: String = skin_id if skin_id in WeaponSpecs.LANCE_SKINS else WeaponSpecs.Skins.DEFAULT_LANCE
-	_lance_mesh.mesh = Foundry.new().build("awp", false, normalized)
-	_lance_mesh.material_override = Foundry.finish_m200_phantom() if normalized == "m200_phantom" else Foundry.finish()
+	var mi := _custom_meshes[gun_id] as MeshInstance3D
+	if mi == null:
+		return
+	var normalized := WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
+	mi.mesh = Foundry.new().build(gun_id, false, normalized)
+	mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
+
+
+func set_sniper_skin(skin_id: String) -> void:
+	set_weapon_skin("awp", skin_id)
 
 
 func set_optic_1x(optic_id: String) -> void:

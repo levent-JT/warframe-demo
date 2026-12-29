@@ -121,6 +121,7 @@ const M4 := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "glb",
+	"stock_style": 2,
 	"default_skin": "",
 }
 
@@ -153,5 +154,6 @@ const WSP := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "glb",
+	"stock_style": 2,
 	"default_skin": "",
 }

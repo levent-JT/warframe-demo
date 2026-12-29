@@ -162,6 +162,16 @@ func show_start_page(page_name: String) -> void:
 	if _start_overlay:
 		_start_overlay.show_page(page_name)
 
+func is_showcase_spinning() -> bool:
+	return _start_overlay != null and _start_overlay.spinning
+
+func is_studio_backdrop() -> bool:
+	return _start_overlay != null and _start_overlay.studio
+
+func set_studio_backdrop(enabled: bool) -> void:
+	if _start_overlay != null:
+		_start_overlay.set_studio(enabled)
+
 func try_capture_rebind(event: InputEvent) -> bool:
 	return _tuning_panel.try_capture_rebind(event)
 

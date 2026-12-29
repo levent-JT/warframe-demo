@@ -31,16 +31,27 @@ static func finish_m200_phantom() -> ShaderMaterial:
 	mat.set_shader_parameter("pulse_speed", 4.2)
 	return mat
 
+static func material_for_skin(gun_id: String, skin_id: String = "", enemy := false) -> ShaderMaterial:
+	if not enemy and WeaponSpecs.STATS.has(gun_id):
+		var desc := WeaponSpecs.get_skin_descriptor(gun_id, skin_id)
+		if String(desc.get("shader", "")) == "m200_phantom":
+			return finish_m200_phantom()
+	return finish(enemy)
+
 func build(part: String, distant := false, variant := "") -> ArrayMesh:
 	var resolved_variant := variant
-	if part == "awp" and resolved_variant == "":
-		resolved_variant = WeaponSpecs.lance_skin
-	var key := part + ("_" + resolved_variant if resolved_variant != "" else "") + ("_lod" if distant else "")
+	var mesh_variant := ""
+	if WeaponSpecs.STATS.has(part):
+		if resolved_variant == "":
+			resolved_variant = WeaponSpecs.get_weapon_skin(part)
+		var desc := WeaponSpecs.get_skin_descriptor(part, resolved_variant)
+		mesh_variant = String(desc.get("mesh_variant", ""))
+	var key := part + ("_" + mesh_variant if mesh_variant != "" else "") + ("_lod" if distant else "")
 	if cache.has(key):
 		return cache[key]
 	low = distant
 	var mesh: ArrayMesh
-	if part == "awp" and resolved_variant == "m200_phantom":
+	if mesh_variant == "m200_phantom":
 		var phantom := Phantom.new()
 		phantom.low = distant
 		phantom.generate()

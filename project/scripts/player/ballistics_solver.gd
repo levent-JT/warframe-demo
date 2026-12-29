@@ -133,8 +133,9 @@ func fire_discharge(
 		recoil_roll = -impulse * 0.12
 
 	var pitch_val := float(stats.get("pitch", 1.0))
-	if selected_gun == "bow" and override_damage > 50.0:
-		pitch_val = lerpf(0.94, 1.22, clampf((override_damage - 50.0) / 250.0, 0.0, 1.0))
+	if WeaponSpecs.is_bow(selected_gun) and override_damage > float(stats.get("damage", 50.0)):
+		var base_d := float(stats.get("damage", 50.0))
+		pitch_val = lerpf(0.94, 1.22, clampf((override_damage - base_d) / 250.0, 0.0, 1.0))
 	_audio.play(String(stats.report), -3.8, pitch_val)
 
 	if not _cam_rig.third_person:
@@ -195,7 +196,7 @@ func _resolve_raycast_pattern(
 		if not barrel_hit.is_empty():
 			muzzle = start
 	var any_headshot: bool = false
-	var is_heavy := selected_gun in ["awp", "barrett"]
+	var is_heavy := WeaponSpecs.is_heavy_caliber(selected_gun)
 
 	for i: int in pellets:
 		var dir: Vector3 = fwd
