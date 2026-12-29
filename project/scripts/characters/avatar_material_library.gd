@@ -47,7 +47,11 @@ static func apply(model: MeshInstance3D, id: String, small: bool,
 	if small:
 		var liner := StandardMaterial3D.new()
 		liner.vertex_color_use_as_albedo = true
-		liner.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		liner.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		liner.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		liner.roughness = 0.78
+		liner.metallic = 0.04
+		liner.albedo_color = Color(0.86, 0.94, 0.88)
 		liner.cull_mode = BaseMaterial3D.CULL_DISABLED
 		model.set_surface_override_material(n,liner)
 	obstacles.bind(model)

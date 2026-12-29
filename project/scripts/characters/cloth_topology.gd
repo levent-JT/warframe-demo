@@ -164,7 +164,7 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 				if gtag==2: pool._coat_l_free_idx.append(pid)
 				elif gtag==3: pool._coat_r_free_idx.append(pid)
 				pool._back_sheet_free_idx.append(pid)
-				if is_outer and layout.grid>=0:
+				if (is_outer or base_b==1) and layout.grid>=0:
 					pool._outer_skirt_clear_idx.append(pid)
 	# True XPBD compliance: firm weft width (0.000035), crisp shear (0.00018), vertical & horizontal bend!
 	for r in rows:

@@ -6,6 +6,8 @@ const NO_STANCE := {}
 # Rest pose only, in the local facing frame. The menu always uses the
 # same two-hand solver and the same garment rig as play.
 const STANCES := {
+	"nahida":{"hip":Vector3(.024,-.005,.006),"toe":Vector2(.106,.118),"roll":-.064,"tilt":.074,"yaw":-.046,
+		"aim":Vector3(-.42,.74,-.13),"butt":Vector3(.028,-.078,-.112)},
 	"aha":{"hip":Vector3(-.036,-.007,.008),"toe":Vector2(.148,.134),"roll":.084,"tilt":-.082,"yaw":.058,
 		"aim":Vector3(-.47,.88,-.12),"butt":Vector3(.052,-.096,-.148)},
 	"firefly":{"hip":Vector3(-.030,-.006,.004),"toe":Vector2(.124,.120),"roll":.068,"tilt":-.064,"yaw":.048,

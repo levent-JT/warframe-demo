@@ -224,12 +224,12 @@ void enhance_nahida_emerald_eye(vec2 uv, inout vec3 albedo, inout vec3 eye_emis,
 	albedo *= mix(vec3(1.06, 1.08, 1.02), vec3(0.42, 0.58, 0.46), lid_top * 0.70);
 	albedo *= mix(vec3(1.0), vec3(0.45, 0.62, 0.50), limbal * 0.55);
 
-	float lower_arc = smoothstep(0.12, 0.58, ep.y) * smoothstep(0.24, 0.52, r) * (1.0 - smoothstep(0.74, 0.96, r));
-	float clover_core = (1.0 - smoothstep(0.08, 0.30, r)) * smoothstep(0.45, 0.80, albedo.g);
-	float catch1 = 1.0 - smoothstep(0.14, 0.28, length(ep - vec2(-0.34, -0.34)));
-	float catch2 = 1.0 - smoothstep(0.08, 0.18, length(ep - vec2(0.32, 0.36)));
-	eye_emis += (vec3(0.28, 0.72, 0.24) * lower_arc * 0.52 + vec3(0.46, 0.88, 0.36) * clover_core * 0.28) * albedo_exposure;
-	eye_emis += vec3(0.95, 1.00, 0.92) * (catch1 * 0.36 + catch2 * 0.28);
+	float lower_arc = smoothstep(0.10, 0.56, ep.y) * smoothstep(0.22, 0.52, r) * (1.0 - smoothstep(0.74, 0.96, r));
+	float clover_core = (1.0 - smoothstep(0.06, 0.32, r)) * smoothstep(0.42, 0.78, albedo.g);
+	float catch1 = 1.0 - smoothstep(0.12, 0.27, length(ep - vec2(-0.34, -0.34)));
+	float catch2 = 1.0 - smoothstep(0.07, 0.17, length(ep - vec2(0.32, 0.36)));
+	eye_emis += (vec3(0.30, 0.78, 0.26) * lower_arc * 0.58 + vec3(0.52, 0.94, 0.40) * clover_core * 0.34) * albedo_exposure;
+	eye_emis += vec3(0.96, 1.00, 0.93) * (catch1 * 0.42 + catch2 * 0.30);
 }
 
 // Forward+ fragment stage preparation (used by toon.gdshader & toon_doublesided.gdshader)
@@ -245,9 +245,19 @@ void eval_nahida_fragment(
 	vec4 base_map_col = texture(base_map, uv);
 	vec3 albedo = base_map_col.rgb * base_color.rgb;
 	float alpha = base_map_col.a;
+	vec3 portrait_emis = vec3(0.0);
 
 	if (is_face) {
+		albedo *= vec3(1.00, 0.985, 0.968);
 		albedo = mix(albedo, face_blush_color.rgb, clamp(face_blush_strength * alpha, 0.0, 0.55));
+		// Delicate cool-mint forehead fringe cast shadow under Nahida's white bangs (upper UV y < 0.23)
+		float fringe = inv_smoothstep(0.11, 0.235, uv.y + 0.008 * cos((uv.x - 0.5) * 34.0));
+		albedo *= mix(vec3(1.0), vec3(0.93, 0.90, 0.94), fringe * 0.34);
+		// Subtle nose-tip micro-shadow & delicate warm coral lip gloss glint
+		vec2 nose_d = (uv - vec2(0.500, 0.352)) / vec2(0.016, 0.014);
+		albedo *= mix(vec3(1.0), vec3(0.89, 0.74, 0.75), 0.28 * exp(-dot(nose_d, nose_d)));
+		vec2 lip_g = (uv - vec2(0.496, 0.558)) / vec2(0.022, 0.008);
+		portrait_emis += vec3(0.036, 0.028, 0.030) * exp(-dot(lip_g, lip_g));
 	}
 
 	float luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
@@ -262,7 +272,7 @@ void eval_nahida_fragment(
 		out_normal_ws = safe_normalize(world_tangent * normal_ts.x + world_bitangent * normal_ts.y + raw_normal_ws * normal_ts.z);
 	}
 
-	out_emis = vec3(0.0);
+	out_emis = portrait_emis;
 	float is_eye_mask = 0.0;
 	enhance_nahida_emerald_eye(uv, albedo, out_emis, is_eye_mask);
 
