@@ -1,0 +1,144 @@
+class_name LoadoutManager
+extends RefCounted
+
+# Persistent 10-slot Custom Loadout Manager.
+# Each slot stores:
+#   name (String), hero (String), mobility (float 0.7..1.3 -> HP 175..25 + 100 Shield),
+#   primary (String), primary_skin (String), secondary (String), secondary_skin (String), optic_1x (String).
+
+const MAX_SLOTS := 10
+const Roster = preload("res://scripts/characters/roster.gd")
+const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
+
+const DEFAULT_PRESETS := [
+	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.9, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.8, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.2, "primary": "wsp",          "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "osight"},
+	{"name": "配装 05 · 圣装丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": 1.0, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "holo2"},
+	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.9, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "cobra"},
+	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.1, "primary": "bow",          "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 09 · 智慧自瞄", "hero": "aha",     "mobility": 1.3, "primary": "smart_pistol", "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 10 · 自定义",   "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
+]
+
+var slots: Array[Dictionary] = []
+var active_index: int = 0
+
+func _init() -> void:
+	reset_defaults()
+
+static func primary_weapons() -> Array[String]:
+	var out: Array[String] = []
+	for gid: String in WeaponSpecs.GUN_ORDER:
+		if not WeaponSpecs.is_secondary(gid):
+			out.append(gid)
+	return out
+
+static func secondary_weapons() -> Array[String]:
+	var out: Array[String] = []
+	for gid: String in WeaponSpecs.GUN_ORDER:
+		if WeaponSpecs.is_secondary(gid):
+			out.append(gid)
+	return out
+
+static func health_for_mobility(mob: float) -> int:
+	var snapped_mob := clampf(snappedf(mob, 0.1), 0.7, 1.3)
+	return int(clampf(roundf(ParkourConfig.BASE_HEALTH - (snapped_mob - 1.0) * 10.0 * ParkourConfig.HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0))
+
+static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
+	var base: Dictionary = DEFAULT_PRESETS[clampi(slot_idx, 0, MAX_SLOTS - 1)]
+	var d: Dictionary = raw if raw is Dictionary else {}
+	var name_val := String(d.get("name", base.name)).strip_edges()
+	if name_val.is_empty():
+		name_val = "配装 %02d" % (slot_idx + 1)
+	if name_val.length() > 18:
+		name_val = name_val.substr(0, 18)
+
+	var hero_val := String(d.get("hero", base.hero))
+	if not Roster.NAMES.has(hero_val):
+		hero_val = String(base.hero)
+
+	var mob_raw: Variant = d.get("mobility", base.mobility)
+	var mob_val: float = float(mob_raw) if (mob_raw is float or mob_raw is int) else float(base.mobility)
+	if not is_finite(mob_val):
+		mob_val = 1.0
+	mob_val = clampf(snappedf(mob_val, 0.1), 0.7, 1.3)
+
+	var primaries := primary_weapons()
+	var pri_val := String(d.get("primary", base.primary))
+	if not (pri_val in primaries):
+		pri_val = String(base.primary)
+	var pri_skin := Skins.validate_weapon_skin(pri_val, d.get("primary_skin", base.primary_skin))
+
+	var secondaries := secondary_weapons()
+	var sec_val := String(d.get("secondary", base.secondary))
+	if not (sec_val in secondaries):
+		sec_val = String(base.secondary)
+	var sec_skin := Skins.validate_weapon_skin(sec_val, d.get("secondary_skin", base.secondary_skin))
+
+	var optic_val := Skins.validate_optic_1x(d.get("optic_1x", base.optic_1x))
+	return {
+		"name": name_val,
+		"hero": hero_val,
+		"mobility": mob_val,
+		"primary": pri_val,
+		"primary_skin": pri_skin,
+		"secondary": sec_val,
+		"secondary_skin": sec_skin,
+		"optic_1x": optic_val,
+	}
+
+func reset_defaults() -> void:
+	slots.clear()
+	for i: int in MAX_SLOTS:
+		slots.append(sanitize_slot(DEFAULT_PRESETS[i], i))
+	active_index = 0
+
+func get_slot(idx: int) -> Dictionary:
+	return slots[clampi(idx, 0, MAX_SLOTS - 1)].duplicate(true)
+
+func get_active() -> Dictionary:
+	return get_slot(active_index)
+
+func set_active(idx: int) -> Dictionary:
+	active_index = clampi(idx, 0, MAX_SLOTS - 1)
+	return get_active()
+
+func save_slot(idx: int, data: Dictionary) -> Dictionary:
+	var ci := clampi(idx, 0, MAX_SLOTS - 1)
+	slots[ci] = sanitize_slot(data, ci)
+	return slots[ci].duplicate(true)
+
+func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
+	var slot := set_active(idx)
+	config.hero = String(slot.hero)
+	config.mobility = float(slot.mobility)
+	if String(slot.primary) == "awp":
+		config.lance_skin = Skins.validate_lance(slot.primary_skin)
+		WeaponSpecs.lance_skin = config.lance_skin
+	if Skins.uses_optic_1x(String(slot.primary)):
+		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)
+		WeaponSpecs.optic_1x = config.optic_1x
+	return slot
+
+func to_dict() -> Dictionary:
+	var out_slots: Array = []
+	for s: Dictionary in slots:
+		out_slots.append(s.duplicate(true))
+	return {
+		"active": active_index,
+		"slots": out_slots,
+	}
+
+func from_dict(data: Dictionary) -> void:
+	reset_defaults()
+	var saved_slots: Variant = data.get("slots")
+	if saved_slots is Array:
+		var arr := saved_slots as Array
+		for i: int in mini(MAX_SLOTS, arr.size()):
+			slots[i] = sanitize_slot(arr[i], i)
+	var act: Variant = data.get("active", 0)
+	if (act is int or act is float) and is_finite(float(act)):
+		active_index = clampi(int(act), 0, MAX_SLOTS - 1)

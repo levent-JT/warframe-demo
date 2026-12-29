@@ -34,9 +34,9 @@ func build_all(rig: Node3D) -> Dictionary:
 				_apply_material_map(gun_inst, _mats.weapon_mats)
 		else:
 			var custom := MeshInstance3D.new()
-			if gun_id == "lance":
+			if gun_id == "awp":
 				var skin_id: String = WeaponSpecs.lance_skin
-				custom.name = "LanceMesh"
+				custom.name = "AwpMesh"
 				custom.mesh = Foundry.new().build(gun_id, false, skin_id)
 				custom.material_override = Foundry.finish_m200_phantom() if skin_id == "m200_phantom" else Foundry.finish()
 				lance_mesh = custom
@@ -230,14 +230,6 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 		})
 
 	var pump_node: Node3D = null
-	if bool(spec["has_pump"]):
-		pump_node = Node3D.new()
-		pump_node.name = "ShotgunPumpForend"
-		pump_node.position = front_grip
-		gun.add_child(pump_node)
-		var forend := _mount_glb(pump_node, WeaponSpecs.SHOTGUN_FOREND_GLB, 1.0, Vector3.ZERO, 0.0)
-		if forend != null:
-			_apply_material_map(forend, {"hardware_pbr": _mats.hardware_mat})
 
 	var right_hand := _mount_glb(
 		gun,

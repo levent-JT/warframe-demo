@@ -2,18 +2,28 @@ class_name TacticalHud
 extends CanvasLayer
 
 # THE FINALS / Fortnite Minimalist Tactical HUD Coordinator.
-# Composes ReticleCanvas, HudTelemetryBar, StartOverlay & TuningPanel
-# while strictly preserving 100% of the frozen public contract for Main.
+# Composes ReticleCanvas, HudTelemetryBar, StartOverlay (4-option Hub + 10-slot LoadoutPanel),
+# TuningPanel (4-tab Config: Graphics/Sensitivity/Audio/Keybinds) & RespawnOverlay (Post-death Loadout Picker).
 
 signal resume_requested()
+signal open_settings_requested()
+signal close_settings_requested()
 signal settings_changed()
-signal sniper_skin_changed(skin_id: String)
+signal graphics_changed(level: int)
+signal audio_changed()
+signal audio_test_requested()
 signal optic_1x_changed(optic_id: String)
+signal loadout_preview(hero_id: String, gun_id: String, gun_skin: String, optic_1x: String)
+signal loadout_saved(slot_idx: int, slot_data: Dictionary)
+signal loadout_equipped(slot_idx: int, slot_data: Dictionary)
+signal respawn_confirmed(slot_idx: int)
 
 var player: PlayerController
 var config: ParkourConfig
 var keybinds: KeybindManager
+var loadouts: LoadoutManager
 var tuning_open: bool = false
+var respawn_open: bool = false
 
 var awaiting_rebind_action: String = "":
 	get:
@@ -24,6 +34,7 @@ var awaiting_rebind_action: String = "":
 			_tuning_panel.awaiting_rebind_action = v
 
 const Display = preload("res://scripts/ui/round_display.gd")
+const RespawnUI = preload("res://scripts/ui/respawn_overlay.gd")
 var round_display := Display.new()
 var _ui_font: Font
 var _ui_root: Control
@@ -31,12 +42,14 @@ var _reticle: ReticleCanvas
 var _telemetry: HudTelemetryBar
 var _start_overlay: StartOverlay
 var _tuning_panel: TuningPanel
+var _respawn_overlay: RespawnUI
 
-func setup(p: PlayerController, cfg: ParkourConfig, kb: KeybindManager, ui_font: Font = null) -> void:
+func setup(p: PlayerController, cfg: ParkourConfig, kb: KeybindManager, ui_font: Font = null, loadout_mgr: LoadoutManager = null) -> void:
 	layer = 10
 	player = p
 	config = cfg
 	keybinds = kb
+	loadouts = loadout_mgr if loadout_mgr != null else LoadoutManager.new()
 	_ui_font = ui_font if ui_font else ThemeDB.fallback_font
 
 	_ui_root = Control.new()
@@ -57,58 +70,43 @@ func setup(p: PlayerController, cfg: ParkourConfig, kb: KeybindManager, ui_font:
 
 	round_display.setup(_ui_font, player)
 	_ui_root.add_child(round_display)
+
+	_respawn_overlay = RespawnUI.new()
+	_respawn_overlay.setup(loadouts)
+	_respawn_overlay.respawn_confirmed.connect(func(slot_idx: int): respawn_confirmed.emit(slot_idx))
+	_ui_root.add_child(_respawn_overlay)
+
 	_start_overlay = StartOverlay.new()
 	WeaponSpecs.lance_skin = config.lance_skin
 	WeaponSpecs.optic_1x = config.optic_1x
-	_start_overlay.setup()
+	_start_overlay.setup(loadouts)
 	_start_overlay.highlight_hero(config.hero)
-	_start_overlay.cycle_weapon.connect(func(step: int):
-		player.combat_sys.cycle_gun(step)
-		_start_overlay.show_weapon(player.selected_gun,keybinds)
+	_start_overlay.loadout_preview.connect(func(hid: String, gid: String, skin_id: String, optic_id: String):
+		loadout_preview.emit(hid, gid, skin_id, optic_id)
 	)
-	_start_overlay.toggle_sniper_skin.connect(func():
-		var skins: Array[String] = WeaponSpecs.LANCE_SKINS
-		var next_idx: int = (skins.find(WeaponSpecs.lance_skin) + 1) % skins.size()
-		var next_skin: String = skins[next_idx]
-		config.lance_skin = next_skin
-		WeaponSpecs.lance_skin = next_skin
-		player.viewmodel.set_sniper_skin(next_skin)
-		sniper_skin_changed.emit(next_skin)
-		refresh_keybind_texts()
+	_start_overlay.loadout_saved.connect(func(slot_idx: int, data: Dictionary):
+		loadout_saved.emit(slot_idx, data)
 	)
-	_start_overlay.toggle_optic_1x.connect(func():
-		var optics: Array[String] = WeaponSpecs.OPTICS_1X
-		var next_idx: int = (optics.find(WeaponSpecs.optic_1x) + 1) % optics.size()
-		var next_optic: String = optics[next_idx]
-		config.optic_1x = next_optic
-		WeaponSpecs.optic_1x = next_optic
-		player.viewmodel.set_optic_1x(next_optic)
-		optic_1x_changed.emit(next_optic)
-		refresh_keybind_texts()
+	_start_overlay.loadout_equipped.connect(func(slot_idx: int, data: Dictionary):
+		loadout_equipped.emit(slot_idx, data)
 	)
 	_start_overlay.preview_turn.connect(func(v: float): player.avatar.display_angle += v)
-	_start_overlay.preview_zoom.connect(func(v: float): player.avatar.display_zoom = clampf(player.avatar.display_zoom+v,0,1))
+	_start_overlay.preview_zoom.connect(func(v: float): player.avatar.display_zoom = clampf(player.avatar.display_zoom + v, 0.0, 1.0))
 	_start_overlay.preview_reset.connect(func():
 		player.avatar.display_angle = 0.0
 		player.avatar.display_zoom = 0.0
 	)
-	_start_overlay.appearance.connect(func(id: String):
-		config.hero = id
-		player.avatar.choose(id)
-		settings_changed.emit()
-	)
 	_start_overlay.resume_requested.connect(func(): resume_requested.emit())
-	_start_overlay.open_keybinds_requested.connect(func():
-		set_start_overlay(false)
-		set_tuning_open(true)
-		_tuning_panel.switch_tab(false)
-	)
+	_start_overlay.open_settings_requested.connect(func(): open_settings_requested.emit())
 	_ui_root.add_child(_start_overlay)
 
 	_tuning_panel = TuningPanel.new()
 	_tuning_panel.setup(config, keybinds)
-	_tuning_panel.resume_requested.connect(func(): resume_requested.emit())
+	_tuning_panel.close_requested.connect(func(): close_settings_requested.emit())
 	_tuning_panel.settings_changed.connect(func(): settings_changed.emit())
+	_tuning_panel.graphics_changed.connect(func(lvl: int): graphics_changed.emit(lvl))
+	_tuning_panel.audio_changed.connect(func(): audio_changed.emit())
+	_tuning_panel.audio_test_requested.connect(func(): audio_test_requested.emit())
 	_tuning_panel.optic_1x_changed.connect(func(optic_id: String):
 		WeaponSpecs.optic_1x = optic_id
 		player.viewmodel.set_optic_1x(optic_id)
@@ -123,17 +121,46 @@ func setup(p: PlayerController, cfg: ParkourConfig, kb: KeybindManager, ui_font:
 func show_inspection(value: bool) -> void:
 	_start_overlay.show_inspection(value)
 
-func set_start_overlay(show_overlay: bool) -> void:
+func set_start_overlay(show_overlay: bool, reset_to_home: bool = true) -> void:
 	_start_overlay.visible = show_overlay
+	if show_overlay and reset_to_home:
+		_start_overlay.show_page("home")
 	round_display.overlay = show_overlay
-	_telemetry.visible = not show_overlay
-	_reticle.visible = not show_overlay
+	_telemetry.visible = not show_overlay and not respawn_open
+	_reticle.visible = not show_overlay and not respawn_open
 	if show_overlay:
 		refresh_keybind_texts()
 
 func set_tuning_open(open: bool) -> void:
 	tuning_open = open
 	_tuning_panel.set_open(open)
+
+func set_respawn_overlay(open: bool, killer_name: String = "", cooldown_sec: float = 0.0) -> void:
+	respawn_open = open
+	round_display.hide_respawn_banner = open
+	if open:
+		_respawn_overlay.open_for_death(killer_name, cooldown_sec)
+		_telemetry.visible = false
+		_reticle.visible = false
+	else:
+		_respawn_overlay.close_overlay()
+		if not _start_overlay.visible:
+			_telemetry.visible = true
+			_reticle.visible = true
+
+func update_respawn_cooldown(cooldown_sec: float) -> void:
+	if respawn_open:
+		_respawn_overlay.update_cooldown(cooldown_sec)
+
+func try_handle_respawn_input(event: InputEvent) -> bool:
+	return _respawn_overlay.handle_input_event(event) if respawn_open else false
+
+func get_start_page() -> String:
+	return _start_overlay.get_current_page() if _start_overlay else "home"
+
+func show_start_page(page_name: String) -> void:
+	if _start_overlay:
+		_start_overlay.show_page(page_name)
 
 func try_capture_rebind(event: InputEvent) -> bool:
 	return _tuning_panel.try_capture_rebind(event)
@@ -147,22 +174,23 @@ func push_cancel_event(from_s: String, to_s: String, speed: float) -> void:
 func refresh_keybind_texts() -> void:
 	_telemetry.refresh_keybinds(keybinds)
 	_start_overlay.refresh_keybinds(keybinds)
-	_start_overlay.show_weapon(player.selected_gun,keybinds)
+	_start_overlay.refresh_loadout_summary()
+	_start_overlay.show_weapon(player.selected_gun, keybinds)
 
 func update_hud(zone_name: String, dt: float) -> void:
 	if player == null:
 		return
 	round_display.queue_redraw()
-	if _start_overlay.visible:
+	if _start_overlay.visible or respawn_open:
 		return
 	_telemetry.update_telemetry(player, config, zone_name, dt)
 	_reticle.tick(dt)
 
-func configure_menu(id: int, quality: int, state) -> void:
+func configure_menu(id: int, _quality: int, state) -> void:
 	round_display.session = state
-	_start_overlay.refresh(id,quality,state)
-	_start_overlay.show_weapon(player.selected_gun,keybinds)
+	_start_overlay.refresh(id, state)
+	_start_overlay.show_weapon(player.selected_gun, keybinds)
 
-func connect_menu(launch: Callable,graphics: Callable) -> void:
+func connect_menu(launch: Callable, graphics: Callable) -> void:
 	_start_overlay.launch.connect(launch)
-	_start_overlay.graphics.connect(graphics)
+	graphics_changed.connect(graphics)

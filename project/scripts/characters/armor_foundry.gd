@@ -33,14 +33,14 @@ static func finish_m200_phantom() -> ShaderMaterial:
 
 func build(part: String, distant := false, variant := "") -> ArrayMesh:
 	var resolved_variant := variant
-	if part == "lance" and resolved_variant == "":
+	if part == "awp" and resolved_variant == "":
 		resolved_variant = WeaponSpecs.lance_skin
 	var key := part + ("_" + resolved_variant if resolved_variant != "" else "") + ("_lod" if distant else "")
 	if cache.has(key):
 		return cache[key]
 	low = distant
 	var mesh: ArrayMesh
-	if part == "lance" and resolved_variant != "classic":
+	if part == "awp" and resolved_variant == "m200_phantom":
 		var phantom := Phantom.new()
 		phantom.low = distant
 		phantom.generate()
@@ -50,8 +50,6 @@ func build(part: String, distant := false, variant := "") -> ArrayMesh:
 		_import_parts(spec.glb_path,spec.glb_offset,spec.glb_scale)
 		var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type=="eotech" else WeaponSpecs.OPTIC_GHOST_GLB
 		_import_parts(optic,spec.sight,spec.optic_scale,spec.eotech_riser)
-		if spec.has_pump:
-			_import_parts(WeaponSpecs.SHOTGUN_FOREND_GLB,spec.front_grip,1.0)
 		if spec.peq_enabled:
 			_import_parts(WeaponSpecs.PEQ15_GLB,spec.peq_pos,spec.peq_scale)
 		mesh = commit_mesh()

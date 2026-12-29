@@ -66,15 +66,17 @@ func reset_visual_state() -> void:
 	_smokes_active.count = 0
 
 func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
-	if gun_id == "loom": return
+	if WeaponSpecs.is_bow(gun_id):
+		return
 	var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
 	var index := _shells_active.acquire()
 	var slot: Dictionary = _shell_pool[index]
 
-	var is_sg := gun_id == "shotgun" or gun_id == "breach"
+	var is_heavy := gun_id in ["awp", "barrett"]
+	var is_pistol := WeaponSpecs.is_pistol(gun_id)
 	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
-	mi.material_override = _red_shell_mat if is_sg else _brass_mat
-	mi.scale = Vector3(1.42, 1.58, 1.42) if is_sg else (Vector3(1.24,0.77,1.24) if gun_id=="chime" else Vector3.ONE)
+	mi.material_override = _brass_mat
+	mi.scale = Vector3(1.36, 1.50, 1.36) if is_heavy else (Vector3(1.06, 0.78, 1.06) if is_pistol else Vector3.ONE)
 	mi.position = gun_transform * (spec["eject_offset"] as Vector3)
 	mi.rotation = Vector3(_rng.randf_range(-0.28, 0.28), _rng.randf_range(-0.24, 0.24), PI * 0.5)
 	mi.visible = true
@@ -88,16 +90,15 @@ func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
 		_rng.randf_range(-20.0, 20.0),
 		_rng.randf_range(-36.0, -16.0)
 	)
-	if gun_id == "chime":
-		slot.vel *= 1.24
-	elif gun_id == "breach":
-		slot.vel = Vector3(0.64,0.84,0.48)
-		slot.rot_v *= 0.55
-	slot.pitch = 0.74 if is_sg else (0.88 if gun_id=="chime" else 1.0)
-	_shells_active.life[index] = 0.48 if is_sg else 0.42
+	if is_pistol:
+		slot.vel *= 1.12
+	slot.pitch = 0.78 if is_heavy else (1.14 if is_pistol else 1.0)
+	_shells_active.life[index] = 0.46 if is_heavy else 0.40
 
 
 func spawn_smoke(gun_transform: Transform3D, gun_id: String) -> void:
+	if WeaponSpecs.is_bow(gun_id):
+		return
 	var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
 	var index := _smokes_active.acquire()
 	var slot: Dictionary = _smoke_pool[index]
@@ -106,13 +107,14 @@ func spawn_smoke(gun_transform: Transform3D, gun_id: String) -> void:
 	var mat: StandardMaterial3D = slot["mat"] as StandardMaterial3D
 	var muzzle_off: Vector3 = (spec["muzzle_offset"] as Vector3) + Vector3(0.0, 0.004, -0.020)
 	mi.position = gun_transform * muzzle_off
-	var base_scale: float = 1.04 if gun_id == "breach" else (0.85 if gun_id == "shotgun" else (0.24 if gun_id=="loom" else 0.54))
+	var is_heavy := gun_id in ["awp", "barrett"]
+	var base_scale: float = 0.88 if is_heavy else (0.38 if WeaponSpecs.is_pistol(gun_id) else 0.52)
 	mi.scale = Vector3.ONE * base_scale
 	mi.visible = true
 	mat.albedo_color = Color(0.84, 0.88, 0.93, 0.0)
 	slot["vel"] = Vector3(_rng.randf_range(-0.10, 0.10), _rng.randf_range(0.24, 0.42), _rng.randf_range(-0.22, -0.08))
 	slot["base_scale"] = base_scale
-	var dur: float = 0.34 if gun_id == "shotgun" else 0.26
+	var dur: float = 0.32 if is_heavy else 0.25
 	_smokes_active.life[index] = dur
 	_smokes_active.duration[index] = dur
 

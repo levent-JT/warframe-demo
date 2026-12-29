@@ -13,6 +13,8 @@ var shield_delay := 0.0
 var shield_broken_flash := 0.0
 var heal_flash := 0.0
 var respawn := 0.0
+var awaiting_respawn_confirm := false
+var killed_by := ""
 var protection := 1.6
 var hurt := 0.0
 var winner := -1
@@ -34,6 +36,8 @@ var _has_elevation := false
 var _engage_range := 31.0
 var _shot_range := 68.0
 signal finished
+signal player_died(killer_name: String)
+signal player_respawned()
 
 func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: Font) -> void:
 	_los.collision_mask = 1
@@ -117,9 +121,29 @@ func apply_player_damage(amount: float, attacker_slot: int) -> void:
 	hurt = 0.38
 	if hp <= 0.0:
 		respawn = 3.0
+		awaiting_respawn_confirm = true
+		killed_by = NAMES[attacker_slot]
 		player.collision_layer &= ~4
 		player.mouse_captured = false
 		record(attacker_slot, 0)
+		if winner < 0:
+			player_died.emit(killed_by)
+
+func confirm_respawn() -> bool:
+	if not awaiting_respawn_confirm or respawn > 0.0 or winner >= 0:
+		return false
+	awaiting_respawn_confirm = false
+	player.spawn_pos = _free_spawn()
+	player.reset_position()
+	player.yaw = atan2(player.position.x, player.position.z)
+	player.mouse_captured = true
+	max_hp = player.config.get_max_health()
+	hp = max_hp
+	shield = max_shield
+	shield_delay = 0.0
+	protection = 1.6
+	player_respawned.emit()
+	return true
 
 func _physics_process(dt: float) -> void:
 	if not active or winner>=0:
@@ -131,19 +155,9 @@ func _physics_process(dt: float) -> void:
 	shield_broken_flash = maxf(0.0, shield_broken_flash - dt)
 	heal_flash = maxf(0.0, heal_flash - dt)
 	_sync_player_max_hp()
-	if respawn>0:
-		respawn = maxf(0,respawn-dt)
-		if respawn<=0:
-			player.spawn_pos = _free_spawn()
-			player.reset_position()
-			player.yaw = atan2(player.position.x,player.position.z)
-			player.mouse_captured = true
-			max_hp = player.config.get_max_health()
-			hp = max_hp
-			shield = max_shield
-			shield_delay = 0.0
-			protection = 1.6
-	elif hp > 0.0:
+	if respawn > 0.0:
+		respawn = maxf(0.0, respawn - dt)
+	elif not awaiting_respawn_confirm and hp > 0.0:
 		if shield_delay > 0.0:
 			shield_delay = maxf(0.0, shield_delay - dt)
 		elif shield < max_shield:
@@ -162,7 +176,7 @@ func _physics_process(dt: float) -> void:
 
 func _alive(i: int) -> bool:
 	if i<=0:
-		return i==0 and respawn<=0 and protection<=0
+		return i==0 and respawn<=0 and not awaiting_respawn_confirm and protection<=0
 	return (fighters[i] as Rival).alive
 
 func _free_spawn() -> Vector3:
@@ -171,7 +185,7 @@ func _free_spawn() -> Vector3:
 	for at: Vector3 in _spawns:
 		var nearest := INF
 		for i in 6:
-			if (i==0 and hp>0.0) or (i>0 and (fighters[i] as Rival).alive):
+			if (i==0 and hp>0.0 and not awaiting_respawn_confirm) or (i>0 and (fighters[i] as Rival).alive):
 				nearest = minf(nearest,at.distance_squared_to(fighters[i].position))
 		if nearest>separation:
 			separation = nearest
@@ -296,14 +310,14 @@ func _fire(bot: Rival, aim: Vector3, range_m: float) -> void:
 	q.to = from.direction_to(to)*_shot_range+from
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var end: Vector3 = hit.get("position",to)
-	var heavy := bot.weapon_id in ["warden","lance"]
-	bot.cooldown = randf_range(0.73,1.08) if heavy else randf_range(0.18,0.35)
+	var heavy := bot.weapon_id in ["latron", "barrett", "awp"]
+	bot.cooldown = randf_range(0.75, 1.12) if heavy else randf_range(0.20, 0.36)
 	bot.recoil = 0.65
 	bot.rig.fired(bot.weapon_id)
 	var tip := bot.rig.weapon.to_global(WeaponSpecs.get_gun_spec(bot.weapon_id).muzzle_offset)
-	world.spawn_tracer(tip if _clear(from,tip) else from,end)
-	player.audio.play_at("rifle_shot",from,-10.5,0.82 if heavy else 1.14,2)
-	var amount := WeaponSpecs.damage_at(bot.weapon_id, range_m) * (0.76 if heavy else 1.05)
+	world.spawn_tracer(tip if _clear(from, tip) else from, end)
+	player.audio.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
+	var amount := WeaponSpecs.damage_at(bot.weapon_id, range_m) * (0.68 if heavy else 0.78)
 	if hit.is_empty():
 		return
 	var obj: Object = hit.collider

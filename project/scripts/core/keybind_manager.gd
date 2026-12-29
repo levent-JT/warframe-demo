@@ -21,17 +21,18 @@ const ACTION_DEFS := [
 	{"id": "fire", "label": "开火 (瞬时打断近战)", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
 	{"id": "aim", "label": "瞄准 / 滑翔 / 贴墙吸附", "type": "mouse", "code": MOUSE_BUTTON_RIGHT},
 	{"id": "reload", "label": "换弹 (随时可移动打断)", "type": "key", "code": KEY_R},
-	{"id": "weapon_1", "label": "主武器 1 (MK-18 突击卡宾)", "type": "key", "code": KEY_1},
-	{"id": "weapon_2", "label": "主武器 2 (M870 战术霰弹)", "type": "key", "code": KEY_2},
-	{"id": "weapon_3", "label": "主武器 3 (CAR-9 战术冲锋枪)", "type": "key", "code": KEY_3},
-	{"id": "weapon_4", "label": "守望 · 精确步枪", "type": "key", "code": KEY_4},
-	{"id": "weapon_5", "label": "暮钟 · 爆头连射", "type": "key", "code": KEY_5},
-	{"id": "weapon_6", "label": "极光 · 狙击枪", "type": "key", "code": KEY_6},
-	{"id": "weapon_7", "label": "游隼 · 全自动冲锋枪", "type": "key", "code": KEY_7},
-	{"id": "weapon_8", "label": "鸣弦 · 三连发步枪", "type": "key", "code": KEY_8},
-	{"id": "weapon_9", "label": "破晓 · 双管霰弹枪", "type": "key", "code": KEY_9},
-	{"id": "weapon_10", "label": "涡轮 · 加速机枪", "type": "key", "code": KEY_0},
-	{"id": "weapon_11", "label": "裂帛 · 五针弩", "type": "key", "code": KEY_MINUS},
+	{"id": "weapon_1", "label": "主武器 1 · AWP (狙击枪)", "type": "key", "code": KEY_1},
+	{"id": "weapon_2", "label": "主武器 2 · 巴雷特 (狙击枪)", "type": "key", "code": KEY_2},
+	{"id": "weapon_3", "label": "主武器 3 · M4 (步枪)", "type": "key", "code": KEY_3},
+	{"id": "weapon_4", "label": "主武器 4 · AK (步枪)", "type": "key", "code": KEY_4},
+	{"id": "weapon_5", "label": "主武器 5 · WSP (微冲)", "type": "key", "code": KEY_5},
+	{"id": "weapon_6", "label": "主武器 6 · 圣装丧钟 (特殊步枪)", "type": "key", "code": KEY_6},
+	{"id": "weapon_7", "label": "主武器 7 · 拉特龙 (特殊步枪)", "type": "key", "code": KEY_7},
+	{"id": "weapon_8", "label": "主武器 8 · 弓箭 (蓄力弓)", "type": "key", "code": KEY_8},
+	{"id": "weapon_9", "label": "主武器 9 · 智慧手枪 (自瞄)", "type": "key", "code": KEY_9},
+	{"id": "weapon_10", "label": "副武器 0 · 沙漠之鹰", "type": "key", "code": KEY_0},
+	{"id": "weapon_11", "label": "副武器 - · 弗里斯 (全自动)", "type": "key", "code": KEY_MINUS},
+	{"id": "weapon_12", "label": "副武器 = · 格洛克 (三连发)", "type": "key", "code": KEY_EQUAL},
 	{"id": "perspective", "label": "切换第三 / 第一人称", "type": "key", "code": KEY_F},
 	{"id": "shoulder", "label": "左右换肩", "type": "key", "code": KEY_Q},
 	{"id": "toggle_autosprint", "label": "切换自动冲刺", "type": "key", "code": KEY_V},
@@ -178,6 +179,7 @@ func get_binding_label(action_id: String) -> String:
 			_: return "鼠标%d" % code
 	match code:
 		KEY_MINUS: return "-"
+		KEY_EQUAL: return "="
 		KEY_ALT: return "Alt"
 		KEY_CTRL: return "Ctrl"
 		KEY_SHIFT: return "Shift"
@@ -194,17 +196,19 @@ func get_short_label(action_id: String) -> String:
 		return "—"
 	return get_binding_label(action_id)
 
-func save_all(config: ParkourConfig) -> void:
+func save_all(config: ParkourConfig, loadouts: LoadoutManager = null) -> void:
 	var data := {
 		"bindings": bindings,
 		"config": config.to_dict(),
 	}
+	if loadouts != null:
+		data["loadouts"] = loadouts.to_dict()
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "\t"))
 		f.close()
 
-func load_all(config: ParkourConfig) -> void:
+func load_all(config: ParkourConfig, loadouts: LoadoutManager = null) -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -220,3 +224,5 @@ func load_all(config: ParkourConfig) -> void:
 		from_dict(d["bindings"])
 	if d.has("config") and d["config"] is Dictionary:
 		config.from_dict(d["config"])
+	if loadouts != null and d.has("loadouts") and d["loadouts"] is Dictionary:
+		loadouts.from_dict(d["loadouts"])

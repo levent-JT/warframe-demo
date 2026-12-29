@@ -88,9 +88,10 @@ static func draw(canvas: Control, c: Vector2, pulse: float, player: PlayerContro
 	var pitch_dir := Vector2(cos(pitch_a), sin(pitch_a))
 	_draw_scope_chevron(canvas, c + pitch_dir * (arc_r - 16.0), -pitch_dir, 5.5, gold, outline_dark)
 
+	var mag_label := "×%.1f" % WeaponSpecs.zoom_multiplier(player.selected_gun)
 	var left_tag_pos: Vector2 = c + Vector2(-arc_r - 72.0, -4.0)
-	canvas.draw_string_outline(font, left_tag_pos, "×5.0", HORIZONTAL_ALIGNMENT_RIGHT, 62, 11, 3, outline_dark)
-	canvas.draw_string(font, left_tag_pos, "×5.0", HORIZONTAL_ALIGNMENT_RIGHT, 62, 11, Color(cyan.r, cyan.g, cyan.b, 0.84))
+	canvas.draw_string_outline(font, left_tag_pos, mag_label, HORIZONTAL_ALIGNMENT_RIGHT, 62, 11, 3, outline_dark)
+	canvas.draw_string(font, left_tag_pos, mag_label, HORIZONTAL_ALIGNMENT_RIGHT, 62, 11, Color(cyan.r, cyan.g, cyan.b, 0.84))
 	var sub_tag_pos: Vector2 = c + Vector2(-arc_r - 86.0, 10.0)
 	canvas.draw_string_outline(font, sub_tag_pos, "PHANTOM", HORIZONTAL_ALIGNMENT_RIGHT, 76, 9, 3, outline_dark)
 	canvas.draw_string(font, sub_tag_pos, "PHANTOM", HORIZONTAL_ALIGNMENT_RIGHT, 76, 9, Color(gold.r, gold.g, gold.b, 0.72))

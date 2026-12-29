@@ -4,6 +4,7 @@ var session
 var player: PlayerController
 var font: Font
 var overlay := true
+var hide_respawn_banner := false
 
 func setup(face: Font, p: PlayerController = null) -> void:
 	font = face
@@ -106,6 +107,6 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2.ZERO,size),Color(0.20,0.82,1.0,session.shield_broken_flash*0.26))
 		if session.heal_flash > 0.0:
 			draw_rect(Rect2(Vector2.ZERO,size),Color(0.24,0.96,0.62,session.heal_flash*0.14))
-		if session.respawn>0:
+		if session.respawn>0 and not hide_respawn_banner:
 			draw_rect(Rect2(mid-170,size.y*0.54,340,58),ink)
 			_text("重新部署    %.1f s" % session.respawn,mid-170,size.y*0.54+37,20,Color.WHITE,340)

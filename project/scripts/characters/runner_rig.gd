@@ -131,13 +131,13 @@ func choose(id: String) -> void:
 
 func _apply_weapon_mesh() -> void:
 	if grip == "": return
-	var use_phantom := (not enemy) and grip == "lance" and WeaponSpecs.lance_skin == "m200_phantom"
-	var variant := ("classic" if enemy else WeaponSpecs.lance_skin) if grip == "lance" else ""
+	var use_phantom := (not enemy) and grip == "awp" and WeaponSpecs.lance_skin == "m200_phantom"
+	var variant := ("classic" if enemy else WeaponSpecs.lance_skin) if grip == "awp" else ""
 	weapon.mesh = foundry.build(grip,_distant,variant)
 	weapon.material_override = _phantom_material if use_phantom else _gun_material
 
 func refresh_weapon_skin() -> void:
-	if grip == "lance":
+	if grip == "awp":
 		_apply_weapon_mesh()
 
 func set_detail(value: bool) -> void:
@@ -293,6 +293,8 @@ func set_distance(metres: float) -> void:
 
 func fired(gun: String) -> void:
 	if costume: costume.trigger(gun)
+	if WeaponSpecs.is_bow(gun):
+		return
 	_flash_time = 0.042
 	flash.position = WeaponSpecs.get_gun_spec(gun).muzzle_offset+Vector3.FORWARD*0.10
 	flash.visible = true
@@ -489,7 +491,7 @@ func _ground_roll() -> void:
 		lowest = minf(lowest,(sole*Vector3(0,-0.073,-0.18)).y)
 	if grip!="blade":
 		var muzzle: Vector3 = WeaponSpecs.get_gun_spec(grip).muzzle_offset
-		var butt := Vector3(0,0.074,0.350 if grip!="chime" else 0.192)
+		var butt := Vector3(0,0.074,0.192 if WeaponSpecs.is_pistol(grip) else 0.350)
 		lowest = minf(lowest,minf((weapon.transform*muzzle).y-0.052,(weapon.transform*butt).y-0.09))
 	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))
 	# The curved back bears part of the load between shoulder and hip.

@@ -283,9 +283,8 @@ func handle_input_event(event: InputEvent) -> void:
 		"reset_pos": reset_position()
 		_:
 			if action.begins_with("weapon_"):
-				var slot := int(action.get_slice("_",1))-1
-				if slot>=0 and slot<WeaponSpecs.GUN_ORDER.size():
-					combat_sys.switch_gun(WeaponSpecs.GUN_ORDER[slot])
+				var slot := int(action.get_slice("_", 1)) - 1
+				combat_sys.select_slot_index(slot)
 
 func emit_cancel(from_label: String, to_label: String) -> void:
 	audio.play("cancel_click", -8.0, 1.0, 0.03)
@@ -304,6 +303,10 @@ func cancel_active_action_for(target_label: String) -> bool:
 	if combat_sys.reload_timer > 0.0 and (is_roll or target_label in ["MELEE", "WALL HOP", "SWAP"]):
 		combat_sys.reload_timer = 0.0
 		emit_cancel("RELOAD", target_label)
+		cancelled = true
+	if is_roll and combat_sys.bow_drawing:
+		combat_sys.cancel_bow_draw()
+		emit_cancel("BOW DRAW", target_label)
 		cancelled = true
 	if is_roll or is_bj:
 		if cam_rig.interrupt_ads(input_buf.is_aim_held()):
@@ -403,7 +406,7 @@ func _physics_process(dt: float) -> void:
 	audio.update_continuous(is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)
 
 func scoped() -> bool:
-	return active_weapon=="rifle" and selected_gun=="lance" and ads_blend>0.80
+	return active_weapon == "rifle" and WeaponSpecs.is_scoped(selected_gun) and ads_blend > 0.78
 
 func _process(dt: float) -> void:
 	if camera == null:
@@ -429,6 +432,7 @@ func _present_pose() -> void:
 	_pose_pending = false
 	var dt := _render_dt
 	cam_rig.update_render_pose(global_position, combat_sys.recoil_offset, combat_sys.recoil_roll, dt)
+	combat_sys.refresh_smart_lock()
 	if cam_rig.third_person:
 		avatar.visible = cam_rig.boom_length > 0.72 and not scoped()
 		avatar.position = cam_rig.render_body_position - global_position

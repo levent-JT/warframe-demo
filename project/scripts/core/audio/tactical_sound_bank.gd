@@ -84,4 +84,20 @@ func build() -> Dictionary:
 		var t := float(i) / SAMPLE_RATE
 		gl[i] = sin(TAU * 144.0 * t) * 0.35 + sin(TAU * 288.0 * t) * 0.14
 	sounds["glide_loop"] = make_wav(gl, true)
+
+	# Bow draw tension, bowstring twang release & Smart Pistol lock-on chime (appended last for seed stability)
+	sounds["bow_draw"] = _synth_chirp(0.11, 220.0, 390.0, 0.24, 0.14)
+	var br := PackedFloat32Array(); var br_n := int(SAMPLE_RATE * 0.24); br.resize(br_n)
+	var bp := 0.0; var blp := 0.0
+	for i in br_n:
+		var t := float(i) / SAMPLE_RATE
+		var prog := t / 0.24
+		bp += TAU * lerpf(310.0, 145.0, minf(1.0, t * 8.0)) / SAMPLE_RATE
+		var nz := _rng.randf_range(-1.0, 1.0)
+		blp += 0.22 * (nz - blp)
+		var twang := (sin(bp) * 0.52 + sin(bp * 2.02) * 0.22) * exp(-t * 16.0)
+		var snap := (nz - blp) * 0.65 * exp(-t * 28.0)
+		br[i] = (twang + snap) * (1.0 - prog * 0.25)
+	sounds["bow_release"] = make_wav(br)
+	sounds["smart_lock"] = _synth_chirp(0.055, 1320.0, 1860.0, 0.26, 0.0)
 	return sounds

@@ -1,10 +1,10 @@
 class_name BallisticsSolver
 extends RefCounted
 
-# CS2/Valorant decoupled recoil & spray accumulation/recovery,
-# hitscan single-ray + stratified 9-pellet shotgun raycasting,
-# victim deduplication, 2.0x headshot & armor surface detection,
-# and shot_fired / hit_confirmed dispatch.
+# Overwatch-grade ultra-low default recoil (with explicit real recoil for Glock 3-round burst),
+# hipfire dynamic cone spread + 100% pinpoint ADS (0.0 rad spread),
+# Smart Pistol 50m FOV auto-aim steering, Bow variable charge damage, Knell Prime crit stacking,
+# victim deduplication, and shot_fired / hit_confirmed dispatch.
 
 const Feedback = preload("res://scripts/player/combat_feedback.gd")
 var feedback := Feedback.new()
@@ -19,8 +19,6 @@ var _cover := PhysicsRayQueryParameters3D.new()
 signal discharge_started()
 var _shot_ray: RayCast3D
 
-# One possible target per pellet. Resolve the entire pattern before
-# disabling a defeated target, so pellets cannot punch through a dying bot.
 var _victims: Array[TargetBot] = []
 var _damage := PackedFloat32Array()
 var _critical := PackedByteArray()
@@ -29,7 +27,7 @@ var _points := PackedVector3Array()
 var _spray_count: int = 0
 var _spray_decay_timer: float = 0.0
 var recoil_kick: float = 0.0
-var recoil_offset := Vector2.ZERO      # Smooth CS2/Valorant decoupled recoil (pitch, yaw)
+var recoil_offset := Vector2.ZERO      # Decoupled camera recoil (pitch, yaw)
 var recoil_target := Vector2.ZERO
 var recoil_roll: float = 0.0
 
@@ -43,7 +41,7 @@ func setup(sfx: TacticalAudio, vm: ViewmodelRig, cam_rig: PlayerCameraRig, shot_
 
 	var capacity := 1
 	for gun: String in WeaponSpecs.GUN_ORDER:
-		capacity = maxi(capacity,WeaponSpecs.pellet_count(gun))
+		capacity = maxi(capacity, WeaponSpecs.pellet_count(gun))
 	_victims.resize(capacity)
 	_damage.resize(capacity)
 	_critical.resize(capacity)
@@ -63,7 +61,7 @@ func reset_spray() -> void:
 	_spray_count = 0
 
 func decay_recoil_kick(dt: float) -> void:
-	recoil_kick = lerpf(recoil_kick, 0.0, minf(1.0, 18.0 * dt))
+	recoil_kick = lerpf(recoil_kick, 0.0, minf(1.0, 20.0 * dt))
 
 func absorb_vertical_recoil(dpitch: float) -> float:
 	if dpitch < 0.0:
@@ -75,68 +73,69 @@ func absorb_vertical_recoil(dpitch: float) -> float:
 
 func update_recoil_render(dt: float, held: bool, selected_gun: String) -> void:
 	if not held:
-		_spray_decay_timer = minf(_spray_decay_timer, 0.105)
+		_spray_decay_timer = minf(_spray_decay_timer, 0.14)
 	_spray_decay_timer = maxf(0.0, _spray_decay_timer - dt)
 	if _spray_decay_timer <= 0.0:
 		_spray_count = 0
-	var recovery: float = 1.25 if held and _spray_count > 0 else 13.0
-	var follow: float = 42.0 if selected_gun == "shotgun" else 59.0
-	# Closed-form response to an exponentially decaying target.
+	var stats: Dictionary = WeaponSpecs.STATS.get(selected_gun, WeaponSpecs.Standard.M4)
+	var has_rec := bool(stats.get("has_recoil", false))
+	var recovery: float
+	var follow: float
+	if has_rec:
+		# Glock: tangible burst climb that lingers while firing bursts & rewards control.
+		recovery = float(stats.get("recoil_recovery_hold", 3.2)) if (_spray_decay_timer > 0.02 and _spray_count > 0) else float(stats.get("recoil_recovery_idle", 11.0))
+		follow = 52.0
+	else:
+		# Overwatch reference: crisp micro-pulse with rapid automatic re-centering.
+		recovery = 22.0 if (held and _spray_count > 0) else 28.0
+		follow = 65.0
 	var f: float = exp(-follow * dt)
 	var d: float = exp(-recovery * dt)
 	recoil_offset = recoil_offset * f + recoil_target * (follow * (d - f) / (follow - recovery))
 	recoil_target *= d
-	recoil_roll *= exp(-22.0 * dt)
+	recoil_roll *= exp(-24.0 * dt)
 
-func fire_discharge(selected_gun: String) -> float:
+func fire_discharge(
+	selected_gun: String,
+	override_damage: float = -1.0,
+	bonus_hs_mult: float = 0.0,
+	smart_target: TargetBot = null,
+	smart_point: Vector3 = Vector3.ZERO
+) -> float:
 	headshot = false
 	var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
-	var is_sg: bool = WeaponSpecs.pellet_count(selected_gun)>1
-	var is_smg: bool = selected_gun == "smg"
+	var has_rec := bool(stats.get("has_recoil", false))
 	_spray_count += 1
-	_spray_decay_timer = 0.17 if not is_sg else 0.26
+	_spray_decay_timer = 0.30 if has_rec else 0.17
 
 	var ads_blend: float = _cam_rig.ads_blend
-	var ads_mult: float = lerpf(1.0, 0.65, ads_blend)
-	var weave: float = sin(float(_spray_count) * 0.65)
+	var weave: float = sin(float(_spray_count) * 0.95)
 	discharge_started.emit()
-	_resolve_raycast_pattern(selected_gun, is_sg, is_smg, ads_blend, ads_mult)
-	var cadence: float = 60.0 / 650.0
+	_resolve_raycast_pattern(selected_gun, ads_blend, override_damage, bonus_hs_mult, smart_target, smart_point)
 
-	# Silky CS2/COD Decoupled Recoil (ZERO muddy random camera shake, ZERO rifle FOV thrashing!)
-	if stats.has("rpm"):
-		var spin := smoothstep(1.0,10.0,float(_spray_count)) if stats.has("peak_rpm") else 0.0
-		cadence = 60.0 / lerpf(stats.rpm,stats.get("peak_rpm",stats.rpm),spin)
-		var impulse := float(stats.kick)
-		recoil_kick = minf(1.0,recoil_kick+0.18+impulse*20.0)
-		recoil_target.x = minf(0.15,recoil_target.x+impulse*ads_mult)
-		recoil_target.y = clampf(recoil_target.y+weave*0.0014*ads_mult,-0.035,0.035)
-		recoil_roll = -impulse*0.18
-		_audio.play(stats.report,-3.8,stats.pitch+0.26*spin)
-	elif is_sg:
-		cadence = 0.68
-		recoil_kick = minf(1.0, recoil_kick + 0.90)
-		recoil_target.x = minf(0.18, recoil_target.x + 0.033 * ads_mult)
-		recoil_target.y += 0.0025 * ads_mult
-		recoil_roll = -0.005 * ads_mult
-		_cam_rig.add_fov_kick(0.75 * ads_mult)
-		_audio.play(stats.report, -2.2)
-	elif is_smg:
-		cadence = 60.0 / 920.0
-		recoil_kick = minf(1.0, recoil_kick + 0.24)
-		recoil_target.x = minf(0.14, recoil_target.x + 0.0036 * ads_mult)
-		recoil_target.y = clampf(recoil_target.y + weave * 0.00095 * ads_mult, -0.05, 0.05)
-		recoil_roll = weave * 0.001 * ads_mult
-		_audio.play(stats.report, -4.2)
+	var cadence: float = float(stats.get("bow_nock_cd", 60.0 / maxf(1.0, float(stats.get("rpm", 600.0)))))
+	var impulse := float(stats.get("kick", 0.0018))
+
+	if has_rec:
+		# Explicit real burst recoil (Glock 3-round burst)
+		var rec_ads := lerpf(1.0, 0.78, ads_blend)
+		var yaw_step := float(stats.get("recoil_yaw", 0.0032))
+		recoil_kick = minf(1.0, recoil_kick + 0.32 + impulse * 18.0)
+		recoil_target.x = minf(0.18, recoil_target.x + impulse * rec_ads)
+		recoil_target.y = clampf(recoil_target.y + weave * yaw_step * rec_ads, -0.055, 0.055)
+		recoil_roll = weave * 0.0045 * rec_ads
 	else:
-		cadence = 60.0 / 650.0
-		recoil_kick = minf(1.0, recoil_kick + 0.36)
-		var climb: float = lerpf(0.006, 0.012, smoothstep(1.0, 8.0, float(_spray_count)))
-		recoil_target.x = minf(0.18, recoil_target.x + climb * ads_mult)
-		if _spray_count > 3:
-			recoil_target.y = clampf(recoil_target.y + weave * 0.0026 * ads_mult, -0.06, 0.06)
-		recoil_roll = weave * 0.002 * ads_mult
-		_audio.play(stats.report, -3.2)
+		# Overwatch ultra-low default recoil: micro tactile pulse, zero horizontal drift!
+		var ow_ads := lerpf(1.0, 0.55, ads_blend)
+		recoil_kick = minf(1.0, recoil_kick + 0.14 + impulse * 14.0)
+		recoil_target.x = minf(0.022, recoil_target.x + impulse * ow_ads)
+		recoil_target.y = 0.0
+		recoil_roll = -impulse * 0.12
+
+	var pitch_val := float(stats.get("pitch", 1.0))
+	if selected_gun == "bow" and override_damage > 50.0:
+		pitch_val = lerpf(0.94, 1.22, clampf((override_damage - 50.0) / 250.0, 0.0, 1.0))
+	_audio.play(String(stats.report), -3.8, pitch_val)
 
 	if not _cam_rig.third_person:
 		_viewmodel.trigger_shot_fx(selected_gun, ads_blend)
@@ -156,10 +155,11 @@ func get_live_spread(selected_gun: String) -> float:
 
 func _resolve_raycast_pattern(
 	selected_gun: String,
-	is_sg: bool,
-	is_smg: bool,
 	ads_blend: float,
-	ads_mult: float
+	override_damage: float,
+	bonus_hs_mult: float,
+	smart_target: TargetBot,
+	smart_point: Vector3
 ) -> void:
 	var cam: Camera3D = _cam_rig.camera
 	var origin: Vector3 = cam.global_position
@@ -172,73 +172,70 @@ func _resolve_raycast_pattern(
 	if _cam_rig.third_person:
 		muzzle = player.avatar.weapon.to_global(WeaponSpecs.get_gun_spec(selected_gun).muzzle_offset)
 	else:
-		muzzle = _viewmodel.world_muzzle(selected_gun,cam)
+		muzzle = _viewmodel.world_muzzle(selected_gun, cam)
 
 	var pellets: int = WeaponSpecs.pellet_count(selected_gun)
 	var bloom: float = smoothstep(0.0, 10.0, float(_spray_count))
-	var pattern: String = WeaponSpecs.STATS[selected_gun].pattern
 	var h_speed := player.get_horizontal_speed() if player else 0.0
 	var airborne := (not player.is_on_floor()) if player else false
 	var crouching := player.crouching if player else false
 	var spread_angle := WeaponSpecs.dynamic_spread(selected_gun, ads_blend, h_speed, airborne, crouching, bloom)
-	var hip_factor := 1.0 - clampf(ads_blend, 0.0, 1.0)
-	var center_fwd := fwd
-	if (pattern == "disk" or pattern == "fan") and hip_factor > 0.05:
-		var extra_cone := maxf(0.0, spread_angle - WeaponSpecs.spread(selected_gun, ads_blend)) * 0.55
-		if extra_cone > 0.0001:
-			var ca := randf() * TAU
-			var cr := sqrt(randf()) * extra_cone
-			center_fwd = (fwd + right * (cos(ca) * cr) + up * (sin(ca) * cr)).normalized()
+	var has_smart_lock := smart_target != null and is_instance_valid(smart_target) and smart_target.alive
 
 	var phase: float = randf() * TAU
 	var victim_count: int = 0
 	feedback.begin()
-	var start := _cam_rig.eye_origin - Vector3.UP*0.14
+	var start := _cam_rig.eye_origin - Vector3.UP * 0.14
 	var space := cam.get_world_3d().direct_space_state
 	var barrel_hit: Dictionary
 	if _cam_rig.third_person:
 		_cover.from = start
 		_cover.to = muzzle
 		barrel_hit = space.intersect_ray(_cover)
-		if not barrel_hit.is_empty(): muzzle = start
+		if not barrel_hit.is_empty():
+			muzzle = start
 	var any_headshot: bool = false
+	var is_heavy := selected_gun in ["awp", "barrett"]
 
 	for i: int in pellets:
-		var dir: Vector3 = center_fwd
-		# Hipfire ALWAYS suffers real cone dispersion (including shot #1); full ADS shot #1 stays crisp!
-		var apply_spray_cone := pattern == "spray" and (hip_factor > 0.05 or _spray_count > 1)
-		if pattern == "fan":
-			# A flat fan collapses along the sight line while aiming.
-			dir = (center_fwd + right * ((i - 0.5 * (pellets - 1)) * spread_angle)).normalized()
-		elif (pattern == "disk" and i > 0) or apply_spray_cone or (pattern == "scope" and spread_angle > 0.0001):
+		var dir: Vector3 = fwd
+		if has_smart_lock:
+			var lock_from := start if _cam_rig.third_person else origin
+			dir = lock_from.direction_to(smart_point)
+		elif spread_angle > 0.00005:
+			# Hipfire & partial-ADS incur real angular spread; full ADS has spread_angle == 0.0 (100% pinpoint!).
 			var a: float = phase + float(i) * 2.399963
-			var r: float = sqrt((float(i) - 0.15) / float(pellets - 1) if pattern == "disk" else randf()) * spread_angle
-			dir = (center_fwd + right * (cos(a) * r) + up * (sin(a) * r)).normalized()
+			var r: float = sqrt(randf()) * spread_angle
+			dir = (fwd + right * (cos(a) * r) + up * (sin(a) * r)).normalized()
 
-		_shot_ray.global_transform = Transform3D(Basis.IDENTITY, origin)
-		_shot_ray.target_position = dir * 260.0
-		if _cam_rig.third_person:
-			# Converge at the reticle, then trace again from the body to catch near cover.
+		if has_smart_lock:
+			var lock_from := start if _cam_rig.third_person else origin
+			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, lock_from)
+			_shot_ray.target_position = dir * 56.0
 			_shot_ray.force_raycast_update()
-			var aim := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else origin+dir*260.0
-			_shot_ray.global_position = start
-			_shot_ray.target_position = start.direction_to(aim)*260.0
-		_shot_ray.force_raycast_update()
-		if _cam_rig.third_person:
-			# Preserve convergence. At point blank a victim can be closer than
-			# the end of the barrel. Only solid world geometry can veto the hit.
-			var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start+_shot_ray.target_position
-			if not barrel_hit.is_empty():
-				if start.distance_squared_to(barrel_hit.position)<start.distance_squared_to(target):
-					_emit_cover_hit(start,barrel_hit)
-					continue
-			elif muzzle.distance_squared_to(target)>0.0001:
-				_cover.from = muzzle
-				_cover.to = target
-				var obstruction := space.intersect_ray(_cover)
-				if not obstruction.is_empty() and target.distance_squared_to(obstruction.position)>0.000001:
-					_emit_cover_hit(muzzle,obstruction)
-					continue
+		else:
+			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, origin)
+			_shot_ray.target_position = dir * 260.0
+			if _cam_rig.third_person:
+				_shot_ray.force_raycast_update()
+				var aim := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else origin + dir * 260.0
+				_shot_ray.global_position = start
+				_shot_ray.target_position = start.direction_to(aim) * 260.0
+			_shot_ray.force_raycast_update()
+			if _cam_rig.third_person:
+				var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
+				if not barrel_hit.is_empty():
+					if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):
+						_emit_cover_hit(start, barrel_hit)
+						continue
+				elif muzzle.distance_squared_to(target) > 0.0001:
+					_cover.from = muzzle
+					_cover.to = target
+					var obstruction := space.intersect_ray(_cover)
+					if not obstruction.is_empty() and target.distance_squared_to(obstruction.position) > 0.000001:
+						_emit_cover_hit(muzzle, obstruction)
+						continue
+
 		if _shot_ray.is_colliding():
 			var col_obj: Object = _shot_ray.get_collider()
 			var pt: Vector3 = _shot_ray.get_collision_point()
@@ -246,12 +243,12 @@ func _resolve_raycast_pattern(
 			if col_obj.has_meta("bot"):
 				var bot: TargetBot = col_obj.get_meta("bot") as TargetBot
 				if not bot or not bot.alive:
-					shot_fired.emit(muzzle,pt,nrm,false,"")
+					shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
 				var is_head: bool = bool(col_obj.get_meta("is_head"))
 				var dist_m: float = origin.distance_to(pt) if not _cam_rig.third_person else start.distance_to(pt)
-				var base_dmg: float = WeaponSpecs.damage_at(selected_gun, dist_m)
-				var hs_mult: float = WeaponSpecs.headshot_mult(selected_gun)
+				var base_dmg: float = override_damage if override_damage > 0.0 else WeaponSpecs.damage_at(selected_gun, dist_m)
+				var hs_mult: float = WeaponSpecs.headshot_mult(selected_gun) + bonus_hs_mult
 				var final_dmg: float = base_dmg * (hs_mult if is_head else 1.0)
 				var idx: int = 0
 				while idx < victim_count and _victims[idx] != bot:
@@ -276,10 +273,10 @@ func _resolve_raycast_pattern(
 
 	for i: int in victim_count:
 		var head := _critical[i] != 0
-		var killed := _victims[i].take_damage(_damage[i],fwd,7.5 if is_sg else 4.8,head,_points[i])
-		feedback.record(_victims[i],killed,head,false,_points[i])
+		var killed := _victims[i].take_damage(_damage[i], fwd, 6.8 if is_heavy else 4.6, head, _points[i])
+		feedback.record(_victims[i], killed, head, false, _points[i])
 	headshot = any_headshot
 	feedback.finish(_audio)
 
-func _emit_cover_hit(origin: Vector3,hit: Dictionary) -> void:
-	shot_fired.emit(origin,hit.position,hit.normal,true,str(hit.collider.get_meta("surface","concrete")))
+func _emit_cover_hit(origin: Vector3, hit: Dictionary) -> void:
+	shot_fired.emit(origin, hit.position, hit.normal, true, str(hit.collider.get_meta("surface", "concrete")))

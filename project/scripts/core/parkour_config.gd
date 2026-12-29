@@ -120,6 +120,13 @@ const WeaponSkins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 var lance_skin := WeaponSkins.DEFAULT_LANCE
 var optic_1x := WeaponSkins.DEFAULT_OPTIC_1X
 var graphics_level := 1
+var master_volume: float = 1.0:
+	set(value):
+		master_volume = clampf(value, 0.0, 1.0)
+var sfx_volume: float = 1.0:
+	set(value):
+		sfx_volume = clampf(value, 0.0, 1.0)
+var muted: bool = false
 
 const SLIDERS := [
 	{"key":"mobility", "label":"机动性  0.7–1.3 (±0.1 ∓25血)", "group":"移动  /  WF 机动标准 1.0", "min":0.7,"max":1.3,"step":0.1,"unit":"×"},
@@ -149,9 +156,21 @@ func reset_defaults() -> void:
 	cs_zoom_ratio = 1.0
 	base_fov = 74.0
 	auto_sprint = false
+	master_volume = 1.0
+	sfx_volume = 1.0
+	muted = false
 
 func to_dict() -> Dictionary:
-	var out := {"hero":hero,"lance_skin":lance_skin,"optic_1x":optic_1x,"graphics_level":graphics_level,"graphics_schema":GRAPHICS_SCHEMA}
+	var out := {
+		"hero": hero,
+		"lance_skin": lance_skin,
+		"optic_1x": optic_1x,
+		"graphics_level": graphics_level,
+		"graphics_schema": GRAPHICS_SCHEMA,
+		"master_volume": master_volume,
+		"sfx_volume": sfx_volume,
+		"muted": muted,
+	}
 	for spec in SLIDERS:
 		var k: String = spec["key"]
 		out[k] = get(k)
@@ -160,6 +179,15 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	lance_skin = WeaponSkins.validate_lance(d.get("lance_skin"))
 	optic_1x = WeaponSkins.validate_optic_1x(d.get("optic_1x"))
+	var mv: Variant = d.get("master_volume")
+	if (mv is float or mv is int) and is_finite(float(mv)):
+		master_volume = clampf(float(mv), 0.0, 1.0)
+	var sv: Variant = d.get("sfx_volume")
+	if (sv is float or sv is int) and is_finite(float(sv)):
+		sfx_volume = clampf(float(sv), 0.0, 1.0)
+	var mt: Variant = d.get("muted")
+	if mt is bool:
+		muted = mt
 	# JSON numbers load as floats. Unversioned saves include both 0..3 and 0..1.
 	var schema: Variant = d.get("graphics_schema",0)
 	var level: Variant = d.get("graphics_level")

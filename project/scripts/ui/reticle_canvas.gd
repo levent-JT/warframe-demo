@@ -4,9 +4,9 @@ extends Control
 var _rng := RandomNumberGenerator.new()
 
 # THE FINALS minimalist 2D center reticle canvas:
-# Dark-outlined crisp white dynamic crosshair (100% legible against alabaster-white walls & bright sky),
-# snappy crimson/gold hitmarker & kill confirmation, subtle kinetic speed lines,
-# minimal wall-proximity arc, and clean reload / aim-glide progress ring.
+# Dark-outlined crisp white dynamic hipfire crosshair + pinpoint ADS dot,
+# 3x / 2x optical scopes, Delta Force 1x optics, Bow 5-tier 2.5s charge arc,
+# Smart Pistol 50m FOV Titanfall lock-on brackets, hitmarker, speed lines & parkour gauges.
 
 const DIAGONALS: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
 const CARDINALS: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
@@ -74,14 +74,16 @@ func _draw() -> void:
 	var pulse: float = 5.5 * exp(-20.0 * _hit_age) * cos(_hit_age * 36.0)
 
 	_draw_speed_lines(c)
+	_draw_smart_pistol_lock(c)
 	_draw_crosshair(c, pulse)
+	_draw_bow_charge(c)
 	var impact := _player.cam_rig.visual_impact
 	if impact.length_squared() > 0.0004:
 		var angle := impact.angle()
 		var tint := HudStyles.ACCENT_GOLD
-		tint.a = minf(0.46,impact.length()*1.25)
-		draw_arc(c,64.0+impact.length()*21.0,angle-0.46,angle+0.46,24,tint,2.0,true)
-	_draw_hitmarker(c + impact*15.0, pulse)
+		tint.a = minf(0.46, impact.length() * 1.25)
+		draw_arc(c, 64.0 + impact.length() * 21.0, angle - 0.46, angle + 0.46, 24, tint, 2.0, true)
+	_draw_hitmarker(c + impact * 15.0, pulse)
 	_draw_wall_proximity(c)
 	_draw_center_ring(c)
 
@@ -103,7 +105,6 @@ func _draw_speed_lines(c: Vector2) -> void:
 		draw_line(c + dir * r0, c + dir * r1, col, 1.8 if is_bj else 1.2, true)
 
 func _draw_crosshair(c: Vector2, pulse: float) -> void:
-	var spd: float = _player.velocity.length()
 	var gun_id := _player.selected_gun
 	var uses_1x := _player.active_weapon == "rifle" and WeaponSpecs.uses_optic_1x(gun_id)
 	var show_delta_1x := uses_1x and _player.ads_blend > 0.30 and (_player.cam_rig.third_person or not WeaponSpecs.GUN_SPECS.has(gun_id))
@@ -111,15 +112,16 @@ func _draw_crosshair(c: Vector2, pulse: float) -> void:
 	if not show_delta_1x and (_player.cam_rig.third_person or not WeaponSpecs.GUN_SPECS.has(gun_id)):
 		ch_alpha = 0.97
 	if _player.scoped():
-		if WeaponSpecs.lance_skin == "m200_phantom":
+		if gun_id == "awp" and WeaponSpecs.lance_skin == "m200_phantom":
 			var flare := clampf(maxf(_hitmarker_timer * 4.6, _kill_time * 1.5), 0.0, 1.0)
 			PhantomScope.draw(self, c, pulse, _player, _ui_font, _scope_time, flare)
 		else:
-			ClassicScope.draw(self, c)
+			ClassicScope.draw(self, c, _player, _ui_font)
 		return
 	if show_delta_1x:
 		var optic_alpha := smoothstep(0.30, 0.88, _player.ads_blend)
 		DeltaOptics.draw(self, c, WeaponSpecs.optic_1x, optic_alpha, _player.recoil_kick, _player.cam_rig.visual_impact)
+		return
 	if ch_alpha <= 0.02:
 		return
 
@@ -128,33 +130,14 @@ func _draw_crosshair(c: Vector2, pulse: float) -> void:
 	var focal := 0.5 * size.y / tan(deg_to_rad(_player.camera.fov) * 0.5)
 	var live_rad := _player.combat_sys.ballistics.get_live_spread(gun_id)
 
-	if _player.active_weapon=="rifle" and gun_id in ["loom","breach"]:
-		var gap := focal * live_rad
-		if gun_id=="loom":
-			for i in range(-2,3):
-				var dot := c+Vector2.RIGHT*gap*i
-				draw_circle(dot,2.7 if i==0 else 2.0,bg)
-				draw_circle(dot,1.6 if i==0 else 1.0,fg)
-		else:
-			draw_arc(c,gap,0,TAU,48,bg,3.4,true)
-			draw_arc(c,gap,0,TAU,48,fg,1.6,true)
-			draw_circle(c,2.7,bg)
-			draw_circle(c,1.6,fg)
+	# Full ADS pinpoint dot (zero spread!) for non-scoped / non-1x weapons
+	if _player.active_weapon == "rifle" and live_rad <= 0.0001 and _player.ads_blend > 0.85:
+		draw_circle(c, 3.0, bg)
+		draw_circle(c, 1.7, HudStyles.ACCENT_CYAN if WeaponSpecs.is_smart_aim(gun_id) else fg)
 		return
 
-	if _player.active_weapon == "rifle" and gun_id == "shotgun":
-		var r := focal * live_rad
-		var outer := r+6.0+pulse+minf(13.0,spd*0.42)+_player.recoil_kick*14.0
-		for i in 4:
-			draw_arc(c,outer,i*PI*0.5-0.16,i*PI*0.5+0.16,8,fg,1.25,true)
-		draw_arc(c, r, 0.0, TAU, 36, Color(bg.r, bg.g, bg.b, bg.a * 0.72), 3.4, true)
-		draw_arc(c, r, 0.0, TAU, 36, Color(fg.r, fg.g, fg.b, fg.a * 0.88), 1.6, true)
-		draw_circle(c, 2.7, bg)
-		draw_circle(c, 1.6, fg)
-		return
-
-	# Dynamic hipfire penalty crosshair: reflects true angular dispersion cone!
-	var spread_px := clampf(focal * live_rad, 4.5, 68.0) if _player.active_weapon == "rifle" else 8.0
+	# Dynamic hipfire spread crosshair reflecting real angular dispersion cone
+	var spread_px := clampf(focal * live_rad, 4.5, 72.0) if _player.active_weapon == "rifle" else 8.0
 	var spread: float = maxf(4.5, spread_px + pulse * 0.6 + _player.recoil_kick * 8.0)
 	var tick_len: float = 6.5
 	if ch_alpha > 0.20:
@@ -162,11 +145,82 @@ func _draw_crosshair(c: Vector2, pulse: float) -> void:
 		for axis: Vector2 in offsets:
 			var p0: Vector2 = c + axis * spread
 			var p1: Vector2 = c + axis * (spread + tick_len)
-			# 1px crisp dark outline behind every tick so reticle pops on bright alabaster walls
 			draw_line(p0 - axis, p1 + axis, bg, 3.6)
 			draw_line(p0, p1, fg, 1.6)
 	draw_circle(c, 2.5, bg)
 	draw_circle(c, 1.4, fg)
+
+func _draw_bow_charge(c: Vector2) -> void:
+	if _player.active_weapon != "rifle" or not WeaponSpecs.is_bow(_player.selected_gun):
+		return
+	var cs := _player.combat_sys
+	if not cs.bow_drawing:
+		return
+	var max_c := 2.5
+	var frac := clampf(cs.bow_charge / max_c, 0.0, 1.0)
+	var tier := cs.get_bow_tier()
+	var dmg := int(roundf(cs.get_bow_damage()))
+	var dark := Color(0.02, 0.04, 0.07, 0.78)
+	var r := 24.0
+	# 5 crisp 0.5s charge segments around center
+	for k: int in 5:
+		var a0 := -PI * 0.5 + (float(k) / 5.0) * TAU + 0.055
+		var a1 := -PI * 0.5 + (float(k + 1) / 5.0) * TAU - 0.055
+		draw_arc(c, r, a0, a1, 10, dark, 4.6, true)
+		var seg_fill := clampf(frac * 5.0 - float(k), 0.0, 1.0)
+		if seg_fill > 0.001:
+			var col := HudStyles.ACCENT_CRIMSON if tier >= 5 else (HudStyles.ACCENT_GOLD if k < tier else HudStyles.ACCENT_CYAN)
+			draw_arc(c, r, a0, lerpf(a0, a1, seg_fill), 10, col, 2.6, true)
+	var label := "%d 伤害 (%.1fs)" % [dmg, cs.bow_charge]
+	var lcol := HudStyles.ACCENT_CRIMSON if tier >= 5 else (HudStyles.ACCENT_GOLD if tier >= 2 else HudStyles.ACCENT_CYAN)
+	var at := c + Vector2(-72.0, 44.0)
+	draw_string_outline(_ui_font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 144, 12, 3, dark)
+	draw_string(_ui_font, at, label, HORIZONTAL_ALIGNMENT_CENTER, 144, 12, lcol)
+
+func _draw_smart_pistol_lock(c: Vector2) -> void:
+	if _player.active_weapon != "rifle" or not WeaponSpecs.is_smart_aim(_player.selected_gun):
+		return
+	var cs := _player.combat_sys
+	var dark := Color(0.02, 0.05, 0.08, 0.72)
+	var cyan := HudStyles.ACCENT_CYAN
+	var gold := HudStyles.ACCENT_GOLD
+	# Subtle Titanfall-style wide scan frame corners around reticle
+	var half := Vector2(minf(size.x * 0.16, 150.0), minf(size.y * 0.16, 95.0))
+	var corner := 14.0
+	var frame_col := Color(gold.r, gold.g, gold.b, 0.42) if cs.smart_lock_target != null else Color(cyan.r, cyan.g, cyan.b, 0.28)
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var p := c + Vector2(half.x * sx, half.y * sy)
+			draw_line(p, p + Vector2(-sx * corner, 0.0), frame_col, 1.5, true)
+			draw_line(p, p + Vector2(0.0, -sy * corner), frame_col, 1.5, true)
+
+	if cs.smart_lock_target == null or not is_instance_valid(cs.smart_lock_target) or not cs.smart_lock_target.alive:
+		return
+	var cam := _player.camera
+	if cam == null or cam.is_position_behind(cs.smart_lock_point):
+		return
+	var sp := cam.unproject_position(cs.smart_lock_point)
+	var pulse_r := 18.0 + sin(_scope_time * 9.0) * 1.6
+	# Tracking lead vector from center reticle to locked enemy
+	draw_line(c, sp, Color(cyan.r, cyan.g, cyan.b, 0.26), 1.2, true)
+	# Animated lock-on corner brackets + inner target diamond
+	var b := 7.0
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var cp := sp + Vector2(pulse_r * sx, pulse_r * sy)
+			draw_line(cp, cp + Vector2(-sx * b, 0.0), dark, 3.6, true)
+			draw_line(cp, cp + Vector2(0.0, -sy * b), dark, 3.6, true)
+			draw_line(cp, cp + Vector2(-sx * b, 0.0), gold, 1.8, true)
+			draw_line(cp, cp + Vector2(0.0, -sy * b), gold, 1.8, true)
+	var d_pts := PackedVector2Array([
+		sp + Vector2(0, -5.0), sp + Vector2(5.0, 0), sp + Vector2(0, 5.0), sp + Vector2(-5.0, 0), sp + Vector2(0, -5.0)
+	])
+	draw_polyline(d_pts, dark, 3.2, true)
+	draw_polyline(d_pts, cyan, 1.6, true)
+	var tag := "LOCK %.1fm" % cs.smart_lock_dist
+	var tag_pos := sp + Vector2(-52.0, -pulse_r - 7.0)
+	draw_string_outline(_ui_font, tag_pos, tag, HORIZONTAL_ALIGNMENT_CENTER, 104, 11, 3, dark)
+	draw_string(_ui_font, tag_pos, tag, HORIZONTAL_ALIGNMENT_CENTER, 104, 11, gold)
 
 func _draw_hitmarker(c: Vector2, pulse: float) -> void:
 	if _hitmarker_timer > 0.0:

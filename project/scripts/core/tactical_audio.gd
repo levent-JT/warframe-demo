@@ -20,6 +20,17 @@ var _next_player: int = 0
 
 var _slide_player: AudioStreamPlayer
 var _glide_player: AudioStreamPlayer
+var _sfx_gain_db: float = 0.0
+var _muted: bool = false
+
+func apply_volumes(master: float, sfx: float, muted: bool) -> void:
+	_muted = muted
+	var m := clampf(master, 0.0, 1.0)
+	var s := clampf(sfx, 0.0, 1.0)
+	_sfx_gain_db = -80.0 if (muted or s <= 0.001) else linear_to_db(s)
+	if AudioServer.bus_count > 0:
+		AudioServer.set_bus_mute(0, muted or m <= 0.001)
+		AudioServer.set_bus_volume_db(0, -80.0 if m <= 0.001 else linear_to_db(m))
 
 func _ready() -> void:
 	_silent = AudioServer.get_driver_name()=="Dummy"
@@ -61,13 +72,13 @@ func update_continuous(sliding: bool, slide_speed: float, aim_gliding: bool, dt:
 	if _silent:
 		return
 	var target_slide_db := -80.0
-	if sliding and slide_speed > 3.5:
+	if sliding and slide_speed > 3.5 and not _muted:
 		var norm: float = clampf((slide_speed - 3.5) / 14.0, 0.0, 1.0)
-		target_slide_db = lerpf(-26.0, -10.5, norm)
+		target_slide_db = lerpf(-26.0, -10.5, norm) + _sfx_gain_db
 		_slide_player.pitch_scale = lerpf(0.85, 1.38, norm)
 	_slide_player.volume_db = lerpf(_slide_player.volume_db, target_slide_db, minf(1.0, 16.0 * dt))
 
-	var target_glide_db := -20.0 if aim_gliding else -80.0
+	var target_glide_db := (-20.0 + _sfx_gain_db) if (aim_gliding and not _muted) else -80.0
 	_glide_player.volume_db = lerpf(_glide_player.volume_db, target_glide_db, minf(1.0, 12.0 * dt))
 
 	_toggle_loop(_slide_player)
@@ -82,11 +93,11 @@ func stop_world() -> void:
 	if _spatial: _spatial.stop_all()
 
 func play_at(sound_name: String, point: Vector3, db: float, pitch := 1.0, priority := 1) -> void:
-	if _silent or not _spatial or not _sounds.has(sound_name): return
-	_spatial.emit_at(_sounds[sound_name],point,db,pitch,priority)
+	if _silent or _muted or _sfx_gain_db <= -75.0 or not _spatial or not _sounds.has(sound_name): return
+	_spatial.emit_at(_sounds[sound_name], point, db + _sfx_gain_db, pitch, priority)
 
 func play(sound_name: String, volume_db: float = -4.0, pitch: float = 1.0, jitter: float = 0.035) -> void:
-	if not _sounds.has(sound_name):
+	if _muted or _sfx_gain_db <= -75.0 or not _sounds.has(sound_name):
 		return
 	var priority := 1
 	match sound_name:
@@ -108,6 +119,6 @@ func play(sound_name: String, volume_db: float = -4.0, pitch: float = 1.0, jitte
 	_next_player = (chosen+1)%POOL_SIZE
 	var p := _players[chosen]
 	p.stream = _sounds[sound_name]
-	p.volume_db = volume_db
+	p.volume_db = volume_db + _sfx_gain_db
 	p.pitch_scale = pitch + _rng.randf_range(-jitter, jitter)
 	p.play()

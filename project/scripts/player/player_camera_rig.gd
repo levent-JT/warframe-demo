@@ -171,8 +171,8 @@ func get_horizontal_forward() -> Vector3:
 func get_horizontal_right() -> Vector3:
 	return Vector3(cos(yaw), 0.0, -sin(yaw)).normalized()
 
-func ads_target_fov(selected_gun: String,locomotion: String) -> float:
-	return maxf(22.0,config.base_fov-WeaponSpecs.zoom(selected_gun,locomotion=="AIM_GLIDE"))
+func ads_target_fov(selected_gun: String, locomotion: String) -> float:
+	return WeaponSpecs.ads_vfov(selected_gun, config.base_fov, locomotion == "AIM_GLIDE")
 
 func apply_mouse_motion(rel: Vector2, locomotion: String, selected_gun: String, absorb_recoil: Callable) -> void:
 	# Exact CS:GO / CS2 Sensitivity Formula (m_yaw = 0.022 deg/count, hipfire 100% invariant to speed-FOV!)
@@ -333,7 +333,7 @@ func update_physics_feel(
 	var ads_blocked := locomotion == "ROLL" or locomotion == "BULLET_JUMP"
 	var target_ads := 1.0 if (aim_held and not _ads_repress_required and not ads_blocked and active_weapon == "rifle" and reload_timer <= 0.0) else 0.0
 	var start_ads := _ads_progress
-	var duration := 0.135 if selected_gun == "smg" else (0.205 if selected_gun == "shotgun" else 0.165)
+	var duration := WeaponSpecs.ads_duration(selected_gun)
 	_ads_progress = move_toward(_ads_progress, target_ads, dt / duration)
 	ads_blend = smoothstep(0.0, 1.0, _ads_progress)
 

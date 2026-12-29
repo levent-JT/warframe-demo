@@ -36,25 +36,25 @@ func apply_view(game,view_name: String) -> void:
 	var config: ParkourConfig = game.config
 	var vm_camera: Camera3D = game.vm_camera
 	player.reset_position()
-	player.set_perspective(view_name not in ["ads","shotgun","smg","katana","reload","first"])
+	player.set_perspective(view_name not in ["ads","wsp","ak","katana","reload","first"])
 	player.active_weapon = "rifle"
-	player.selected_gun = "carbine"
+	player.selected_gun = WeaponSpecs.DEFAULT_GUN
 	player.ads_blend = 0.0
 	player.current_fov = config.base_fov
 
 	match view_name:
 		"shoulder":
 			player.ads_blend = 1.0
-			player.current_fov = config.base_fov-14
+			player.current_fov = WeaponSpecs.ads_vfov(player.selected_gun, config.base_fov)
 		"scope","first_scope":
 			player.set_perspective(view_name=="scope")
-			player.selected_gun = "lance"
-			player.current_fov = 24.0
+			player.selected_gun = "awp"
+			player.current_fov = WeaponSpecs.ads_vfov("awp", config.base_fov)
 			player.ads_blend = 1.0
-		"first_lance","first_kite","first_triad","first_breach","first_cyclone","first_loom":
+		"first_awp","first_barrett","first_m4","first_ak","first_wsp","first_knell","first_latron","first_bow","first_smart_pistol","first_deagle","first_furis","first_glock":
 			player.set_perspective(false)
-			player.selected_gun = view_name.get_slice("_",1)
-		"warden","lance","chime","kite","triad","breach","cyclone","loom":
+			player.selected_gun = view_name.substr(6)
+		"awp","barrett","m4","ak","wsp","knell","latron","bow","smart_pistol","deagle","furis","glock":
 			player.selected_gun = view_name
 		"closeup":
 			player.position = Vector3(0.0, 0.08, 12.2)
@@ -72,17 +72,13 @@ func apply_view(game,view_name: String) -> void:
 			player.pitch = atan2(delta.y, Vector2(delta.x, delta.z).length())
 		"ads":
 			player.ads_blend = 1.0
-			player.current_fov = config.base_fov - 14.0
-		"shotgun":
-			player.selected_gun = "shotgun"
-		"smg":
-			player.selected_gun = "smg"
+			player.current_fov = WeaponSpecs.ads_vfov(player.selected_gun, config.base_fov)
 		"katana":
 			player.active_weapon = "blade"
 		"reload":
-			player.selected_gun = "carbine"
-			player.combat_sys.ammo.carbine = 12
-			player.reload_duration = 1.32
+			player.selected_gun = "m4"
+			player.combat_sys.ammo["m4"] = 12
+			player.reload_duration = 2.0
 			player.reload_timer = player.reload_duration * 0.48
 		"arena":
 			player.position = Vector3(0.0, 33.0, 31.0)

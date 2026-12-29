@@ -25,7 +25,7 @@ var tag: String
 func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
 	slot = number
 	tag = title
-	weapon_id = ["carbine","kite","warden","smg","lance"][slot-1]
+	weapon_id = ["m4","wsp","latron","ak","barrett"][slot-1]
 	_build_hitboxes({"body_y":1.12,"body_radius":0.25,"body_height":0.8,"head_y":1.61,
 		"head_radius":0.16,"leg_radius":0.108,"leg_height":0.9,"stance_spread":0.125})
 	_body_col.position.y = 1.12

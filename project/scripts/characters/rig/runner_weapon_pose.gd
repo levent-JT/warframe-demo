@@ -34,7 +34,7 @@ static func _clear_wall_gun(rig, rear: Vector3,weight: float) -> void:
 		var normal_part := clampf((clearance-gap)/barrel.length(),-.99,.99)
 		var safe := along.normalized()*sqrt(1.-normal_part*normal_part)+n*normal_part
 		axis = Basis(Quaternion(barrel.normalized(),safe.normalized()))*axis
-	var butt := Vector3(0,.074,.192 if grip=="chime" else .350)
+	var butt := Vector3(0,.074,.192 if WeaponSpecs.is_pistol(grip) else .350)
 	var butt_gap := gap+n.dot(axis*(butt-rear))
 	hand += n*maxf(0.,.092-butt_gap)
 	weapon.transform = weapon.transform.interpolate_with(Transform3D(axis,hand-axis*rear),weight)
@@ -102,22 +102,12 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var spec := WeaponSpecs.get_gun_spec(grip)
 		if WeaponSpecs.GUN_SPECS.has(grip): rear = spec.rear_grip
 		support = spec.front_grip+Vector3(-0.015,-0.042,0.036)
-	# A drum needs room at the chest, the bow hand stays behind
-	# the cross limbs, and the break-action rests in the palm.
-	match grip:
-		"cyclone":
-			support = Vector3(-0.029,0.008,-0.202)
-			stock += torso.x*0.026 - root.z*0.019
-		"breach":
-			support = Vector3(-0.015,0.009,-0.178)
-		"loom":
-			support = Vector3(-0.01,0.004,-0.164)
-			stock += root*Vector3(0.03,-0.012,-0.042)
-		"triad":
-			support = Vector3(-0.018,0.012,-0.194)
-	if grip=="chime":
-		stock += aim*Vector3(-0.074,0.035,-0.211)
-		support = Vector3(-0.041,-0.019,0.13)
+	if grip == "bow":
+		support = Vector3(-0.012, 0.006, -0.172)
+		stock += root * Vector3(0.026, -0.010, -0.036)
+	elif WeaponSpecs.is_pistol(grip):
+		stock += aim * Vector3(-0.074, 0.035, -0.211)
+		support = Vector3(-0.041, -0.019, 0.13)
 	var pivot := _bones[0].origin
 	if grip=="blade":
 		aim = torso*Basis.from_euler(Vector3(0.46+slam*1.53,-0.92+swing*1.78,-0.8))
@@ -130,7 +120,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		# while keeping both hands locked on grip/foregrip.
 		var jog_w := (m.jog.x if _cycle else 0.0)*(1.0-free)*(1.0-reload)*(1.0-lift)*(1.0-m.wall_latch)*(1.0-_tuck)*(1.0-_launch)*(1.0-swap)*(1.0-ads)*(0.0 if preview else 1.0)
 		if jog_w>0.001:
-			var bow_scale := 0.45 if grip=="chime" else 1.0
+			var bow_scale := 0.45 if WeaponSpecs.is_pistol(grip) else 1.0
 			var jog_aim := root*Basis.from_euler(Vector3(
 				pitch*0.55+(-0.28+0.048*pump-0.036*pulse)*bow_scale,
 				(0.66+0.078*pump)*bow_scale,

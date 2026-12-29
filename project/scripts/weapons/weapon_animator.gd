@@ -15,7 +15,7 @@ var _katana_edge_mat: StandardMaterial3D
 
 var _bolt_kick: float = 0.0
 var _trigger_pull: float = 0.0
-var _pump_age: float = 1.0
+var _bolt_cycle_age: float = 1.0
 
 
 func setup(parts: Dictionary, blade_root: Node3D, katana_edge_mat: StandardMaterial3D) -> void:
@@ -29,21 +29,20 @@ func reset_visual_state() -> void:
 	_blade_root.visible = false
 
 func on_swap() -> void:
-	_pump_age = 1.0
+	_bolt_cycle_age = 1.0
 	_bolt_kick = 0.0
 	_trigger_pull = 0.0
 
 
 func on_shot(gun_id: String) -> void:
 	_trigger_pull = 1.0
-	if gun_id == "shotgun":
-		_pump_age = 0.0
-	else:
-		_bolt_kick = 1.0
+	_bolt_kick = 1.0
+	if WeaponSpecs.is_bolt_action(gun_id):
+		_bolt_cycle_age = 0.0
 
 
 func step_firearm(
-	player: PlayerController, spring: ViewmodelRecoilSpring, vfx: ViewmodelVfx, dt: float, show_guns: bool
+	player: PlayerController, spring: ViewmodelRecoilSpring, _vfx: ViewmodelVfx, dt: float, show_guns: bool
 ) -> Node3D:
 	var gun_id: String = player.selected_gun
 	var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
@@ -53,11 +52,11 @@ func step_firearm(
 	_bolt_kick = maxf(0.0, _bolt_kick - dt * 15.5)
 	_trigger_pull = maxf(0.0, _trigger_pull - dt * 13.0)
 
-	var pump: float = _step_shotgun_pump(player, vfx, dt)
+	var bolt_cycle: float = _step_bolt_cycle(dt)
 	var rp: float = -1.0 if player.reload_timer <= 0.0 else clampf(1.0 - player.reload_timer / maxf(0.01, player.reload_duration), 0.0, 1.0)
 
-	_animate_articulated_parts(player, gun_id, spec, gun_parts, pump, rp)
-	_apply_firearm_pose(player, spring, spec, active_gun, pump, rp, show_guns)
+	_animate_articulated_parts(player, gun_id, spec, gun_parts, rp)
+	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
 	return active_gun
 
 
@@ -122,26 +121,20 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 	_blade_root.rotation = brot
 
 
-func _step_shotgun_pump(player: PlayerController, vfx: ViewmodelVfx, dt: float) -> float:
-	if _pump_age < WeaponSpecs.PUMP_CYCLE_DURATION:
-		var prev: float = _pump_age
-		_pump_age += dt
-		if prev < WeaponSpecs.PUMP_RACK_AUDIO_TIME and _pump_age >= WeaponSpecs.PUMP_RACK_AUDIO_TIME:
-			player.audio.play("pump_rack", -5.0, 1.0, 0.01)
-		if prev < WeaponSpecs.PUMP_EJECT_TIME and _pump_age >= WeaponSpecs.PUMP_EJECT_TIME:
-			vfx.eject_shell((_parts["shotgun"]["root"] as Node3D).transform, "shotgun")
-	return smoothstep(0.16, 0.28, _pump_age) - smoothstep(0.29, 0.405, _pump_age)
+func _step_bolt_cycle(dt: float) -> float:
+	if _bolt_cycle_age < 0.50:
+		_bolt_cycle_age += dt
+	return smoothstep(0.10, 0.24, _bolt_cycle_age) - smoothstep(0.28, 0.44, _bolt_cycle_age)
 
 
 func _animate_articulated_parts(
-	player: PlayerController, gun_id: String, spec: Dictionary, gp: Dictionary, pump: float, rp: float
+	player: PlayerController, _gun_id: String, spec: Dictionary, gp: Dictionary, rp: float
 ) -> void:
 	var bolt: Node3D = gp["bolt"] as Node3D
 	var ch: Node3D = gp["charging_handle"] as Node3D
 	var mag: Node3D = gp["magazine"] as Node3D
 	var trig: Node3D = gp["trigger"] as Node3D
 	var forehand: Node3D = gp["forehand"] as Node3D
-	var pump_node: Node3D = gp["pump"] as Node3D
 
 	var bolt_travel: float = float(spec["bolt_travel"])
 	var ch_travel: float = float(spec["ch_travel"])
@@ -154,19 +147,14 @@ func _animate_articulated_parts(
 		var t_rest: Vector3 = gp["trig_rest_rot"]
 		trig.rotation = Vector3(t_rest.x + sin(minf(1.0, _trigger_pull) * PI * 0.5) * 0.36, t_rest.y, t_rest.z)
 
-	# 2. BoltCarrier blowback + physical bolt lock-open at ammo == 0 + shotgun pump sync
+	# 2. BoltCarrier blowback + physical bolt lock-open at ammo == 0
 	if bolt != null:
 		var b_rest: Vector3 = gp["bolt_rest"]
-		var bolt_frac: float = 0.0
-		if gun_id == "shotgun":
-			var sg_reload_rack: float = (smoothstep(0.76, 0.86, rp) - smoothstep(0.87, 0.96, rp)) if reloading else 0.0
-			bolt_frac = maxf(pump, sg_reload_rack)
-		else:
-			var empty_lock: float = 0.92 if (player.get_current_ammo() <= 0 and (not reloading or rp < 0.84)) else 0.0
-			bolt_frac = maxf(maxf(sin(clampf(_bolt_kick, 0.0, 1.0) * PI), empty_lock), rack)
+		var empty_lock: float = 0.92 if (player.get_current_ammo() <= 0 and (not reloading or rp < 0.84)) else 0.0
+		var bolt_frac: float = maxf(maxf(sin(clampf(_bolt_kick, 0.0, 1.0) * PI), empty_lock), rack)
 		bolt.position = Vector3(b_rest.x, b_rest.y, b_rest.z + bolt_frac * bolt_travel)
 
-	# 3. ChargingHandle rack (Rear T-handle on Carbine / Left-side MP5 slap on SMG)
+	# 3. ChargingHandle rack (Rear T-handle on M4 / Left-side slap on WSP)
 	if ch != null:
 		var ch_rest: Vector3 = gp["ch_rest"]
 		var ch_rest_rot: Vector3 = gp["ch_rest_rot"]
@@ -184,20 +172,10 @@ func _animate_articulated_parts(
 		mag.rotation = Vector3(m_rest_rot.x - out_blend * 0.24, m_rest_rot.y, m_rest_rot.z + out_blend * 0.14)
 		mag.visible = not (reloading and rp > 0.31 and rp < 0.39)
 
-	# 5. Support Left Hand + Shotgun Pump Forend tracking
+	# 5. Support Left Hand tracking
 	var f_rest: Vector3 = gp["forehand_rest"]
 	var hand_pos: Vector3 = f_rest
-	if gun_id == "shotgun":
-		var sg_rack: float = (smoothstep(0.76, 0.86, rp) - smoothstep(0.87, 0.96, rp)) if reloading else 0.0
-		var pz: float = f_rest.z + maxf(pump, sg_rack) * WeaponSpecs.PUMP_TRAVEL
-		if pump_node != null:
-			pump_node.position = Vector3(f_rest.x, f_rest.y, pz)
-		hand_pos.z = pz
-		if reloading:
-			var feed: float = smoothstep(0.08, 0.24, rp) - smoothstep(0.62, 0.74, rp)
-			hand_pos.y = f_rest.y - 0.14 * feed + sin(rp * PI * 6.0) * 0.012 * feed
-			hand_pos.z = lerpf(pz, f_rest.z + 0.16, feed)
-	elif reloading:
+	if reloading:
 		var mag_reach: float = smoothstep(0.04, 0.28, rp) - smoothstep(0.40, 0.58, rp)
 		var ch_reach: float = smoothstep(0.64, 0.76, rp) - smoothstep(0.86, 0.96, rp)
 		hand_pos.y = f_rest.y - 0.20 * mag_reach + (0.025 if ch_is_side else 0.045) * ch_reach
@@ -207,7 +185,7 @@ func _animate_articulated_parts(
 
 func _apply_firearm_pose(
 	player: PlayerController, spring: ViewmodelRecoilSpring, spec: Dictionary,
-	active_gun: Node3D, pump: float, rp: float, show_guns: bool
+	active_gun: Node3D, bolt_cycle: float, rp: float, show_guns: bool
 ) -> void:
 	var gun_id: String = player.selected_gun
 	var ads: float = player.ads_blend
@@ -219,7 +197,11 @@ func _apply_firearm_pose(
 	var motion := Vector3(spring.sway.x + spring.bob_x, spring.sway.y - spring.bob_y + spring.air_y_lag, 0.0) + spring.lag
 	var pos: Vector3 = hip_pos.lerp(ads_pos, ads) + motion * (1.0 - ads)
 	pos.y += spring.breath_y - spring.gun_draw_kick * 0.24
-	var rot := Vector3(-spring.gun_draw_kick * 0.48 - pump * 0.042, -spring.sway.x * 0.85, -spring.lag.x * 1.4) + spring.rec_rot
+	var rot := Vector3(-spring.gun_draw_kick * 0.48 - bolt_cycle * 0.055, -spring.sway.x * 0.85, -spring.lag.x * 1.4 - bolt_cycle * 0.16) + spring.rec_rot
+	if WeaponSpecs.is_bow(gun_id) and player.combat_sys.bow_drawing:
+		var draw_frac := clampf(player.combat_sys.bow_charge / 2.5, 0.0, 1.0)
+		pos.z += 0.052 * draw_frac
+		rot.z -= 0.12 * draw_frac
 
 	if rp >= 0.0:
 		var tilt: float = smoothstep(0.0, 0.25, rp) - smoothstep(0.62, 1.0, rp)

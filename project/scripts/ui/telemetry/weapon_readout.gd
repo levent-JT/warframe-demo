@@ -2,8 +2,11 @@ extends RefCounted
 
 var _weapon := ""
 var _boost := -1
+var _stacks := -1
+var _extra_tag := ""
 var _ammo := -1
 var _reload := -1
+var _inf_ammo := false
 var _lbl_ammo: Label
 var _lbl_gun_name: Label
 var _lbl_blade_key: Label
@@ -18,32 +21,62 @@ func refresh_keybinds(keybinds: KeybindManager) -> void:
 		_lbl_blade_key.text = "[%s]" % keybinds.get_short_label("melee")
 
 func update(player: PlayerController) -> void:
-	var boost := roundi(player.combat_sys.overdrive*10.0) if player.combat_sys.overdrive>0.0 else -1
-	if _weapon != player.selected_gun or _boost != boost:
+	var cs := player.combat_sys
+	var boost := roundi(cs.overdrive * 10.0) if cs.overdrive > 0.0 else -1
+	var stacks := cs.knell_stacks
+	var extra_tag := ""
+	if WeaponSpecs.is_bow(player.selected_gun) and cs.bow_drawing:
+		extra_tag = "蓄力 %d 伤" % int(roundf(cs.get_bow_damage()))
+	elif WeaponSpecs.is_smart_aim(player.selected_gun) and cs.smart_lock_target != null:
+		extra_tag = "锁定 %.0fm" % cs.smart_lock_dist
+
+	if _weapon != player.selected_gun or _boost != boost or _stacks != stacks or _extra_tag != extra_tag:
 		_weapon = player.selected_gun
 		_boost = boost
-		var slot := WeaponSpecs.GUN_ORDER.find(_weapon)+1
-		_lbl_gun_name.text = ("暮钟  ·  连射 %.1fs" % (boost*0.1)) if boost>=0 else ("%s   %s" % [player.keybinds.get_short_label("weapon_%d" % slot),WeaponSpecs.get_gun_title(_weapon)])
-	var reload := roundi(player.reload_timer*10.0) if player.reload_timer>0.0 else -1
+		_stacks = stacks
+		_extra_tag = extra_tag
+		if boost >= 0 and _weapon == "knell":
+			_lbl_gun_name.text = "圣装丧钟 · 丧钟×%d  %.1fs" % [maxi(1, stacks), boost * 0.1]
+		elif extra_tag != "":
+			_lbl_gun_name.text = "%s  ·  %s" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), extra_tag]
+		elif cs.restrict_loadout:
+			var is_pri := (_weapon == cs.primary_gun)
+			var key_lbl := player.keybinds.get_short_label("weapon_1" if is_pri else "weapon_2")
+			var holstered_id := cs.secondary_gun if is_pri else cs.primary_gun
+			var holstered_name := String(WeaponSpecs.STATS[holstered_id].title).get_slice(" ", 0)
+			_lbl_gun_name.text = "[%s] %s  ·  备: %s" % [key_lbl, WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), holstered_name]
+		else:
+			var slot := WeaponSpecs.GUN_ORDER.find(_weapon) + 1
+			_lbl_gun_name.text = "%s   %s" % [player.keybinds.get_short_label("weapon_%d" % slot), WeaponSpecs.get_gun_title(_weapon)]
+
+	var reload := roundi(player.reload_timer * 10.0) if player.reload_timer > 0.0 else -1
 	var ammo := player.get_current_ammo()
-	if reload != _reload or ammo != _ammo:
-		if (reload>=0) != (_reload>=0) or (ammo>3) != (_ammo>3) or _ammo<0:
-			var tint := HudStyles.ACCENT_GOLD if reload>=0 else (HudStyles.TEXT_PRIMARY if ammo>3 else HudStyles.ACCENT_CRIMSON)
-			_lbl_ammo.add_theme_color_override("font_color",tint)
+	var inf_ammo := cs.overdrive > 0.0 and _weapon == "knell"
+	var max_ammo := player.get_current_max_ammo()
+	if reload != _reload or ammo != _ammo or inf_ammo != _inf_ammo:
+		var low_thresh := 1 if max_ammo <= 5 else 3
+		var tint := HudStyles.ACCENT_GOLD if (reload >= 0 or inf_ammo) else (HudStyles.TEXT_PRIMARY if ammo > low_thresh else HudStyles.ACCENT_CRIMSON)
+		_lbl_ammo.add_theme_color_override("font_color", tint)
 		_reload = reload
 		_ammo = ammo
-		_lbl_ammo.text = ("RELOAD %.1fs" % (reload*0.1)) if reload>=0 else ("%d / ∞" % ammo)
-		_reload_bar_bg.visible = reload>=0
-	if reload>=0:
-		var prog := 1.0-player.reload_timer/maxf(0.01,player.reload_duration)
-		_reload_bar_fill.size.x = 142.0*clampf(prog,0.0,1.0)
+		_inf_ammo = inf_ammo
+		if reload >= 0:
+			_lbl_ammo.text = "RELOAD %.1fs" % (reload * 0.1)
+		elif inf_ammo:
+			_lbl_ammo.text = "∞ / %d" % max_ammo
+		else:
+			_lbl_ammo.text = "%d / %d" % [ammo, max_ammo]
+		_reload_bar_bg.visible = reload >= 0
+	if reload >= 0:
+		var prog := 1.0 - player.reload_timer / maxf(0.01, player.reload_duration)
+		_reload_bar_fill.size.x = 166.0 * clampf(prog, 0.0, 1.0)
 	_card_rifle.modulate.a = 1.0 if player.active_weapon == "rifle" else 0.76
 	_card_blade.modulate.a = 1.0 if player.active_weapon == "blade" else 0.76
 
 func setup(parent: Control) -> void:
 	var br := HBoxContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	br.offset_left = -360
+	br.offset_left = -390
 	br.offset_top = -92
 	br.offset_right = -22
 	br.offset_bottom = -20
@@ -53,7 +86,7 @@ func setup(parent: Control) -> void:
 	parent.add_child(br)
 
 	_card_rifle = PanelContainer.new()
-	_card_rifle.custom_minimum_size = Vector2(182, 66)
+	_card_rifle.custom_minimum_size = Vector2(212, 66)
 	_card_rifle.add_theme_stylebox_override("panel", HudStyles.make_pill_style(HudStyles.GLASS_BG, HudStyles.GLASS_BORDER, 8, 12, 8))
 	var r_row := HBoxContainer.new()
 	r_row.add_theme_constant_override("separation", 10)
@@ -62,13 +95,13 @@ func setup(parent: Control) -> void:
 	var rvb := VBoxContainer.new()
 	rvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rvb.add_theme_constant_override("separation", 1)
-	_lbl_gun_name = HudStyles.make_label("1  MK-18 CARBINE", 11, HudStyles.TEXT_SOFT)
-	_lbl_ammo = HudStyles.make_label("30 / ∞", 24, HudStyles.TEXT_PRIMARY)
+	_lbl_gun_name = HudStyles.make_label("3  M4  突击步枪", 11, HudStyles.TEXT_SOFT)
+	_lbl_ammo = HudStyles.make_label("35 / 35", 24, HudStyles.TEXT_PRIMARY)
 	rvb.add_child(_lbl_gun_name)
 	rvb.add_child(_lbl_ammo)
 
 	_reload_bar_bg = ColorRect.new()
-	_reload_bar_bg.custom_minimum_size = Vector2(142, 2)
+	_reload_bar_bg.custom_minimum_size = Vector2(166, 2)
 	_reload_bar_bg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_reload_bar_bg.color = Color(1.0, 1.0, 1.0, 0.16)
 	_reload_bar_bg.visible = false

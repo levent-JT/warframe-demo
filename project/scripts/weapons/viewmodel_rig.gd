@@ -46,8 +46,8 @@ func setup() -> void:
 func set_sniper_skin(skin_id: String) -> void:
 	if _lance_mesh == null:
 		return
-	var normalized: String = skin_id if skin_id in WeaponSpecs.LANCE_SKINS else "m200_phantom"
-	_lance_mesh.mesh = Foundry.new().build("lance", false, normalized)
+	var normalized: String = skin_id if skin_id in WeaponSpecs.LANCE_SKINS else WeaponSpecs.Skins.DEFAULT_LANCE
+	_lance_mesh.mesh = Foundry.new().build("awp", false, normalized)
 	_lance_mesh.material_override = Foundry.finish_m200_phantom() if normalized == "m200_phantom" else Foundry.finish()
 
 
@@ -79,10 +79,10 @@ func trigger_shot_fx(gun_id: String, ads_blend: float) -> void:
 	_animator.on_shot(gun_id)
 
 	var gun := _get_active_gun_node(gun_id)
-	if gun_id != "shotgun":
+	if not WeaponSpecs.is_bow(gun_id):
 		_vfx.eject_shell(gun.transform, gun_id)
-	_vfx.spawn_smoke(gun.transform, gun_id)
-	_vfx.trigger_muzzle(gun.transform, gun_id, ads_blend, gun.visible)
+		_vfx.spawn_smoke(gun.transform, gun_id)
+		_vfx.trigger_muzzle(gun.transform, gun_id, ads_blend, gun.visible)
 
 
 func world_muzzle(gun_id: String, camera: Camera3D) -> Vector3:
