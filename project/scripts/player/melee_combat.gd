@@ -117,9 +117,11 @@ func can_start_melee() -> bool:
 	if combat != "NONE":
 		if combat == "MELEE_SLAM_DIVE":
 			return false
-		if combat == "MELEE_WALL" and combat_timer < combat_duration * 0.62:
+		var ms: Dictionary = WeaponSpecs.get_melee_stats(selected_melee)
+		var gate: float = float(ms.get("combo_gate", 0.44))
+		if combat == "MELEE_WALL" and combat_timer < combat_duration * maxf(0.62, gate):
 			return false
-		if combat_timer < combat_duration * 0.44:
+		if combat_timer < combat_duration * gate:
 			return false
 	return true
 
@@ -160,21 +162,23 @@ func _magnet_lunge_dir(base_dir: Vector3, max_range: float, horizontal_only: boo
 func _emit_world_slash(kind: String, ms: Dictionary) -> void:
 	if _body == null or _cam_rig == null:
 		return
+	var is_butt: bool = bool(ms.get("is_gun_butt", false))
 	var is_heavy := kind in ["MELEE_3", "MELEE_SPIN", "MELEE_WALL", "MELEE_SLAM_DIVE"]
 	var col: Color = (ms.get("heavy_color", Color(1.0, 0.78, 0.16)) if is_heavy else ms.get("slash_color", Color(0.20, 0.90, 1.0))) as Color
 	var fwd := _cam_rig.get_horizontal_forward()
 	var basis := Basis.looking_at(fwd, Vector3.UP)
-	var pos := _body.global_position + Vector3.UP * (0.76 if kind == "MELEE_SPIN" else 1.12) + fwd * 0.45
+	var pos := _body.global_position + Vector3.UP * (0.76 if kind == "MELEE_SPIN" else 1.12) + fwd * (0.32 if is_butt else 0.45)
 	if kind == "MELEE_WALL" and not wall_attack_dir.is_zero_approx():
 		var up_r := Vector3.RIGHT if absf(wall_attack_dir.y) > 0.94 else Vector3.UP
 		basis = Basis.looking_at(wall_attack_dir, up_r)
-		pos = _body.global_position + Vector3.UP * 1.02 + wall_attack_dir * 0.55
+		pos = _body.global_position + Vector3.UP * 1.02 + wall_attack_dir * (0.36 if is_butt else 0.55)
 	elif kind in ["MELEE_AIR", "MELEE_AIR_2"]:
 		var aim_f := _cam_rig.get_camera_forward()
 		var up_a := Vector3.RIGHT if absf(aim_f.y) > 0.94 else Vector3.UP
 		basis = Basis.looking_at(aim_f, up_a)
-		pos = _body.global_position + Vector3.UP * 1.08 + aim_f * 0.48
-	melee_slash_fx.emit(pos, basis, kind, col)
+		pos = _body.global_position + Vector3.UP * 1.08 + aim_f * (0.34 if is_butt else 0.48)
+	var fx_kind := ("BUTT_" + kind) if is_butt else kind
+	melee_slash_fx.emit(pos, basis, fx_kind, col)
 
 func start_melee(
 	wish_dir: Vector3,
@@ -188,8 +192,10 @@ func start_melee(
 	started_this_tick = true
 	combat_hit_fired = false
 	combat_timer = 0.0
-	melee_combo_reset_timer = 0.92
 	var ms: Dictionary = WeaponSpecs.get_melee_stats(selected_melee)
+	var is_butt: bool = bool(ms.get("is_gun_butt", false))
+	var sfx_pitch: float = 0.72 if is_butt else 1.0
+	melee_combo_reset_timer = 1.25 if is_butt else 0.92
 
 	if clear_move_state_cb.is_valid():
 		clear_move_state_cb.call()
@@ -212,38 +218,47 @@ func start_melee(
 			var away := launch_dir.dot(wn)
 			if away < 0.24:
 				launch_dir = (launch_dir + wn * (0.24 - away)).normalized()
-		launch_dir = _magnet_lunge_dir(launch_dir, float(ms.get("reach_wall", 4.25)) + 1.8, false)
+		launch_dir = _magnet_lunge_dir(launch_dir, float(ms.get("reach_wall", 4.25)) + (0.55 if is_butt else 1.8), false)
 		wall_attack_dir = launch_dir
-		var wall_spd: float = minf((cfg.bullet_jump_max_speed if cfg else 26.0), maxf(h_speed + 4.2 * mob, float(ms.get("wall_speed", 21.5)) * mob))
+		var bj_max: float = cfg.bullet_jump_max_speed if cfg else 26.0
+		var wall_spd: float = (
+			minf(bj_max * 0.65, maxf(h_speed * 0.85, float(ms.get("wall_speed", 12.2)) * mob))
+			if is_butt else
+			minf(bj_max, maxf(h_speed + 4.2 * mob, float(ms.get("wall_speed", 21.5)) * mob))
+		)
 		_body.velocity = launch_dir * wall_spd
-		_body.velocity.y = maxf(_body.velocity.y, 2.4 * sqrt(mob))
+		_body.velocity.y = maxf(_body.velocity.y, (1.3 if is_butt else 2.4) * sqrt(mob))
 		air_melee_count = 0
-		_cam_rig.add_fov_kick(7.6)
-		_audio.play("melee_spin", -3.5, 1.24)
+		_cam_rig.add_fov_kick(3.4 if is_butt else 7.6)
+		_audio.play("melee_spin", -3.5, 1.24 * sfx_pitch)
 		wall_attack_fx.emit(_body.global_position, launch_dir)
 		_emit_world_slash(combat, ms)
 		return
 
 	# 2. Warframe Slide Spin Attack: ONLY during genuine ground SLIDE (>= 75% slide_min_speed) or AIR_SLIDE!
-	# Stationary CROUCH (0 m/s) executes regular grounded dagger combo instead of teleport-launching!
+	# Stationary CROUCH (0 m/s) executes regular grounded melee combo instead of teleport-launching!
 	var valid_ground_slide := grounded and locomotion == "SLIDE" and h_speed >= slide_min * 0.75
 	var valid_air_slide := (not grounded) and locomotion == "AIR_SLIDE" and _cam_rig.pitch > SLAM_PITCH_THRESHOLD
 	if valid_ground_slide or valid_air_slide:
 		combat = "MELEE_SPIN"
 		combat_duration = float(ms.get("dur_spin", 0.30))
-		lunge_dir = _magnet_lunge_dir(lunge_dir, float(ms.get("reach_spin", 3.85)) + 0.9, true)
+		lunge_dir = _magnet_lunge_dir(lunge_dir, float(ms.get("reach_spin", 3.85)) + (0.30 if is_butt else 0.9), true)
 		var base_spin: float = float(ms.get("spin_speed", 15.8)) * mob
-		var spd: float = maxf(h_speed + (3.2 if grounded else 2.4) * mob, base_spin if grounded else base_spin * 0.94)
-		spd = minf(spd, (cfg.bullet_jump_max_speed if cfg else 26.0) * 0.92)
+		var spd: float = (
+			maxf(h_speed * 0.90, base_spin if grounded else base_spin * 0.86)
+			if is_butt else
+			maxf(h_speed + (3.2 if grounded else 2.4) * mob, base_spin if grounded else base_spin * 0.94)
+		)
+		spd = minf(spd, (cfg.bullet_jump_max_speed if cfg else 26.0) * (0.70 if is_butt else 0.92))
 		_body.velocity.x = lunge_dir.x * spd
 		_body.velocity.z = lunge_dir.z * spd
 		if not grounded:
 			# Anti-helicopter rule: only the first aerial melee action grants subtle hover cushion
 			if air_melee_count == 0:
-				_body.velocity.y = maxf(_body.velocity.y, 1.6 * sqrt(mob))
+				_body.velocity.y = maxf(_body.velocity.y, (0.70 if is_butt else 1.6) * sqrt(mob))
 			air_melee_count += 1
-		_cam_rig.add_fov_kick(6.8)
-		_audio.play("melee_spin", -4.0, 1.08)
+		_cam_rig.add_fov_kick(3.2 if is_butt else 6.8)
+		_audio.play("melee_spin", -4.0, 1.08 * sfx_pitch)
 		_emit_world_slash(combat, ms)
 		return
 
@@ -251,52 +266,60 @@ func start_melee(
 	if not grounded:
 		if _cam_rig.pitch <= SLAM_PITCH_THRESHOLD:
 			combat = "MELEE_SLAM_DIVE"
-			combat_duration = 2.2
+			combat_duration = 2.4 if is_butt else 2.2
 			slam_start_y = _body.global_position.y
 			slam_windup_duration = float(ms.get("dur_slam_windup", 0.065))
 			slam_dive_dir = dive_direction(_cam_rig.get_camera_forward())
-			# Brief dramatic Warframe overhead raise hang before slamming down at 36 m/s!
-			_body.velocity.x *= 0.30
-			_body.velocity.z *= 0.30
-			_body.velocity.y = clampf(_body.velocity.y * 0.25 + 1.4, -2.0, 3.2)
-			_cam_rig.add_fov_kick(8.6)
-			_audio.play("melee_swing", -3.8, 0.80)
+			# Brief dramatic Warframe overhead raise hang before slamming down (2x heavier windup for gun-butt!)
+			_body.velocity.x *= 0.24 if is_butt else 0.30
+			_body.velocity.z *= 0.24 if is_butt else 0.30
+			_body.velocity.y = clampf(_body.velocity.y * 0.25 + (0.8 if is_butt else 1.4), -2.0, 3.2)
+			_cam_rig.add_fov_kick(5.2 if is_butt else 8.6)
+			_audio.play("melee_swing", -3.8, 0.80 * sfx_pitch)
 			return
 
 		var is_second_air := (air_melee_count % 2 == 1)
 		combat = "MELEE_AIR_2" if is_second_air else "MELEE_AIR"
 		combat_duration = float(ms.get("dur_air", 0.24))
-		var air_dir := _magnet_lunge_dir(_cam_rig.get_camera_forward(), float(ms.get("reach_air", 3.45)) + 1.1, false)
+		var air_dir := _magnet_lunge_dir(_cam_rig.get_camera_forward(), float(ms.get("reach_air", 3.45)) + (0.35 if is_butt else 1.1), false)
 		var air_h := Vector3(air_dir.x, 0.0, air_dir.z)
 		var push_dir := air_h.normalized() if air_h.length_squared() > 0.01 else fwd
-		var max_cap: float = (cfg.bullet_jump_max_speed if cfg else 26.0) * 0.90
+		var max_cap: float = (cfg.bullet_jump_max_speed if cfg else 26.0) * (0.68 if is_butt else 0.90)
+		var air_blend: float = float(ms.get("air_vel_blend", 0.82))
+		var lift_scale: float = float(ms.get("air_lift_scale", 1.0))
 		if air_melee_count == 0:
-			# 1st Air Attack: crisp Warframe Directional Air Melee burst along reticle!
-			var target_h: float = minf(max_cap, maxf(h_speed + 3.8 * mob, float(ms.get("air_lunge", 9.4)) * mob))
-			_body.velocity.x = lerpf(_body.velocity.x, push_dir.x * target_h, 0.82)
-			_body.velocity.z = lerpf(_body.velocity.z, push_dir.z * target_h, 0.82)
-			var lift_vy: float = (2.6 + clampf(air_dir.y, -0.25, 0.85) * 4.4) * sqrt(mob)
+			# 1st Air Attack: blade surges crisply along reticle; gun-butt has sharply reduced forward displacement & lift!
+			var target_h: float = (
+				minf(max_cap, maxf(h_speed * 0.84, float(ms.get("air_lunge", 4.2)) * mob))
+				if is_butt else
+				minf(max_cap, maxf(h_speed + 3.8 * mob, float(ms.get("air_lunge", 9.4)) * mob))
+			)
+			_body.velocity.x = lerpf(_body.velocity.x, push_dir.x * target_h, air_blend)
+			_body.velocity.z = lerpf(_body.velocity.z, push_dir.z * target_h, air_blend)
+			var lift_vy: float = (2.6 + clampf(air_dir.y, -0.25, 0.85) * 4.4) * sqrt(mob) * lift_scale
 			_body.velocity.y = maxf(_body.velocity.y, lift_vy) if air_dir.y >= -0.15 else minf(_body.velocity.y, maxf(-8.5, air_dir.y * 12.0))
 		elif air_melee_count == 1:
 			# 2nd Air Attack: follow-through slash with gentle hover arrest (NO upward helicopter climb!)
-			var sprint_cap: float = (cfg.sprint_speed if cfg else 10.6) * 1.16
-			var next_h := Vector2(_body.velocity.x + push_dir.x * 3.4 * mob, _body.velocity.z + push_dir.z * 3.4 * mob)
-			var limit_h := maxf(h_speed, sprint_cap)
+			var kick_h: float = (1.0 if is_butt else 3.4) * mob
+			var sprint_cap: float = (cfg.sprint_speed if cfg else 10.6) * (0.90 if is_butt else 1.16)
+			var next_h := Vector2(_body.velocity.x + push_dir.x * kick_h, _body.velocity.z + push_dir.z * kick_h)
+			var limit_h := maxf(h_speed * (0.90 if is_butt else 1.0), sprint_cap if not is_butt else float(ms.get("air_lunge", 4.2)) * mob)
 			if next_h.length() > limit_h and next_h.length() > 0.001:
 				next_h = next_h.normalized() * limit_h
 			_body.velocity.x = next_h.x
 			_body.velocity.z = next_h.y
-			_body.velocity.y = maxf(_body.velocity.y, 0.65 * sqrt(mob)) if _body.velocity.y < 1.2 else _body.velocity.y
+			var arrest_vy: float = (0.25 if is_butt else 0.65) * sqrt(mob)
+			_body.velocity.y = maxf(_body.velocity.y, arrest_vy) if _body.velocity.y < 1.2 else _body.velocity.y
 		else:
 			# 3rd+ Air Attack: pure melee swing with soft descent cushion (prevents infinite mid-air flight!)
-			_body.velocity.y = maxf(_body.velocity.y, -2.6)
+			_body.velocity.y = maxf(_body.velocity.y, -4.2 if is_butt else -2.6)
 		air_melee_count += 1
-		_cam_rig.add_fov_kick(3.2 if air_melee_count <= 2 else 1.4)
-		_audio.play("melee_swing", -4.8, 1.22 if is_second_air else 1.14)
+		_cam_rig.add_fov_kick((1.5 if is_butt else 3.2) if air_melee_count <= 2 else (0.7 if is_butt else 1.4))
+		_audio.play("melee_swing", -4.8, (1.22 if is_second_air else 1.14) * sfx_pitch)
 		_emit_world_slash(combat, ms)
 		return
 
-	# 4. Grounded 3-Hit Dagger Combo with soft reticle magnetism
+	# 4. Grounded 3-Hit Combo with soft reticle magnetism
 	var step: int = melee_combo_step % 3
 	melee_combo_step = (step + 1) % 3
 	var lunge: float = float(ms.get("lunge_1", 4.6))
@@ -313,11 +336,11 @@ func start_melee(
 		combat_duration = float(ms.get("dur_3", 0.27))
 		lunge = float(ms.get("lunge_3", 7.2))
 
-	lunge_dir = _magnet_lunge_dir(lunge_dir, float(ms.get("reach", 3.25)) + 1.1, true)
-	var lunge_spd: float = maxf(h_speed * 0.72, lunge * mob)
-	_body.velocity.x = lerpf(_body.velocity.x, lunge_dir.x * lunge_spd, 0.78)
-	_body.velocity.z = lerpf(_body.velocity.z, lunge_dir.z * lunge_spd, 0.78)
-	_audio.play("melee_swing", -4.8, 1.02 + float(step) * 0.11)
+	lunge_dir = _magnet_lunge_dir(lunge_dir, float(ms.get("reach", 3.25)) + (0.35 if is_butt else 1.1), true)
+	var lunge_spd: float = maxf(h_speed * (0.52 if is_butt else 0.72), lunge * mob)
+	_body.velocity.x = lerpf(_body.velocity.x, lunge_dir.x * lunge_spd, 0.65 if is_butt else 0.78)
+	_body.velocity.z = lerpf(_body.velocity.z, lunge_dir.z * lunge_spd, 0.65 if is_butt else 0.78)
+	_audio.play("melee_swing", -4.8, (1.02 + float(step) * 0.11) * sfx_pitch)
 	_emit_world_slash(combat, ms)
 
 func update_combat(dt: float) -> float:
@@ -365,11 +388,12 @@ func resolve_slam_landing() -> float:
 	combat = "MELEE_SLAM_RECOVERY"
 	combat_timer = 0.0
 	combat_duration = float(ms.get("dur_slam_recovery", 0.30))
-	_body.velocity.x *= 0.28
-	_body.velocity.z *= 0.28
-	_cam_rig.add_dip_impulse(-5.6)
-	_cam_rig.add_screen_shake(0.54, true)
-	_audio.play("slam_impact", -1.5)
+	var is_butt: bool = bool(ms.get("is_gun_butt", false))
+	_body.velocity.x *= 0.22 if is_butt else 0.28
+	_body.velocity.z *= 0.22 if is_butt else 0.28
+	_cam_rig.add_dip_impulse(-6.2 if is_butt else -5.6)
+	_cam_rig.add_screen_shake(0.46 if is_butt else 0.54, true)
+	_audio.play("slam_impact", -1.5, 0.84 if is_butt else 1.0)
 	var hits: int = melee_hit_check("slam", _body.global_position + Vector3(0.0, 0.8, 0.0), _cam_rig.get_horizontal_forward(), radius, float(ms.get("damage_slam", 135.0)))
 	slam_shockwave_fx.emit(_body.global_position)
 	return 0.038 if hits > 0 else 0.0
@@ -379,10 +403,16 @@ static func dive_direction(forward: Vector3) -> Vector3:
 		forward.y = -0.72
 	return forward.normalized()
 
-static func dive_velocity(direction: Vector3) -> Vector3:
-	var speed := direction * 36.0
-	speed.y = minf(speed.y, -26.0)
+static func dive_velocity(direction: Vector3, dive_speed: float = 36.0, min_vy: float = -26.0) -> Vector3:
+	var speed := direction * dive_speed
+	speed.y = minf(speed.y, min_vy)
 	return speed
+
+func get_slam_dive_speed() -> float:
+	return float(WeaponSpecs.get_melee_stats(selected_melee).get("slam_dive_speed", 36.0))
+
+func get_slam_min_vy() -> float:
+	return float(WeaponSpecs.get_melee_stats(selected_melee).get("slam_min_vy", -26.0))
 
 func update_slam_preview() -> void:
 	var diving := combat == "MELEE_SLAM_DIVE"
@@ -399,7 +429,7 @@ func update_slam_preview() -> void:
 		_shape.height = height
 	var origin := _body.global_position + Vector3.UP * height * 0.5
 	_probe.transform = Transform3D(Basis.IDENTITY, origin)
-	var sweep := dive_velocity(direction).normalized() * 48.0
+	var sweep := dive_velocity(direction, get_slam_dive_speed(), get_slam_min_vy()).normalized() * 48.0
 	_probe.motion = sweep
 	var space := _body.get_world_3d().direct_space_state
 	var fractions := space.cast_motion(_probe)

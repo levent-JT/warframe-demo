@@ -11,16 +11,16 @@ const Roster = preload("res://scripts/characters/roster.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 
 const DEFAULT_PRESETS := [
-	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.9, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.8, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.2, "primary": "wsp",          "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "osight"},
-	{"name": "配装 05 · 圣装丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": 1.0, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "holo2"},
-	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.9, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle", "secondary_skin": "default", "optic_1x": "cobra"},
-	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.1, "primary": "bow",          "primary_skin": "default",      "secondary": "furis",  "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 09 · 智慧自瞄", "hero": "aha",     "mobility": 1.3, "primary": "smart_pistol", "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 10 · 自定义",   "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "glock",  "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.9, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.8, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.2, "primary": "wsp",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "osight"},
+	{"name": "配装 05 · 圣装丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": 1.0, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "holo2"},
+	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.9, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "cobra"},
+	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.1, "primary": "bow",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 09 · 智慧自瞄", "hero": "aha",     "mobility": 1.3, "primary": "smart_pistol", "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 10 · 疾刃特化", "hero": "keqing",  "mobility": 1.1, "primary": "m4",           "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
 ]
 
 var slots: Array[Dictionary] = []
@@ -41,10 +41,22 @@ static func secondary_weapons() -> Array[String]:
 	for gid: String in WeaponSpecs.GUN_ORDER:
 		if WeaponSpecs.is_secondary(gid):
 			out.append(gid)
+	for mid: String in WeaponSpecs.MELEE_ORDER:
+		out.append(mid)
 	return out
 
 static func melee_weapons() -> Array[String]:
 	return WeaponSpecs.MELEE_ORDER.duplicate()
+
+static func resolve_melee_for_secondary(secondary_id: String) -> String:
+	if WeaponSpecs.is_melee_weapon(secondary_id):
+		return secondary_id
+	return WeaponSpecs.GUN_BUTT_ID
+
+static func secondary_short_name(id: String) -> String:
+	if WeaponSpecs.is_melee_weapon(id):
+		return WeaponSpecs.get_melee_short_name(id)
+	return String(WeaponSpecs.STATS.get(id, WeaponSpecs.Special.DEAGLE).title).get_slice(" ", 0)
 
 static func health_for_mobility(mob: float) -> int:
 	var snapped_mob := clampf(snappedf(mob, 0.1), 0.7, 1.3)
@@ -82,8 +94,6 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	var sec_skin := Skins.validate_weapon_skin(sec_val, d.get("secondary_skin", base.secondary_skin))
 
 	var optic_val := Skins.validate_optic_1x(d.get("optic_1x", base.optic_1x))
-	var melee_val := WeaponSpecs.MeleeDefs.validate(d.get("melee", WeaponSpecs.DEFAULT_MELEE))
-	var melee_skin := Skins.validate_weapon_skin(melee_val, d.get("melee_skin", Skins.DEFAULT_WEAPON_SKIN))
 	return {
 		"name": name_val,
 		"hero": hero_val,
@@ -92,8 +102,6 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 		"primary_skin": pri_skin,
 		"secondary": sec_val,
 		"secondary_skin": sec_skin,
-		"melee": melee_val,
-		"melee_skin": melee_skin,
 		"optic_1x": optic_val,
 	}
 
@@ -125,7 +133,8 @@ func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
 	WeaponSpecs.set_weapon_skin(pri, String(slot.primary_skin))
-	WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
+	if not WeaponSpecs.is_melee_weapon(sec):
+		WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
 	config.lance_skin = WeaponSpecs.lance_skin
 	if Skins.uses_optic_1x(pri):
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)

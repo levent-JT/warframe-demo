@@ -203,7 +203,8 @@ func _apply_firearm_pose(
 	active_gun: Node3D, bolt_cycle: float, rp: float, show_guns: bool
 ) -> void:
 	var gun_id: String = player.selected_gun
-	var ads: float = player.ads_blend
+	var in_gun_butt: bool = player.active_weapon == "rifle" and player.combat != "NONE"
+	var ads: float = 0.0 if in_gun_butt else player.ads_blend
 	var sight: Vector3 = spec["sight"]
 	var depth: float = float(spec["ads_depth"])
 	var hip_pos: Vector3 = spec["hip_pos"]
@@ -238,9 +239,38 @@ func _apply_firearm_pose(
 		var rlp: float = sin((player.roll_timer / maxf(0.01, player.config.roll_duration)) * PI)
 		pos.y -= rlp * 0.16; rot.z += rlp * 0.65 * player.roll_side_sign
 
-	var run: float = spring.sprint_blend * (1.0 - ads)
+	var run: float = spring.sprint_blend * (1.0 - ads) * (0.0 if in_gun_butt else 1.0)
 	rot += Vector3(-0.105, 0.17, 0.065) * run
 	pos += Vector3(-0.04, -0.03, 0.0) * run
+
+	if in_gun_butt:
+		var mt: float = clampf(player.combat_timer / maxf(0.01, player.combat_duration), 0.0, 1.0)
+		var sw: float = sin(minf(1.0, mt * 1.45) * PI * 0.5)
+		var ret: float = smoothstep(0.68, 1.0, mt)
+		var w: float = 1.0 - ret * 0.85
+		match player.combat:
+			"MELEE_1", "MELEE_AIR":
+				pos += Vector3(lerpf(0.16, -0.34, sw), lerpf(0.04, -0.08, sw), -0.14 * sin(sw * PI)) * w
+				rot += Vector3(lerpf(0.18, -0.22, sw), lerpf(-0.45, 1.15, sw), lerpf(-0.28, 0.72, sw)) * w
+			"MELEE_2", "MELEE_AIR_2":
+				pos += Vector3(lerpf(-0.28, 0.24, sw), lerpf(-0.08, 0.06, sw), -0.12 * sin(sw * PI)) * w
+				rot += Vector3(lerpf(-0.16, 0.20, sw), lerpf(1.08, -0.52, sw), lerpf(0.68, -0.34, sw)) * w
+			"MELEE_3", "MELEE_WALL":
+				pos += Vector3(-0.08 * sw, -0.04 * sw, lerpf(0.08, -0.26, sw)) * w
+				rot += Vector3(0.12, 1.05, 0.48) * w
+			"MELEE_SPIN":
+				pos += Vector3(lerpf(0.24, -0.36, sw), -0.06, -0.14 * sin(sw * PI)) * w
+				rot += Vector3(0.04, lerpf(-0.68, 1.32, sw), lerpf(-0.35, 0.85, sw)) * w
+			"MELEE_SLAM_DIVE":
+				var mspec: Dictionary = WeaponSpecs.get_melee_stats(player.selected_melee)
+				var windup: float = clampf(player.combat_timer / maxf(0.01, float(mspec.get("dur_slam_windup", 0.13))), 0.0, 1.0)
+				pos += Vector3(-0.04, lerpf(0.24, -0.18, windup), lerpf(-0.06, -0.18, windup))
+				rot += Vector3(lerpf(0.72, -1.08, windup), 0.35, 0.24)
+			"MELEE_SLAM_RECOVERY":
+				var rec_w: float = 1.0 - smoothstep(0.32, 1.0, mt)
+				pos += Vector3(-0.04, -0.24, -0.12) * rec_w
+				rot += Vector3(-0.96, 0.30, 0.22) * rec_w
+
 	pos.y -= spring.swap_blend * 0.46
 	rot.x -= spring.swap_blend * 0.85
 
@@ -253,7 +283,7 @@ func _apply_firearm_pose(
 
 	# Pin optical axis dead-center at full ADS with sub-pixel breathing and firing impulse.
 	var offset: Vector3 = pos + frame * sight
-	var lock: float = ads * (1.0 - spring.swap_blend) * (1.0 - spring.gun_draw_kick)
+	var lock: float = 0.0 if in_gun_butt else ads * (1.0 - spring.swap_blend) * (1.0 - spring.gun_draw_kick)
 	pos.x = lerpf(pos.x, pos.x - offset.x, lock)
 	pos.y = lerpf(pos.y, pos.y - offset.y + spring.breath_y * 0.36 + spring.rec_rot.x * 0.012, lock)
 	active_gun.transform = Transform3D(frame, pos)

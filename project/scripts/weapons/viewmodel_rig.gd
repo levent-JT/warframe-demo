@@ -125,7 +125,7 @@ func update_rig(player: PlayerController, dt: float) -> void:
 	_vfx.update_vfx(dt, active_gun.transform, gun_id, ads, show_guns, player.audio)
 
 	# Keep tactical PEQ laser beam crisp in hip-fire and cleanly tucked away at full ADS
-	var show_laser: bool = show_guns and ads < 0.72 and player.reload_timer <= 0.0
+	var show_laser: bool = show_guns and ads < 0.72 and player.reload_timer <= 0.0 and player.combat == "NONE"
 	for beam: MeshInstance3D in _laser_beams:
 		beam.visible = show_laser
 

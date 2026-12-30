@@ -17,13 +17,12 @@ var _manager: LoadoutManager
 var _edit_index: int = 0
 var _draft: Dictionary = {}
 var _dirty: bool = false
-var _preview_mode: String = "primary"
+var _preview_secondary: bool = false
 
 var _slot_btns: Array[Button] = []
 var _hero_btns: Dictionary = {}
 var _primary_btns: Dictionary = {}
 var _secondary_btns: Dictionary = {}
-var _melee_btns: Dictionary = {}
 var _optic_btns: Dictionary = {}
 
 var _status_lbl: Label
@@ -35,8 +34,6 @@ var _pri_skin_btn: Button
 var _optic_box: VBoxContainer
 var _sec_stats_lbl: Label
 var _sec_skin_btn: Button
-var _melee_stats_lbl: Label
-var _melee_skin_btn: Button
 
 func setup(manager: LoadoutManager) -> void:
 	_manager = manager
@@ -156,20 +153,22 @@ func setup(manager: LoadoutManager) -> void:
 		ob.pressed.connect(_pick_optic.bind(oid))
 		_optic_btns[oid] = ob
 
-	# 4. Secondary Weapon + Skin
-	body.add_child(HudStyles.make_label("④ 副武器 (3 款)", 12, HudStyles.MENU_ICE))
+	# 4. Secondary Weapon (Pistols + Melee Weapons in one shared slot!)
+	var sec_list := LoadoutManager.secondary_weapons()
+	body.add_child(HudStyles.make_label("④ 副武器 · 手枪 / 近战二选一 (%d 款)" % sec_list.size(), 12, HudStyles.MENU_ICE))
 	var sec_grid := GridContainer.new()
-	sec_grid.columns = 3
+	sec_grid.columns = 2
 	sec_grid.add_theme_constant_override("h_separation", 6)
 	sec_grid.add_theme_constant_override("v_separation", 4)
 	body.add_child(sec_grid)
-	for gid: String in LoadoutManager.secondary_weapons():
-		var short_name := String(WeaponSpecs.STATS[gid].title).get_slice(" ", 0)
-		var sb2 := HudStyles.make_menu_button(sec_grid, short_name, 28, 12)
+	for gid: String in sec_list:
+		var lbl := (WeaponSpecs.get_melee_short_name(gid) + " [近战]") if WeaponSpecs.is_melee_weapon(gid) else LoadoutManager.secondary_short_name(gid)
+		var sb2 := HudStyles.make_menu_button(sec_grid, lbl, 28, 12)
 		sb2.pressed.connect(_pick_secondary.bind(gid))
 		_secondary_btns[gid] = sb2
 
 	_sec_stats_lbl = HudStyles.make_label("", 11, HudStyles.MENU_PALE)
+	_sec_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_sec_stats_lbl)
 
 	var sec_skin_row := HBoxContainer.new()
@@ -178,28 +177,6 @@ func setup(manager: LoadoutManager) -> void:
 	sec_skin_row.add_child(HudStyles.make_label("副武器皮肤", 12, HudStyles.MENU_PALE))
 	_sec_skin_btn = HudStyles.make_menu_button(sec_skin_row, "默认涂装", 28, 12)
 	_sec_skin_btn.pressed.connect(_cycle_secondary_skin)
-
-	# 5. Melee Weapon + Skin (Extensible Melee Registry)
-	body.add_child(HudStyles.make_label("⑤ 近战武器 (%d 款)" % LoadoutManager.melee_weapons().size(), 12, HudStyles.MENU_GOLD))
-	var melee_grid := GridContainer.new()
-	melee_grid.columns = 3
-	melee_grid.add_theme_constant_override("h_separation", 6)
-	melee_grid.add_theme_constant_override("v_separation", 4)
-	body.add_child(melee_grid)
-	for mid: String in LoadoutManager.melee_weapons():
-		var mb := HudStyles.make_menu_button(melee_grid, WeaponSpecs.get_melee_short_name(mid), 28, 12)
-		mb.pressed.connect(_pick_melee.bind(mid))
-		_melee_btns[mid] = mb
-
-	_melee_stats_lbl = HudStyles.make_label("", 11, HudStyles.MENU_PALE)
-	body.add_child(_melee_stats_lbl)
-
-	var melee_skin_row := HBoxContainer.new()
-	melee_skin_row.add_theme_constant_override("separation", 6)
-	body.add_child(melee_skin_row)
-	melee_skin_row.add_child(HudStyles.make_label("近战皮肤", 12, HudStyles.MENU_PALE))
-	_melee_skin_btn = HudStyles.make_menu_button(melee_skin_row, "默认涂装", 28, 12)
-	_melee_skin_btn.pressed.connect(_cycle_melee_skin)
 
 	# Fixed Bottom Save / Equip Bar
 	var foot := HBoxContainer.new()
@@ -221,15 +198,12 @@ func open_slot(idx: int) -> void:
 	_edit_index = clampi(idx, 0, LoadoutManager.MAX_SLOTS - 1)
 	_draft = _manager.get_slot(_edit_index)
 	_dirty = false
-	_preview_mode = "primary"
+	_preview_secondary = false
 	_sync_ui()
 	_emit_preview()
 
 func set_preview_weapon_slot(show_secondary: bool) -> void:
-	set_preview_weapon_mode("secondary" if show_secondary else "primary")
-
-func set_preview_weapon_mode(mode: String) -> void:
-	_preview_mode = mode
+	_preview_secondary = show_secondary
 	_emit_preview()
 
 func _select_slot(idx: int) -> void:
@@ -252,7 +226,7 @@ func _on_mobility_changed(v: float) -> void:
 func _pick_primary(gid: String) -> void:
 	_draft["primary"] = gid
 	_draft["primary_skin"] = Skins.validate_weapon_skin(gid, _draft.get("primary_skin", ""))
-	_preview_mode = "primary"
+	_preview_secondary = false
 	_mark_dirty()
 	_sync_ui()
 	_emit_preview()
@@ -268,7 +242,7 @@ func _cycle_primary_skin() -> void:
 			break
 	var next_skin := String(list[(idx + 1) % list.size()].id)
 	_draft["primary_skin"] = next_skin
-	_preview_mode = "primary"
+	_preview_secondary = false
 	if list.size() > 1:
 		_mark_dirty()
 	_sync_ui()
@@ -283,7 +257,7 @@ func _pick_optic(oid: String) -> void:
 func _pick_secondary(gid: String) -> void:
 	_draft["secondary"] = gid
 	_draft["secondary_skin"] = Skins.validate_weapon_skin(gid, _draft.get("secondary_skin", ""))
-	_preview_mode = "secondary"
+	_preview_secondary = true
 	_mark_dirty()
 	_sync_ui()
 	_emit_preview()
@@ -299,32 +273,7 @@ func _cycle_secondary_skin() -> void:
 			break
 	var next_skin := String(list[(idx + 1) % list.size()].id)
 	_draft["secondary_skin"] = next_skin
-	_preview_mode = "secondary"
-	if list.size() > 1:
-		_mark_dirty()
-	_sync_ui()
-	_emit_preview()
-
-func _pick_melee(mid: String) -> void:
-	_draft["melee"] = WeaponSpecs.resolve_melee_id(mid)
-	_draft["melee_skin"] = Skins.validate_weapon_skin(mid, _draft.get("melee_skin", ""))
-	_preview_mode = "melee"
-	_mark_dirty()
-	_sync_ui()
-	_emit_preview()
-
-func _cycle_melee_skin() -> void:
-	var mid := String(_draft.get("melee", WeaponSpecs.DEFAULT_MELEE))
-	var list := Skins.get_skins_for_weapon(mid)
-	var cur := String(_draft.get("melee_skin", ""))
-	var idx := 0
-	for i: int in list.size():
-		if String(list[i].id) == cur:
-			idx = i
-			break
-	var next_skin := String(list[(idx + 1) % list.size()].id)
-	_draft["melee_skin"] = next_skin
-	_preview_mode = "melee"
+	_preview_secondary = true
 	if list.size() > 1:
 		_mark_dirty()
 	_sync_ui()
@@ -362,14 +311,8 @@ func _mark_dirty() -> void:
 func _emit_preview() -> void:
 	var default_hero := String(Roster.NAMES.keys()[0])
 	var hero_id := String(_draft.get("hero", default_hero))
-	var gun_id := String(_draft.get("primary", WeaponSpecs.DEFAULT_GUN))
-	var skin_id := String(_draft.get("primary_skin", Skins.DEFAULT_WEAPON_SKIN))
-	if _preview_mode == "secondary":
-		gun_id = String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY))
-		skin_id = String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN))
-	elif _preview_mode == "melee":
-		gun_id = String(_draft.get("melee", WeaponSpecs.DEFAULT_MELEE))
-		skin_id = String(_draft.get("melee_skin", Skins.DEFAULT_WEAPON_SKIN))
+	var gun_id := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY)) if _preview_secondary else String(_draft.get("primary", WeaponSpecs.DEFAULT_GUN))
+	var skin_id := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN)) if _preview_secondary else String(_draft.get("primary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var optic_id := String(_draft.get("optic_1x", Skins.DEFAULT_OPTIC_1X))
 	preview_changed.emit(hero_id, gun_id, skin_id, optic_id)
 
@@ -417,24 +360,18 @@ func _sync_ui() -> void:
 	var sec := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY))
 	for gid: String in _secondary_btns.keys():
 		HudStyles.style_menu_button(_secondary_btns[gid] as Button, gid == sec, false, 8)
-	_sec_stats_lbl.text = _format_weapon_stats(sec)
+	if WeaponSpecs.is_melee_weapon(sec):
+		var ms := WeaponSpecs.get_melee_stats(sec)
+		_sec_stats_lbl.text = "近战武器 · 连斩 %d/%d/%d · 旋风 %d · 空斩 %d · 飞扑 %d · 下砸 %d · 射程 %.2fm" % [
+			int(ms.damage_1), int(ms.damage_2), int(ms.damage_3),
+			int(ms.damage_spin), int(ms.damage_air), int(ms.damage_wall), int(ms.damage_slam), float(ms.reach)
+		]
+	else:
+		_sec_stats_lbl.text = _format_weapon_stats(sec) + "\n未携近战：按 E 改用枪托近战 (50伤 · 0.5×范围 · 2.0×僵直 · 短空移)"
 	var sec_skin := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var sec_skins := Skins.get_skins_for_weapon(sec)
 	_sec_skin_btn.text = "%s%s" % [Skins.get_weapon_skin_name(sec, sec_skin), ("  (%d款 · 点击切换)" % sec_skins.size()) if sec_skins.size() > 1 else ""]
 	HudStyles.style_menu_button(_sec_skin_btn, sec_skins.size() > 1, false, 8)
-
-	var mel := String(_draft.get("melee", WeaponSpecs.DEFAULT_MELEE))
-	for mid: String in _melee_btns.keys():
-		HudStyles.style_menu_button(_melee_btns[mid] as Button, mid == mel, false, 8)
-	var ms := WeaponSpecs.get_melee_stats(mel)
-	_melee_stats_lbl.text = "连斩 %d/%d/%d · 旋风 %d · 空斩 %d · 飞扑 %d · 下砸 %d · 射程 %.2fm" % [
-		int(ms.damage_1), int(ms.damage_2), int(ms.damage_3),
-		int(ms.damage_spin), int(ms.damage_air), int(ms.damage_wall), int(ms.damage_slam), float(ms.reach)
-	]
-	var mel_skin := String(_draft.get("melee_skin", Skins.DEFAULT_WEAPON_SKIN))
-	var mel_skins := Skins.get_skins_for_weapon(mel)
-	_melee_skin_btn.text = "%s%s" % [Skins.get_weapon_skin_name(mel, mel_skin), ("  (%d款 · 点击切换)" % mel_skins.size()) if mel_skins.size() > 1 else ""]
-	HudStyles.style_menu_button(_melee_skin_btn, mel_skins.size() > 1, false, 8)
 
 	if not _dirty:
 		var is_active := _manager != null and _edit_index == _manager.active_index

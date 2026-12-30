@@ -81,6 +81,18 @@ const COMBAT_LABELS := {
 	"MELEE_SLAM_RECOVERY": "SLAM IMPACT · 震地冲击",
 }
 
+const GUN_BUTT_LABELS := {
+	"MELEE_1": "GUN BUTT · 枪托砸击",
+	"MELEE_2": "GUN BUTT · 反手枪托",
+	"MELEE_3": "GUN BUTT · 重推撞击",
+	"MELEE_SPIN": "BUTT SWEEP · 滑铲枪托扫",
+	"MELEE_AIR": "AIR BUTT · 空中枪托",
+	"MELEE_AIR_2": "AIR BUTT · 空中反砸",
+	"MELEE_WALL": "WALL BASH · 贴墙枪托撞",
+	"MELEE_SLAM_DIVE": "BUTT SLAM · 枪托砸地",
+	"MELEE_SLAM_RECOVERY": "SLAM STIFF · 枪托硬直",
+}
+
 static func make_pill_style(
 	bg: Color = GLASS_BG,
 	border_col: Color = GLASS_BORDER,

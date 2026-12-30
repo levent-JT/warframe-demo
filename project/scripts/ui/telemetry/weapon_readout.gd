@@ -1,6 +1,7 @@
 extends RefCounted
 
 var _weapon := ""
+var _secondary := ""
 var _boost := -1
 var _stacks := -1
 var _extra_tag := ""
@@ -32,8 +33,9 @@ func update(player: PlayerController) -> void:
 	elif WeaponSpecs.is_smart_aim(player.selected_gun) and cs.smart_lock_target != null:
 		extra_tag = "锁定 %.0fm" % cs.smart_lock_dist
 
-	if _weapon != player.selected_gun or _boost != boost or _stacks != stacks or _extra_tag != extra_tag:
+	if _weapon != player.selected_gun or _secondary != cs.secondary_gun or _boost != boost or _stacks != stacks or _extra_tag != extra_tag:
 		_weapon = player.selected_gun
+		_secondary = cs.secondary_gun
 		_boost = boost
 		_stacks = stacks
 		_extra_tag = extra_tag
@@ -45,7 +47,7 @@ func update(player: PlayerController) -> void:
 			var is_pri := (_weapon == cs.primary_gun)
 			var key_lbl := player.keybinds.get_short_label("weapon_1" if is_pri else "weapon_2")
 			var holstered_id := cs.secondary_gun if is_pri else cs.primary_gun
-			var holstered_name := String(WeaponSpecs.STATS[holstered_id].title).get_slice(" ", 0)
+			var holstered_name := LoadoutManager.secondary_short_name(holstered_id) if is_pri else String(WeaponSpecs.STATS[holstered_id].title).get_slice(" ", 0)
 			_lbl_gun_name.text = "[%s] %s  ·  备: %s" % [key_lbl, WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), holstered_name]
 		else:
 			var slot := WeaponSpecs.GUN_ORDER.find(_weapon) + 1
@@ -72,11 +74,14 @@ func update(player: PlayerController) -> void:
 	if reload >= 0:
 		var prog := 1.0 - player.reload_timer / maxf(0.01, player.reload_duration)
 		_reload_bar_fill.size.x = 166.0 * clampf(prog, 0.0, 1.0)
+	var melee_active := (player.active_weapon == "blade") or (player.combat != "NONE" and WeaponSpecs.is_gun_butt(player.selected_melee))
 	_card_rifle.modulate.a = 1.0 if player.active_weapon == "rifle" else 0.76
-	_card_blade.modulate.a = 1.0 if player.active_weapon == "blade" else 0.76
+	_card_blade.modulate.a = 1.0 if melee_active else 0.72
 	if _melee_id != player.selected_melee and _lbl_blade_name:
 		_melee_id = player.selected_melee
 		_lbl_blade_name.text = WeaponSpecs.get_melee_short_name(_melee_id)
+		var is_butt := WeaponSpecs.is_gun_butt(_melee_id)
+		_lbl_blade_name.add_theme_color_override("font_color", HudStyles.TEXT_SOFT if is_butt else HudStyles.TEXT_PRIMARY)
 
 func setup(parent: Control) -> void:
 	var br := HBoxContainer.new()

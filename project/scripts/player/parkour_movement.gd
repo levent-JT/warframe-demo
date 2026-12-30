@@ -359,7 +359,9 @@ func execute_locomotion(
 	combat_state: String,
 	slam_dive_dir: Vector3,
 	jump_kick_cb: Callable,
-	slam_in_windup: bool = false
+	slam_in_windup: bool = false,
+	slam_dive_speed: float = 36.0,
+	slam_min_vy: float = -26.0
 ) -> void:
 	if hard_land_timer > 0.0 and crouch_held:
 		hard_land_timer = 0.0
@@ -377,7 +379,7 @@ func execute_locomotion(
 		if slam_in_windup:
 			_body.velocity.y = maxf(_body.velocity.y - _config.gravity * 0.18 * dt, -2.0)
 		else:
-			_body.velocity = MeleeCombat.dive_velocity(slam_dive_dir)
+			_body.velocity = MeleeCombat.dive_velocity(slam_dive_dir, slam_dive_speed, slam_min_vy)
 		locomotion = "AIR"
 	elif mantle.active:
 		locomotion = "MANTLE"

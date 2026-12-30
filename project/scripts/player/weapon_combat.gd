@@ -113,6 +113,7 @@ func setup(
 
 	ballistics.setup(sfx, vm, cam_rig, shot_ray)
 	melee.setup(body, sfx, cam_rig)
+	melee.selected_melee = LoadoutManager.resolve_melee_for_secondary(secondary_gun)
 
 	ballistics.hit_confirmed.connect(hit_confirmed.emit)
 	ballistics.shot_fired.connect(shot_fired.emit)
@@ -184,10 +185,13 @@ func clear_melee_started() -> void:
 func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary: bool = true) -> void:
 	if WeaponSpecs.STATS.has(pri):
 		primary_gun = pri
-	if WeaponSpecs.STATS.has(sec):
+	if WeaponSpecs.STATS.has(sec) or WeaponSpecs.is_melee_weapon(sec):
 		secondary_gun = sec
+	selected_melee = LoadoutManager.resolve_melee_for_secondary(secondary_gun)
 	restrict_loadout = restrict
-	if equip_primary or (restrict_loadout and selected_gun != primary_gun and selected_gun != secondary_gun):
+	var sec_is_gun := WeaponSpecs.STATS.has(secondary_gun)
+	var current_allowed := selected_gun == primary_gun or (sec_is_gun and selected_gun == secondary_gun)
+	if equip_primary or (restrict_loadout and not current_allowed):
 		reload_timer = 0.0
 		overdrive = 0.0
 		knell_stacks = 0
@@ -199,19 +203,42 @@ func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary
 		_fill_magazines()
 		ballistics.reset_spray()
 
+func equip_melee_slot() -> void:
+	if not WeaponSpecs.is_melee_weapon(secondary_gun):
+		return
+	if melee.combat != "NONE":
+		_cancel_cb.call("WEAPON SWAP")
+	if reload_timer > 0.0:
+		reload_timer = 0.0
+		_emit_cancel_cb.call("RELOAD", "SWAP")
+	clear_trigger_queue()
+	clear_smart_lock()
+	if active_weapon != "blade":
+		active_weapon = "blade"
+		_audio.play("weapon_swap", -7.0, 1.12)
+
 func select_slot_index(slot_idx: int) -> void:
 	if restrict_loadout:
 		if slot_idx == 0:
 			switch_gun(primary_gun)
 		elif slot_idx == 1:
-			switch_gun(secondary_gun)
+			if WeaponSpecs.is_melee_weapon(secondary_gun):
+				equip_melee_slot()
+			else:
+				switch_gun(secondary_gun)
 		return
 	if slot_idx >= 0 and slot_idx < WeaponSpecs.GUN_ORDER.size():
 		switch_gun(WeaponSpecs.GUN_ORDER[slot_idx])
 
 func cycle_gun(delta_i: int) -> void:
 	if restrict_loadout:
-		switch_gun(secondary_gun if selected_gun == primary_gun else primary_gun)
+		if WeaponSpecs.is_melee_weapon(secondary_gun):
+			if active_weapon == "blade":
+				switch_gun(primary_gun)
+			else:
+				equip_melee_slot()
+		else:
+			switch_gun(secondary_gun if selected_gun == primary_gun else primary_gun)
 		return
 	var order := WeaponSpecs.GUN_ORDER
 	var idx: int = order.find(selected_gun)
@@ -225,16 +252,19 @@ func switch_gun(target_gun: String) -> void:
 	if reload_timer > 0.0:
 		reload_timer = 0.0
 		_emit_cancel_cb.call("RELOAD", "SWAP")
+	var was_blade := active_weapon == "blade"
 	active_weapon = "rifle"
-	if selected_gun != target_gun:
+	if selected_gun != target_gun or was_blade:
+		var changed_gun := selected_gun != target_gun
 		selected_gun = target_gun
 		clear_trigger_queue()
 		clear_smart_lock()
-		overdrive = 0.0
-		knell_stacks = 0
-		_bolt_audio_timer = -1.0
-		ballistics.reset_spray()
-		shoot_cooldown = 0.18
+		if changed_gun:
+			overdrive = 0.0
+			knell_stacks = 0
+			_bolt_audio_timer = -1.0
+			ballistics.reset_spray()
+		shoot_cooldown = 0.18 if changed_gun else 0.08
 		_viewmodel.trigger_gun_swap()
 		_audio.play("weapon_swap", -7.0)
 
@@ -414,7 +444,7 @@ func try_start_melee(
 	clear_trigger_queue()
 	clear_smart_lock()
 	_fire_rearm_required = true
-	active_weapon = "blade"
+	active_weapon = "rifle" if WeaponSpecs.is_gun_butt(selected_melee) else "blade"
 	melee.start_melee(wish_dir, grounded, locomotion, crouching, wall_action, wall_normal, clear_move_state_cb)
 	return true
 

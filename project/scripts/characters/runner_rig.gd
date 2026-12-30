@@ -317,7 +317,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	compression = clampf(_motion.landing.x,0.0,0.157)*(1.0-dive)*(1.0-air)
 	ads = p.ads_blend
 	var displayed := weapon.transform
-	var active_id := p.selected_melee if p.active_weapon == "blade" else p.selected_gun
+	var active_id := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	pose(dt,_facing_yaw,p.pitch,p.velocity,active_id,p.recoil_kick)
 	weapon.transform = displayed
 	if _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
@@ -326,7 +326,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_cycle = false
 
 func update_player(p: PlayerController, dt: float) -> void:
-	var gun := p.selected_melee if p.active_weapon=="blade" else p.selected_gun
+	var gun := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	if grip != gun and not preview and _sampled:
 		# A render-clock trigger can interrupt a sampled blade pose between ticks.
 		_sampled = false

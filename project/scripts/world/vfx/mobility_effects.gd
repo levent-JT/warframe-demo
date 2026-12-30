@@ -187,12 +187,14 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -
 	var slot := _slash_pool[index]
 	var node: MeshInstance3D = slot["node"]
 	var mat: ShaderMaterial = slot["mat"]
+	var is_butt := kind.begins_with("BUTT_")
+	var base_kind := kind.substr(5) if is_butt else kind
 	var tilt := Basis.IDENTITY
 	var flip := 1.0
 	var sc := Vector3(1.12, 1.0, 1.12)
 	var dur := 0.22
 	var spin_r := 0.0
-	match kind:
+	match base_kind:
 		"MELEE_1":
 			tilt = Basis.from_euler(Vector3(0.18, 0.0, -0.48))
 		"MELEE_2":
@@ -218,17 +220,21 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -
 			tilt = Basis.from_euler(Vector3(0.0, 0.0, 0.22))
 			sc = Vector3(1.32, 1.0, 1.85)
 			dur = 0.28
+	if is_butt:
+		sc *= Vector3(0.52, 0.72, 0.52)
+		dur *= 1.15
 	node.transform = Transform3D(basis * tilt, pos)
 	node.scale = sc * 0.85
 	node.visible = true
 	mat.set_shader_parameter("slash_color", Color(color.r, color.g, color.b, 1.0))
 	mat.set_shader_parameter("flip_dir", flip)
 	mat.set_shader_parameter("slash_progress", 0.0)
-	mat.set_shader_parameter("slash_alpha", 0.92)
+	mat.set_shader_parameter("slash_alpha", 0.58 if is_butt else 0.92)
 	_slashes_active.life[index] = dur
 	_slashes_active.duration[index] = dur
 	slot["base_scale"] = sc
 	slot["spin_rate"] = spin_r
+	slot["peak_alpha"] = 0.62 if is_butt else 0.95
 
 func spawn_ring(pos: Vector3, axis: Vector3, is_crimson: bool, duration: float, max_scale: float) -> void:
 	var index := _rings_active.acquire()
@@ -277,7 +283,7 @@ func advance(dt: float) -> void:
 		var prog := 1.0 - (life / maxf(0.001, _slashes_active.duration[index]))
 		var mat: ShaderMaterial = s["mat"]
 		mat.set_shader_parameter("slash_progress", prog)
-		mat.set_shader_parameter("slash_alpha", sin(PI * clampf(prog, 0.0, 1.0)) * 0.95)
+		mat.set_shader_parameter("slash_alpha", sin(PI * clampf(prog, 0.0, 1.0)) * float(s.get("peak_alpha", 0.95)))
 		var bs: Vector3 = s["base_scale"]
 		node.scale = bs * lerpf(0.84, 1.16, prog)
 		var sr: float = float(s["spin_rate"])

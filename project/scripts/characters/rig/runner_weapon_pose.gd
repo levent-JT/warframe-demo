@@ -120,6 +120,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		support = Vector3(-0.041, -0.019, 0.13)
 	var pivot := _bones[0].origin
 	var is_blade := WeaponSpecs.is_melee(grip)
+	var butt_w := 0.0 if (is_blade or preview) else m.melee_weight.x * (1.0 - dodge_w) * (1.0 - _launch)
 	var melee_left_hand := Vector3.ZERO
 	var melee_left_basis := torso
 	var use_melee_left := false
@@ -280,12 +281,73 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			var hl_aim := root * Basis.from_euler(Vector3(-0.28, 0.22, -0.18))
 			var hl_pos := pivot + root * Vector3(0.34, 0.16, -0.22) - hl_aim * rear
 			weapon.transform = weapon.transform.interpolate_with(Transform3D(hl_aim, hl_pos), hl_w)
+		if butt_w > 0.01:
+			# Heavy two-handed Gun-Butt Melee choreography while holding the real firearm!
+			var mk := m.melee_kind
+			var mp_m := m.melee_phase
+			var t_sw := smoothstep(0.06, 0.52, mp_m)
+			var t_ret := smoothstep(0.76, 1.0, mp_m)
+			var act := butt_w * (1.0 - t_ret * 0.65)
+			var gb_rot := weapon.basis
+			var gb_hand := weapon.transform * rear
+			var gb_w := act
+			match mk:
+				"MELEE_1", "MELEE_AIR":
+					var p0 := shoulders + root * Vector3(0.32, 0.04, -0.18)
+					var p1 := shoulders + root * Vector3(-0.24, -0.10, -0.44)
+					var arc_m := root * Vector3(0.04, -0.02, -0.18) * sin(PI * t_sw)
+					var r0 := root * Basis.from_euler(Vector3(0.28, -0.95, 0.35))
+					var r1 := root * Basis.from_euler(Vector3(-0.24, 1.42, -0.58))
+					gb_hand = p0.lerp(p1, t_sw) + arc_m
+					gb_rot = r0.slerp(r1, t_sw)
+				"MELEE_2", "MELEE_AIR_2":
+					var p0 := shoulders + root * Vector3(-0.26, -0.12, -0.34)
+					var p1 := shoulders + root * Vector3(0.38, 0.08, -0.34)
+					var arc_m := root * Vector3(0.0, 0.02, -0.16) * sin(PI * t_sw)
+					var r0 := root * Basis.from_euler(Vector3(-0.22, 1.38, -0.48))
+					var r1 := root * Basis.from_euler(Vector3(0.26, -1.05, 0.42))
+					gb_hand = p0.lerp(p1, t_sw) + arc_m
+					gb_rot = r0.slerp(r1, t_sw)
+				"MELEE_3":
+					var coil_t := smoothstep(0.0, 0.24, mp_m)
+					var thrust_t := smoothstep(0.20, 0.56, mp_m)
+					var p_coil := shoulders + root * Vector3(0.18, -0.10, -0.06)
+					var p_end := shoulders + root * Vector3(0.06, -0.04, -0.54)
+					gb_hand = gb_hand.lerp(p_coil, coil_t).lerp(p_end, thrust_t)
+					gb_rot = root * Basis.from_euler(Vector3(0.10, 1.28, -0.22))
+				"MELEE_SPIN":
+					gb_hand = shoulders + torso * Vector3(0.36, -0.16, -0.28)
+					gb_rot = torso * Basis.from_euler(Vector3(0.04, -0.95, 0.26))
+					gb_w = butt_w
+				"MELEE_WALL":
+					gb_hand = shoulders + root * Vector3(0.10, -0.04, -0.48)
+					gb_rot = root * Basis.from_euler(Vector3(m.wall_attack_pitch * 0.42, 1.18, -0.25))
+					gb_w = wall_atk_w
+				"MELEE_SLAM_DIVE":
+					var wu := m.slam_windup
+					var p_up := shoulders + root * Vector3(0.10, 0.40, -0.14)
+					var p_dn := shoulders + root * Vector3(0.12, -0.22, -0.44)
+					var r_up := root * Basis.from_euler(Vector3(1.12, 0.35, -0.18))
+					var r_dn := root * Basis.from_euler(Vector3(-1.36, 0.22, -0.14))
+					gb_hand = p_dn.lerp(p_up, wu)
+					gb_rot = r_dn.slerp(r_up, wu)
+					gb_w = slam_dive_w
+				"MELEE_SLAM_RECOVERY":
+					var rec_hold := 1.0 - smoothstep(0.48, 0.96, m.slam_recover_prog)
+					gb_hand = Vector3(0.14, 0.34, -0.32)
+					gb_rot = root * Basis.from_euler(Vector3(-1.38, 0.26, -0.16))
+					gb_w = slam_rec_w * rec_hold
+				_:
+					gb_w = 0.0
+			if gb_w > 0.001:
+				weapon.transform = weapon.transform.interpolate_with(Transform3D(gb_rot, gb_hand - gb_rot * rear), gb_w)
 		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
 		if wall_weight>.001: _clear_wall_gun(rig, rear,wall_weight)
 		aim = weapon.basis
 	rig._offhand = 0.0
 	if _cycle and not is_blade:
 		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap+vault_w+hl_w+dj_tuck))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
+		held = maxf(held, butt_w * (1.0 - reload) * (1.0 - swap) * (1.0 - vault_w) * (1.0 - m.wall_latch))
 		if held>0.:
 			rig._foregrip = support
 			rig._offhand = held
@@ -319,13 +381,13 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			var goal := shoulders+root*run_hand.lerp(spread,air)
 			# Bullet Jump: pull free arm sleekly tight along upper chest/lead shoulder (no outstretched antenna arm!)
 			goal = goal.lerp(shoulders+root*Vector3(-0.15, 0.16, -0.26), _launch)
-			var open := lerpf(free,1.0,_launch) * (1.0 - (m.melee_weight.x if is_blade else 0.0))
+			var open := lerpf(free,1.0,_launch) * (1.0 - (m.melee_weight.x if is_blade else butt_w))
 			hand = hand.lerp(goal,open)
 			hand += root*Vector3(-0.14,0.025,-0.14)*(4.0*open*(1.0-open))
 			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+1.25*_launch,0.24-0.22*pump,-0.16-0.14*pump))
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
-			# Ground Slide off-hand balance sweep (when not ADS/reloading)
-			var slide_arm_w := dive * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch)
+			# Ground Slide off-hand balance sweep (when not ADS/reloading/gun-butt melee)
+			var slide_arm_w := dive * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
 			if slide_arm_w > 0.001:
 				var sl_hand := shoulders + root * Vector3(-0.36, -0.32, 0.22)
 				hand = hand.lerp(sl_hand, slide_arm_w)
@@ -371,7 +433,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			var sprint_pole := root*Vector3(-0.32,-0.82,0.48)
 			pole = pole.lerp(sprint_pole,free*(1.0-air))
 		if i==0 and not is_blade:
-			var hold_w := (1.0-free)*(1.0-reload)*(1.0-dodge_w)*(1.0-_launch)*(1.0-vault_w)*(1.0-hl_w)*(1.0-dj_tuck)
+			var hold_w := (1.0-free*(1.0-butt_w))*(1.0-reload)*(1.0-dodge_w)*(1.0-_launch)*(1.0-vault_w)*(1.0-hl_w)*(1.0-dj_tuck)
 			var clear_pole := (aim*Vector3(-0.78,-0.72,-0.12)+root*Vector3(-0.34,-0.52,0.06)).normalized()
 			pole = pole.normalized().lerp(clear_pole,0.68*hold_w)
 		if i==0:

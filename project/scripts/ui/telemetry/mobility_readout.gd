@@ -36,11 +36,15 @@ func update(player: PlayerController) -> void:
 		elif player.roll_kind.begins_with("SIDE_"):
 			loco_label = "SIDE_ROLL"
 	var state := player.combat if player.combat != "NONE" else ("RELOAD" if player.reload_timer>0.0 else loco_label)
-	if _state != state:
-		_state = state
+	var state_key := (state + "_BUTT") if (player.combat != "NONE" and WeaponSpecs.is_gun_butt(player.selected_melee)) else state
+	if _state != state_key:
+		_state = state_key
 		var st_col := HudStyles.ACCENT_GOLD
 		if player.combat != "NONE":
-			_lbl_state.text = str(HudStyles.COMBAT_LABELS.get(state,state))
+			var tbl := HudStyles.GUN_BUTT_LABELS if WeaponSpecs.is_gun_butt(player.selected_melee) else HudStyles.COMBAT_LABELS
+			_lbl_state.text = str(tbl.get(state, state))
+			if WeaponSpecs.is_gun_butt(player.selected_melee):
+				st_col = HudStyles.TEXT_SOFT
 		elif state == "RELOAD":
 			_lbl_state.text = "RELOADING · 换弹中"
 		elif HudStyles.STATE_INFO.has(state):

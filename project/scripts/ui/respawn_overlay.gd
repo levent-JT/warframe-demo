@@ -154,7 +154,7 @@ func _refresh_cards() -> void:
 		var hero_n := String(Roster.NAMES.get(s.hero, s.hero))
 		var hp := LoadoutManager.health_for_mobility(float(s.mobility))
 		var pri_n := String(WeaponSpecs.STATS[s.primary].title).get_slice(" ", 0)
-		var sec_n := String(WeaponSpecs.STATS[s.secondary].title).get_slice(" ", 0)
+		var sec_n := LoadoutManager.secondary_short_name(String(s.secondary))
 		var key_tag := "0" if i == 9 else str(i + 1)
 		_card_btns[i].text = "[%s] %s\n     %s · %.1f×(%d血) · %s / %s" % [key_tag, String(s.name), hero_n, float(s.mobility), hp, pri_n, sec_n]
 		HudStyles.style_menu_button(_card_btns[i], i == _selected_idx, false, 10)
@@ -164,9 +164,10 @@ func _refresh_cards() -> void:
 	var hp_c := LoadoutManager.health_for_mobility(float(cur.mobility))
 	var p_name := String(WeaponSpecs.STATS[cur.primary].title).get_slice(" ", 0)
 	var p_skin := Skins.get_weapon_skin_name(String(cur.primary), String(cur.primary_skin))
-	var s_name := String(WeaponSpecs.STATS[cur.secondary].title).get_slice(" ", 0)
-	var s_skin := Skins.get_weapon_skin_name(String(cur.secondary), String(cur.secondary_skin))
-	var m_name := WeaponSpecs.get_melee_short_name(String(cur.get("melee", WeaponSpecs.DEFAULT_MELEE)))
-	_lbl_detail.text = "已选方案：%s  |  角色：%s  |  机动 %.1f×（生命 %d + 护盾 100）\n主武器：%s [%s]   ·   副武器：%s [%s]   ·   近战：%s" % [
-		String(cur.name), h_name, float(cur.mobility), hp_c, p_name, p_skin, s_name, s_skin, m_name
+	var sec_id := String(cur.secondary)
+	var s_name := LoadoutManager.secondary_short_name(sec_id)
+	var s_skin := Skins.get_weapon_skin_name(sec_id, String(cur.secondary_skin))
+	var sec_role := "近战" if WeaponSpecs.is_melee_weapon(sec_id) else "手枪 · E=枪托"
+	_lbl_detail.text = "已选方案：%s  |  角色：%s  |  机动 %.1f×（生命 %d + 护盾 100）\n主武器：%s [%s]   ·   副武器：%s [%s] (%s)" % [
+		String(cur.name), h_name, float(cur.mobility), hp_c, p_name, p_skin, s_name, s_skin, sec_role
 	]

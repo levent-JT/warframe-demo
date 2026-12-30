@@ -349,7 +349,7 @@ func update_physics_feel(
 
 	if not aim_held:
 		_ads_repress_required = false
-	var ads_blocked := locomotion == "ROLL" or locomotion == "BULLET_JUMP"
+	var ads_blocked := locomotion == "ROLL" or locomotion == "BULLET_JUMP" or combat != "NONE"
 	var target_ads := 1.0 if (aim_held and not _ads_repress_required and not ads_blocked and active_weapon == "rifle" and reload_timer <= 0.0) else 0.0
 	var start_ads := _ads_progress
 	var duration := WeaponSpecs.ads_duration(selected_gun)

@@ -412,7 +412,8 @@ func _physics_process(dt: float) -> void:
 
 	movement.execute_locomotion(
 		dt, wish_dir, grounded, crouch_held, aim_held, combat_sys.combat,
-		combat_sys.slam_dive_dir, _on_jump_kick, combat_sys.melee.is_slam_windup()
+		combat_sys.slam_dive_dir, _on_jump_kick, combat_sys.melee.is_slam_windup(),
+		combat_sys.melee.get_slam_dive_speed(), combat_sys.melee.get_slam_min_vy()
 	)
 
 	var melee_hitstop: float = combat_sys.update_combat(dt)
@@ -439,7 +440,7 @@ func _physics_process(dt: float) -> void:
 	audio.update_continuous(is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)
 
 func scoped() -> bool:
-	return active_weapon == "rifle" and WeaponSpecs.is_scoped(selected_gun) and ads_blend > 0.78
+	return active_weapon == "rifle" and combat == "NONE" and WeaponSpecs.is_scoped(selected_gun) and ads_blend > 0.78
 
 func _process(dt: float) -> void:
 	if camera == null:

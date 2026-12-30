@@ -15,6 +15,7 @@ const SMG_SIGHT = Standard.SMG_SIGHT
 const GUN_SPECS = Standard.GUN_SPECS
 const KATANA_SPEC = Standard.KATANA_SPEC
 const DEFAULT_MELEE := MeleeDefs.DEFAULT_MELEE
+const GUN_BUTT_ID := MeleeDefs.GUN_BUTT_ID
 const MELEE_ORDER := MeleeDefs.MELEE_ORDER
 const MELEE_STATS := MeleeDefs.MELEE_STATS
 
@@ -214,7 +215,15 @@ static func ads_duration(gun_id: String) -> float:
 static func is_melee(id: String) -> bool:
 	return id == "blade" or MELEE_STATS.has(id)
 
+static func is_melee_weapon(id: String) -> bool:
+	return MELEE_STATS.has(id)
+
+static func is_gun_butt(id: String) -> bool:
+	return id == GUN_BUTT_ID
+
 static func resolve_melee_id(id: String) -> String:
+	if id == GUN_BUTT_ID:
+		return GUN_BUTT_ID
 	if MELEE_STATS.has(id):
 		return id
 	return DEFAULT_MELEE
