@@ -107,9 +107,11 @@ HUD 始终保持窗口原生分辨率，第三人称自动停用独立武器视�
 
 ## 第三人称动作和战甲
 
-共享的 15 关节骨架负责动作求解。电脑对手战甲直接使用这套骨架，全部九名官方出战角色通过各自蒙皮骨架重定向。玩家动作在每秒 120 次的物理更新中求解，渲染时插值相机位置。奔跑实装全身联动动力学链（骨盆三轴波浪起伏与横向重心转移 + 180° 反相肩盆倾角平衡 + 胸盆对称反扭 + 头部自然微动稳定 + 严格对侧相锁摆臂）：常规奔跑为双手斜跨低姿八字韵律小跑（双持 0 脱手），冲刺切入单手带惯性摆枪与左臂完整 70°–108° 摆臂，瞄准或开火瞬时举枪，脚步声跟随支撑脚着地，脚底按地面高度和坡度修正。
+共享的 15 关节骨架负责动作求解，全部九名官方出战角色通过解析 2-Bone 腿部与手臂 IK 重定向（骨长零拉伸、全角色布料静置 `0.0000 mm` 零漂移）。全套移动与动作对标 **Warframe Parkour 2.0 + Conclave PvP** 逐帧重做：
+- **地面奔跑与 3P 自由面向**：非瞄准/非开火时角色身体平滑朝向行进方向并随转弯动态向心压弯，开镜/开火瞬时锁定准星；采用真实运动学步频、三关节充分伸展蹬地、正向 Trendelenburg 骨盆/肩部反相平衡、高折腿抬膝步态、无死区 `Idle → 双持低姿跑 → 单手冲刺` 平滑过渡、起跑前倾/急停制动惯性与贴地零滑步蹲走。
+- **全套跑酷逐帧动作**：地面与空中双子弹跳精准 `360°` 螺旋钻、紧凑抱膝二段跳前空翻、忍者跪滑滑铲与飞踢空中滑铲、45° 对角战术后滚/三段反弓滞空后空翻/纯横向桶滚侧翻、失重悬浮 Aim Glide、节奏蹬墙跳、左手真实撑台越顶的自动翻越 Mantle 与经典左手拍地三点跪姿重落地；所有动作与 3P 镜头支持连段无缝取消衔接。
 
-子弹跳、二段跳、空中瞄准滑翔、蹬墙跳与翻滚按 Warframe 跑酷 2.0 节拍手工调校，支持动作间无缝取消衔接。战甲网格已随项目提供：近景 `runner.res`（72,666 面）、远景 `runner_far.res`（5,816 面，电脑对手 9 m 内切近景、超过 12 m 切远景）。内衬基于 [MakeHuman Community hm08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) 的 `helper-tights`（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），外甲与程序化动作均为本项目独立制作。
+战甲网格已随项目提供：近景 `runner.res`（72,666 面）、远景 `runner_far.res`（5,816 面，电脑对手 9 m 内切近景、超过 12 m 切远景）。内衬基于 [MakeHuman Community hm08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) 的 `helper-tights`（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），外甲与程序化动作均为本项目独立制作。
 
 ## 开发与调试规范
 

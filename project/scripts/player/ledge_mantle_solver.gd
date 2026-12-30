@@ -92,7 +92,7 @@ func try_start(
 		return false
 	if combat_state == "MELEE_SLAM_DIVE":
 		return false
-	if locomotion == "WALL_LATCH" or locomotion == "ROLL" or locomotion == "HARD_LAND":
+	if locomotion == "WALL_LATCH" or locomotion == "ROLL" or locomotion == "HARD_LAND" or locomotion == "AIM_GLIDE":
 		return false
 	# Do not hijack strong upward launches in open air; however, when wall-climbing
 	# up to a rooftop lip, always catch the top-out smoothly instead of overshooting back off the wall!

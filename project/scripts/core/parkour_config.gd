@@ -60,17 +60,19 @@ var ground_friction: float = 11.4
 
 # Slide (Alt — exact Warframe Conclave scaling: speed scales 1:1, friction scales inversely!)
 var slide_boost_speed: float:
-	get: return 15.2 * mobility
+	get: return 14.8 * mobility
 var air_slide_boost_speed: float:
-	get: return 14.0 * mobility
+	get: return 13.8 * mobility
 var air_slide_boost_add: float:
-	get: return 2.4 * mobility
+	get: return 2.2 * mobility
 var slide_min_speed: float:
 	get: return 3.8 * mobility
 var slide_friction: float:
-	get: return clampf(1.32 / mobility, 0.96, 1.95)
+	get: return clampf(1.85 / mobility, 1.30, 2.70)
+var slide_floor_drag: float:
+	get: return clampf(3.8 / mobility, 2.7, 5.5)
 var slide_slope_accel: float:
-	get: return 34.0 * mobility
+	get: return 32.0 * mobility
 # Warframe slide burst internal CD prevents rapid crouch-tap speed stacking while still allowing sliding anytime.
 var slide_boost_cooldown: float = 0.50
 
@@ -97,7 +99,7 @@ var roll_air_boost: float:
 var roll_backflip_speed: float:
 	get: return 13.6 * mobility
 var roll_backflip_up_speed: float:
-	get: return 4.8 * sqrt(mobility)
+	get: return 5.4 * sqrt(mobility)
 var roll_side_speed: float:
 	get: return 14.4 * mobility
 var roll_side_up_speed: float:

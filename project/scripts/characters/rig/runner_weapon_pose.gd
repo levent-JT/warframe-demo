@@ -54,11 +54,13 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var _launch: float = rig._launch
 	var _tuck: float = rig._tuck
 	var _backflip: float = rig._backflip
-	var dodge_w: float = maxf(_tuck, _backflip)
+	var _side_roll: float = rig._side_roll
+	var dodge_w: float = maxf(_tuck, maxf(_backflip, _side_roll))
 	var _bow: float = rig._bow
 	var clock: float = rig.clock
 	var stride: float = rig.stride
 	var gait: float = rig.gait
+	var dive: float = rig.dive
 	var air: float = rig.air
 	var lift: float = rig.lift
 	var reload: float = rig.reload
@@ -67,6 +69,9 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var ads: float = rig.ads
 	var swap: float = rig.swap
 	var m := _motion
+	var vault_w := m.mantle.x
+	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var dj_tuck := m.flip_tuck * (1.0 - _launch) * (1.0 - dodge_w) * (1.0 - lift) * (1.0 - ads)
 	var torso := _bones[1].basis
 	var shoulders := _bones[1].origin+torso.y*(Plan.CLAVICLE-Plan.SPINE)
 	var pace := m.relaxed.x if _cycle else _running*gait*(1.0-ads)
@@ -119,55 +124,67 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		weapon.transform = Transform3D(aim,stock-aim*Vector3(0,0.056,0.358))
 		# Tactical low-ready two-handed jog during RUN (non-aiming/non-firing):
 		# couples rifle & arms into a rhythmic figure-8 stride sway + vertical footstrike weight bob
-		# while keeping both hands locked on grip/foregrip.
+		# while keeping both hands locked on grip/foregrip (bows stay vertical!).
 		var jog_w := (m.jog.x if _cycle else 0.0)*(1.0-free)*(1.0-reload)*(1.0-lift)*(1.0-m.wall_latch)*(1.0-dodge_w)*(1.0-_launch)*(1.0-swap)*(1.0-ads)*(0.0 if preview else 1.0)
 		if jog_w>0.001:
-			var bow_scale := 0.45 if WeaponSpecs.is_pistol(grip) else 1.0
+			var weapon_scale := 0.25 if WeaponSpecs.is_bow(grip) else (0.45 if WeaponSpecs.is_pistol(grip) else 1.0)
 			var jog_aim := root*Basis.from_euler(Vector3(
-				pitch*0.55+(-0.28+0.048*pump-0.036*pulse)*bow_scale,
-				(0.66+0.078*pump)*bow_scale,
-				(-0.14+0.052*pump)*bow_scale))
+				pitch*0.50+(-0.30+0.062*pump-0.044*pulse)*weapon_scale,
+				(0.62+0.095*pump)*weapon_scale,
+				(-0.14+0.060*pump)*weapon_scale))
 			var jog_stock := stock+root*Vector3(
-				(0.014-0.024*pump)*bow_scale,
-				(-0.218-0.026*pulse+0.016*absf(pump))*bow_scale,
-				(-0.042+0.026*pump)*bow_scale)
+				(0.016-0.032*pump)*weapon_scale,
+				(-0.205-0.036*pulse+0.022*absf(pump))*weapon_scale,
+				(-0.048+0.034*pump)*weapon_scale)
 			var low_ready := Transform3D(jog_aim,jog_stock-jog_aim*Vector3(0,0.056,0.358))
 			weapon.transform = weapon.transform.interpolate_with(low_ready,jog_w)
-		# Weighty contralateral Warframe-style one-handed athletic sprint carry:
-		# right arm drives forward on left footstrike (pump=-1) and sweeps back on right footstrike (pump=+1).
+		# Athletic Warframe one-handed sprint carry:
+		# holds firearm securely at rib-to-hip height (85-110 deg bent elbow, zero sagging arm or stock clipping),
+		# pumping contralaterally opposite the left arm!
 		var weight := m.wrist_load.x
 		var ready := root*Basis.from_euler(Vector3(
-			-0.34-0.14*pump-0.055*pulse+0.12*air-0.34*weight,
-			0.08+0.10*pump+0.48*m.carry_turn.x,-0.10-0.08*pump))
+			-0.30-0.11*pump-0.048*pulse+0.10*air-0.28*weight,
+			0.16+0.08*pump+0.42*m.carry_turn.x,-0.14-0.06*pump))
 		var carry := shoulders+root*Vector3(
-			0.268-0.026*pump+0.014*pulse,
-			-0.425-0.032*pump+0.036*pump*pump-0.024*pulse-0.10*weight,
-			-0.185+pump*0.135-0.12*weight)
+			0.255-0.022*pump+0.012*pulse,
+			-0.345-0.024*pump+0.048*pump*pump-0.020*pulse-0.08*weight,
+			-0.160+pump*0.155-0.10*weight)
 		var loose := Transform3D(ready,carry-ready*rear)
 		weapon.transform = weapon.transform.interpolate_with(loose,free)
-		# Keep the long axis of the weapon close to the body in a twist.
-		var stream := root*Basis.from_euler(Vector3(1.48,0.055,-0.12))
-		var tucked := pivot+root*Vector3(0.263,0.255,-0.176)
+		# Bullet Jump: streamline firearm flush against right ribcage along corkscrew axis!
+		var stream := root*Basis.from_euler(Vector3(1.38,0.12,-0.16))
+		var tucked := pivot+root*Vector3(0.24,0.22,-0.16)
 		weapon.transform = weapon.transform.interpolate_with(Transform3D(stream,tucked-stream*rear),_launch)
-		# Clear the knee path before folding the torso. Stow the long axis
-		# alongside the dominant arm; the free forearm guards the face.
-		var cradle := root*Basis.from_euler(Vector3(-0.72,-0.51,-0.33))
-		var across := pivot+root*Vector3(0.418,0.193,-0.296)-cradle*rear
+		# Double Jump compact tuck: draw firearm cleanly beside right flank during somersault!
+		if dj_tuck > 0.001:
+			var dj_aim := root * Basis.from_euler(Vector3(-0.55, -0.35, -0.25))
+			var dj_pos := pivot + root * Vector3(0.32, 0.22, -0.26) - dj_aim * rear
+			weapon.transform = weapon.transform.interpolate_with(Transform3D(dj_aim, dj_pos), dj_tuck)
+		# Forward Roll: clean diagonal stow beside right thigh (zero crushed 165-deg elbow!)
+		var cradle := root*Basis.from_euler(Vector3(-0.56,-0.34,-0.28))
+		var across := pivot+root*Vector3(0.34,0.16,-0.26)-cradle*rear
 		weapon.transform = weapon.transform.interpolate_with(Transform3D(cradle,across),_tuck)
+		if _side_roll > 0.001:
+			# Lateral Sidespring: hold firearm compactly parallel across torso/right rib
+			var sr_aim := root * Basis.from_euler(Vector3(-0.32, -0.28, -0.22))
+			var sr_pos := pivot + root * Vector3(0.30, 0.22, -0.24) - sr_aim * rear
+			weapon.transform = weapon.transform.interpolate_with(Transform3D(sr_aim, sr_pos), _side_roll)
 		if _backflip > 0.001:
 			# Backspring: tuck firearm safely near right hip while sweeping through the arched flip
-			var bf_aim := root * Basis.from_euler(Vector3(-0.35, -0.22, -0.18))
-			var bf_pos := pivot + root * Vector3(0.32, 0.24, -0.20) - bf_aim * rear
+			var bf_aim := root * Basis.from_euler(Vector3(-0.32, -0.20, -0.16))
+			var bf_pos := pivot + root * Vector3(0.30, 0.22, -0.22) - bf_aim * rear
 			weapon.transform = weapon.transform.interpolate_with(Transform3D(bf_aim, bf_pos), _backflip)
+		if hl_w > 0.001:
+			# Hard Landing 3-point impact: pull firearm cleanly out to right flank while left palm slams floor!
+			var hl_aim := root * Basis.from_euler(Vector3(-0.28, 0.22, -0.18))
+			var hl_pos := pivot + root * Vector3(0.34, 0.16, -0.22) - hl_aim * rear
+			weapon.transform = weapon.transform.interpolate_with(Transform3D(hl_aim, hl_pos), hl_w)
 		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
 		if wall_weight>.001: _clear_wall_gun(rig, rear,wall_weight)
 		aim = weapon.basis
-	# At high aim angles the foregrip may leave the support arm's reach.
-	# Bring the rifle back toward the off shoulder before solving either arm.
-	# This keeps the gun axis intact and leaves room for a soft elbow.
 	rig._offhand = 0.0
 	if _cycle and grip!="blade":
-		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
+		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap+vault_w+hl_w+dj_tuck))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
 		if held>0.:
 			rig._foregrip = support
 			rig._offhand = held
@@ -190,53 +207,89 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			else:
 				hand = hand.lerp(weapon.transform*Vector3(-0.026,-0.11,0.01),reload)
 				wrist_basis = aim*Basis(Vector3.BACK,0.89*(1.0-reload))
-			# Contralateral athletic sprint arm swing (~78 deg tight front drive on right footstrike,
-			# relaxed ~100 deg pendulum past hip, ~112 deg open back sweep on left footstrike).
+			# Athletic Warframe contralateral sprint arm swing:
+			# 88 deg drive to lower sternum on right footstrike (pump=+1),
+			# 95 deg mid-pass by ribs, relaxed ~75 deg sweep down-back past hip crest on left footstrike (pump=-1) — ZERO chicken-wing!
 			var run_hand := Vector3(
-				-0.225+0.075*pump+0.015*pump*pump,
-				-0.445+0.100*pump+0.125*pump*pump-0.022*pulse,
-				-0.068-0.310*pump)
-			var spread := Vector3(-0.46-0.15*m.descent,-0.264+0.24*m.scissor,0.096-0.31*m.ascent)
+				-0.240+0.060*pump-0.010*pump*pump,
+				-0.385+0.085*pump+0.050*pump*pump-0.018*pulse,
+				-0.065-0.275*pump)
+			var spread := Vector3(-0.42-0.12*m.descent,-0.26+0.20*m.scissor,0.08-0.26*m.ascent)
 			var goal := shoulders+root*run_hand.lerp(spread,air)
-			goal = goal.lerp(shoulders+root*Vector3(-0.195,0.59,-0.105),_launch)
+			# Bullet Jump: pull free arm sleekly tight along upper chest/lead shoulder (no outstretched antenna arm!)
+			goal = goal.lerp(shoulders+root*Vector3(-0.15, 0.16, -0.26), _launch)
 			var open := lerpf(free,1.0,_launch)
 			hand = hand.lerp(goal,open)
-			hand += root*Vector3(-0.17,0.035,-0.18)*(4.0*open*(1.0-open))
-			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+2.15*_launch,0.24-0.22*pump,-0.16-0.14*pump))
+			hand += root*Vector3(-0.14,0.025,-0.14)*(4.0*open*(1.0-open))
+			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+1.25*_launch,0.24-0.22*pump,-0.16-0.14*pump))
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
-			hand = hand.lerp(pivot+root*Vector3(-0.19,0.37,-0.455),_tuck)
-			wrist_basis = wrist_basis.slerp(root*Basis.from_euler(Vector3(0.76,0.22,-0.44)),_tuck)
+			# Ground Slide off-hand balance sweep (when not ADS/reloading)
+			var slide_arm_w := dive * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch)
+			if slide_arm_w > 0.001:
+				var sl_hand := shoulders + root * Vector3(-0.36, -0.32, 0.22)
+				hand = hand.lerp(sl_hand, slide_arm_w)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-0.55, 0.35, -0.28)), slide_arm_w)
+			# Double Jump compact somersault arm tuck
+			if dj_tuck > 0.001:
+				hand = hand.lerp(pivot + root * Vector3(-0.22, 0.24, -0.34), dj_tuck)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(0.55, 0.24, -0.35)), dj_tuck)
+			# Forward Roll: clean protective forearm guard across brow/chest (~95 deg elbow, zero 165-deg crush!)
+			hand = hand.lerp(pivot+root*Vector3(-0.24,0.26,-0.36),_tuck)
+			wrist_basis = wrist_basis.slerp(root*Basis.from_euler(Vector3(0.62,0.22,-0.38)),_tuck)
+			# Lateral Sidespring: compact forearm guard across ribs
+			if _side_roll > 0.001:
+				hand = hand.lerp(pivot + root * Vector3(-0.24, 0.24, -0.30), _side_roll)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(0.35, 0.25, -0.30)), _side_roll)
 			if _backflip > 0.001:
-				# Warframe Backspring off-arm reaches gracefully overhead/back through the apex
-				var bf_hand := shoulders + root * Vector3(-0.34, 0.34, -0.10)
+				# Warframe Backspring off-arm sweeps gracefully wide & overhead through layout apex!
+				var bf_hand := shoulders + root * Vector3(-0.36, 0.26, -0.18)
 				hand = hand.lerp(bf_hand, _backflip)
-				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(1.85, 0.15, -0.25)), _backflip)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(1.55, 0.15, -0.22)), _backflip)
+			if vault_w > 0.001:
+				# Ledge Mantle: left hand PLANTS FIRMLY on ledge lip during climb (0..0.72), then pushes off cleanly!
+				var mp := m.mantle_progress
+				var plant_w := vault_w * (1.0 - smoothstep(0.62, 0.92, mp))
+				var lip := m.ledge_local_point + Vector3(-0.18, 0.04, 0.04)
+				var to_lip := (lip - shoulder).limit_length(Plan.ARM + Plan.FOREARM - 0.04)
+				hand = hand.lerp(shoulder + to_lip, plant_w)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-0.85, 0.10, -0.18)), plant_w)
+			if hl_w > 0.001:
+				# Iconic Warframe 3-point Hard Landing: left palm SLAMS DOWN ONTO FLOOR!
+				var slam_w := hl_w * (1.0 - smoothstep(0.65, 1.0, m.hard_land_prog))
+				var floor_palm := Vector3(-0.26, 0.055, -0.32)
+				var to_floor := (floor_palm - shoulder).limit_length(Plan.ARM + Plan.FOREARM - 0.035)
+				hand = hand.lerp(shoulder + to_floor, slam_w)
+				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-1.35, 0.12, -0.14)), slam_w)
 		var wrist := hand+wrist_basis*Vector3(0.009*s,0,0.072)
 		if i==0:
-			wrist += root*Vector3(-.055,0,-.083)*sin(PI*_launch)
+			wrist += root*Vector3(-.045,0,-.065)*sin(PI*_launch)
 		var index: int = 6+i*6
 		var pole := root*Vector3(s*(0.46+lift*0.38),-0.93,0.48+0.51*free)
-		if i==0 and free>0.01 and _launch<0.1 and _tuck<0.1 and air<0.5:
-			# Athletic sprint elbow points cleanly back-down-outward so the forearm bends naturally (~95 deg)
-			var sprint_pole := root*Vector3(-0.42,-0.52,0.92)
+		if i==0 and free>0.01 and _launch<0.1 and dodge_w<0.1 and air<0.5:
+			# Athletic sprint elbow points cleanly down-back-outward (never chicken-winging behind neck!)
+			var sprint_pole := root*Vector3(-0.32,-0.82,0.48)
 			pole = pole.lerp(sprint_pole,free*(1.0-air))
 		if i==0 and grip!="blade":
-			# Keep the support elbow naturally dropped and outward-left of the
-			# receiver so the forearm clears the magazine well in aim and hipfire.
-			var hold_w := (1.0-free)*(1.0-reload)*(1.0-dodge_w)*(1.0-_launch)
+			var hold_w := (1.0-free)*(1.0-reload)*(1.0-dodge_w)*(1.0-_launch)*(1.0-vault_w)*(1.0-hl_w)*(1.0-dj_tuck)
 			var clear_pole := (aim*Vector3(-0.78,-0.72,-0.12)+root*Vector3(-0.34,-0.52,0.06)).normalized()
 			pole = pole.normalized().lerp(clear_pole,0.68*hold_w)
 		if i==0:
-			# Keep the elbow outside the receiver through the release of
-			# a roll, even before the relaxed arm regains its full reach.
-			pole = pole.lerp(root*Vector3(-.95,-.66,.08),_tuck)
+			pole = pole.lerp(root*Vector3(-.88,-.64,.16),maxf(_tuck, maxf(_side_roll, dj_tuck)))
 			if _backflip > 0.001:
 				pole = pole.lerp(root * Vector3(-0.55, 0.12, -0.82), _backflip)
-		pole = pole.lerp(root*Vector3(.22*s,-.52,1.),_launch)
+			if hl_w > 0.001:
+				pole = pole.lerp(root * Vector3(-0.62, 0.18, 0.76), hl_w)
+			if vault_w > 0.001:
+				pole = pole.lerp(root * Vector3(-0.52, 0.25, 0.80), vault_w)
+		pole = pole.lerp(root*Vector3(-.38*s,-.45,.82),_launch)
 		if i==0:
 			var n := m.wall_local_n
-			var balance := shoulder+n*(.29+.14*m.hop)+Vector3(-.1,-.23+.09*m.wall_step,-.20)
+			# Dynamic bent balance arm during Wall-Dash (~90 deg athletic tuck, never sticking straight out sideways!)
+			var hop_cyc := sin(PI * clampf(m.hop_time / 0.22, 0.0, 1.0))
+			var balance := shoulder+n*(.10+.05*hop_cyc)+Vector3(0.0,-.28+.08*hop_cyc,-.22-.10*hop_cyc)
 			wrist = wrist.lerp(balance,m.wall_dash*(1.-dodge_w))
+			if m.wall_dash > 0.01:
+				pole = pole.lerp(root * Vector3(-0.45, -0.78, 0.42), m.wall_dash * (1.0 - dodge_w))
 			var brace := minf(1.,m.wall_latch+m.wall_climb)*(1.-dodge_w)
 			if brace>.001:
 				# Project the palm onto the measured plane. Reserve enough arm
@@ -267,7 +320,7 @@ static func _support_hand(rig) -> void:
 	var hand := forearm*_poses.current[8]
 	var contact := _current_gun*_foregrip+hand.basis*Vector3(-.009,0,.072)
 	var delta := contact-hand.origin
-	var weight := _offhand*(1.-smoothstep(.017,.05,delta.length()))
+	var weight := _offhand*(1.-smoothstep(.08,.18,delta.length()))
 	if weight<=0.: return
 	var target := hand.origin-upper.origin+delta*weight
 	_ik.contact(_poses.current,6,chest,upper,hand.basis,target,Plan.ARM,Plan.FOREARM,-1.)

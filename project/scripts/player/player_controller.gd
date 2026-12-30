@@ -207,6 +207,7 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 
 	movement.wall_hop_fx.connect(avatar.on_wall_push)
 	movement.bullet_jump_fx.connect(avatar.on_launch)
+	movement.double_jump_fx.connect(avatar.on_double_jump)
 	movement.wall_hop_fx.connect(func(pt: Vector3, n: Vector3): wall_hop_fx.emit(pt, n))
 	movement.bullet_jump_fx.connect(_on_bullet_jump_fx)
 	movement.double_jump_fx.connect(func(pos: Vector3): double_jump_fx.emit(pos))

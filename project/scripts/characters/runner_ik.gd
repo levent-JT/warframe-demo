@@ -13,7 +13,7 @@ func solve(_bones: Array[Transform3D],index: int,anchor: Vector3,target: Vector3
 		dir = Vector3.DOWN
 	var reach := anchor.distance_to(target)
 	var limit := a+b-0.001
-	var soften := 0.048
+	var soften := 0.016
 	if reach>limit-soften:
 		reach = limit-soften*exp((limit-soften-reach)/soften)
 	var dist := maxf(reach,absf(a-b)+0.025)

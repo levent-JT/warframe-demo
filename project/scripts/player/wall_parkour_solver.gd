@@ -37,6 +37,7 @@ var _dash_held := false
 const CONTACT_DISTANCE := 0.43
 
 var wall_probe_hit: bool = false
+var wall_probe_dist: float = INF
 var wall_probe_normal: Vector3 = Vector3.ZERO
 var wall_probe_point: Vector3 = Vector3.ZERO
 var wall_probe_side: String = "front"
@@ -74,6 +75,7 @@ func reset() -> void:
 	_last_latch_normal = Vector3.ZERO
 	_latched_same_spot_used = false
 	wall_probe_hit = false
+	wall_probe_dist = INF
 	wall_probe_normal = Vector3.ZERO
 	wall_probe_point = Vector3.ZERO
 	wall_probe_side = "front"
@@ -113,6 +115,7 @@ func lockout_after_bullet_jump() -> void:
 func update_wall_probe(current_height: float, player_radius: float) -> void:
 	var previous := _surface_normal if wall_probe_hit else Vector3.ZERO
 	wall_probe_hit = false
+	wall_probe_dist = INF
 	var space: PhysicsDirectSpaceState3D = _body.get_world_3d().direct_space_state
 	var origin: Vector3 = _body.global_position + Vector3(0.0, current_height * 0.56, 0.0)
 	# Let the first small push move just past the acquisition radius.
@@ -145,6 +148,7 @@ func update_wall_probe(current_height: float, player_radius: float) -> void:
 		if dist < best_dist:
 			best_dist = dist
 			wall_probe_hit = true
+			wall_probe_dist = maxf(0.0, origin.distance_to(hit_pt) - player_radius)
 			_surface_normal = n.normalized()
 			wall_probe_normal = Vector3(n.x, 0.0, n.z).normalized()
 			wall_probe_point = hit_pt
@@ -240,9 +244,19 @@ func perform_wall_hop(wish_dir: Vector3, space_held: bool, h_speed: float, refre
 	_audio.play("wall_hop", -4.8, 1.0 + clampf(h_speed / 30.0, 0.0, 0.14))
 	wall_hop_fx.emit(wall_probe_point, wn)
 
-func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float, hangtime_energy: float) -> bool:
+func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float, hangtime_energy: float, wish_dir: Vector3 = Vector3.ZERO) -> bool:
 	if grounded or not aim_held or not wall_probe_hit or hangtime_energy <= 0.0 or wall_hop_cooldown > 0.0 or bullet_jump_timer > 0.16:
 		return false
+	# Keep generous probe reach for wall-hop, but require close surface proximity for wall-latch
+	# so high-speed tangential Aim Glides past a wall never get involuntarily snatched to 0 m/s!
+	if wall_action != "LATCH":
+		if wall_probe_dist > 0.30:
+			return false
+		var flat_v := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
+		var tangent_spd := flat_v.slide(wall_probe_normal).length()
+		var pressing_into_wall := wish_dir.dot(-wall_probe_normal) > 0.28
+		if tangent_spd > 13.5 and not pressing_into_wall:
+			return false
 	# Prevent infinite re-latch spam on the exact same static spot without hopping or moving to a fresh wall.
 	if _latched_same_spot_used and wall_action != "LATCH":
 		var same_plane := not _last_latch_normal.is_zero_approx() and wall_probe_normal.dot(_last_latch_normal) > 0.90

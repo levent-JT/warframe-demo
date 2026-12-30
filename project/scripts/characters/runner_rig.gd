@@ -37,6 +37,9 @@ var _ground_offset := [0.0,0.0]
 var _slope := [Basis.IDENTITY,Basis.IDENTITY]
 var _roll_axis := Vector3.LEFT
 var _last_yaw := 0.0
+var _facing_yaw := 0.0
+var _prev_facing_yaw := 0.0
+var _head_gaze_yaw := 0.0
 var _turn := 0.0
 var _running := 0.0
 var _breath := 0.0
@@ -169,6 +172,9 @@ func reset_motion() -> void:
 	_motion = Pose.new()
 	_stride = Stride.new()
 	_last_yaw = 0.0
+	_facing_yaw = 0.0
+	_prev_facing_yaw = 0.0
+	_head_gaze_yaw = 0.0
 	_turn = 0.0
 	_near_ground = false
 	_ground_offset.fill(0.0)
@@ -205,8 +211,49 @@ func on_launch(_pos: Vector3, direction: Vector3) -> void:
 func on_wall_push(_pos: Vector3, _normal: Vector3) -> void:
 	_motion.pushed()
 
+func on_double_jump(_pos: Vector3) -> void:
+	_motion.double_jumped()
+
 func sample_player(p: PlayerController, dt: float) -> void:
-	_motion.advance(p,dt,stride)
+	# Warframe 3P Free-Run Body Facing:
+	# During non-aiming / non-firing locomotion, smoothly rotate avatar root yaw into the travel vector
+	# (with dynamic turn banking); snap seamlessly to camera aim yaw the instant ADS/fire/melee/latch activates!
+	var flat_vel := Vector3(p.velocity.x, 0.0, p.velocity.z)
+	var flat_spd := flat_vel.length()
+	var combat_locked := (
+		p.input_buf.is_aim_held()
+		or p.cam_rig.wants_ads(p.input_buf.is_aim_held())
+		or p.ads_blend > 0.05
+		or _motion.firing > 0.0
+		or p.input_buf.is_fire_held()
+		or p.recoil_kick > 0.025
+		or p.reload_timer > 0.0
+		or p.combat != "NONE"
+		or p.locomotion in ["AIM_GLIDE", "WALL_LATCH", "WALL_HOP", "BULLET_JUMP", "MANTLE", "HARD_LAND"]
+		or (p.locomotion == "ROLL" and p.roll_kind in ["BACKFLIP", "SIDE_L", "SIDE_R"])
+	)
+	var target_yaw := p.yaw
+	var free_facing := (not combat_locked) and flat_spd > 0.55 and p.locomotion in ["RUN", "SPRINT", "CROUCH", "SLIDE", "AIR_SLIDE", "ROLL", "DOUBLE_JUMP", "AIR"]
+	if free_facing:
+		target_yaw = atan2(-flat_vel.x, -flat_vel.z)
+	if not _sampled:
+		_facing_yaw = target_yaw
+		_prev_facing_yaw = target_yaw
+	else:
+		_prev_facing_yaw = _facing_yaw
+		var diff := angle_difference(_facing_yaw, target_yaw)
+		if (not free_facing) and absf(diff) < 0.015:
+			_facing_yaw = target_yaw
+		else:
+			var yaw_rate_k := 17.5 if p.locomotion in ["SLIDE", "AIR_SLIDE", "ROLL"] else (14.5 if free_facing else (28.0 if combat_locked else 11.0))
+			var max_step := (22.0 if combat_locked else 16.0) * dt
+			_facing_yaw = wrapf(_facing_yaw + clampf(diff * (1.0 - exp(-yaw_rate_k * dt)), -max_step, max_step), -PI, PI)
+	# Subtle natural head glance toward camera heading when free-running diagonally (clamped so neck never twists past ~32 deg!)
+	var cam_rel := angle_difference(_facing_yaw, p.yaw)
+	var glance_goal := clampf(cam_rel * 0.45, -0.56, 0.56) * (1.0 - smoothstep(1.65, 2.35, absf(cam_rel))) if free_facing else 0.0
+	_head_gaze_yaw = lerpf(_head_gaze_yaw, glance_goal, 1.0 - exp(-12.0 * dt))
+
+	_motion.advance(p,dt,stride,_facing_yaw)
 	if not p.cam_rig.third_person:
 		# Preserve action clocks during first person without solving the mesh.
 		_sampled = false
@@ -230,9 +277,8 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	air = _motion.flight.x
 	lift = _motion.glide.x
 	roll = _motion.roll
-	# A slide starts with the toes on the floor. Give the knees time to
-	# clear it before applying the full pitch, even on the shortest arc.
-	_launch = minf(_motion.launch,smoothstep(0.,.087,_motion.launch_time))
+	# Rapid velocity-aligned Bullet Jump entry (48 ms) so corkscrew never spins upright before tilting!
+	_launch = minf(_motion.launch,smoothstep(0.,.048,_motion.launch_time))
 	reload = sin(PI*clampf(p.reload_timer/maxf(0.01,p.reload_duration),0,1))
 	var t := clampf(p.combat_timer/maxf(p.combat_duration,0.01),0,1)
 	var slash := sin(PI*pow(t,0.64)) if p.combat.begins_with("MELEE_") else 0.0
@@ -243,7 +289,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	compression = clampf(_motion.landing.x,0.0,0.157)*(1.0-dive)*(1.0-air)
 	ads = p.ads_blend
 	var displayed := weapon.transform
-	pose(dt,p.yaw,p.pitch,p.velocity,"blade" if p.active_weapon=="blade" else p.selected_gun,p.recoil_kick)
+	pose(dt,_facing_yaw,p.pitch,p.velocity,"blade" if p.active_weapon=="blade" else p.selected_gun,p.recoil_kick)
 	weapon.transform = displayed
 	if _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
 		var sprint := p.locomotion=="SPRINT"
@@ -263,7 +309,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 		if not p.mouse_captured or p.hitstop_timer>0.0:
 			alpha = 1.0
-		basis = Basis(Vector3.UP,p.yaw)
+		basis = Basis(Vector3.UP,lerp_angle(_prev_facing_yaw,_facing_yaw,alpha))
 		_poses.interpolate(skeleton,alpha)
 		weapon.transform = _last_gun.interpolate_with(_current_gun,alpha)
 		# Interpolating two world-space positions cuts across a rotating
@@ -331,12 +377,14 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	_last_yaw = yaw
 	var is_backflip := roll > 0.0 and _motion.roll_kind == "BACKFLIP"
 	var is_side_roll := roll > 0.0 and _motion.roll_kind.begins_with("SIDE_")
-	_backflip = Pose.pulse(roll, 0.16, 0.78, 1.0) if is_backflip else 0.0
-	_side_roll = Pose.pulse(roll, 0.22, 0.72, 1.0) if is_side_roll else 0.0
-	# Forward & glide rolls use the compact shoulder tuck; Backflip uses an extended athletic handspring arch; Side Roll uses a sleek lateral dodge tuck.
-	_tuck = 0.0 if is_backflip else (Pose.pulse(roll, 0.24, 0.68, 1.0) * 0.72 if is_side_roll else Pose.pulse(roll, 0.315, 0.63, 1.0))
+	_backflip = Pose.pulse(roll, 0.14, 0.80, 1.0) if is_backflip else 0.0
+	_side_roll = Pose.pulse(roll, 0.16, 0.78, 1.0) if is_side_roll else 0.0
+	# Strictly separate Forward/Glide Roll diagonal tuck from Backflip arch and Side Roll lateral barrel!
+	_tuck = Pose.pulse(roll, 0.24, 0.68, 1.0) if (roll > 0.0 and not is_backflip and not is_side_roll) else 0.0
 	var dodge_w := maxf(_tuck, maxf(_backflip, _side_roll))
-	var support := (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var vault_w := _motion.mantle.x
+	var hl_w := _motion.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var support := (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
 	_stride.phase = stride
 	# Crouch and slide share a key. Do not lower the pelvis twice.
 	_stride.advance(dt,local,support,maxf(duck-dive,slam))
@@ -345,11 +393,11 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	gait = _stride.gait
 	stride = _stride.phase
 	_running = _stride.running
-	lean = lerpf(lean,clampf(_motion.bank.x-_turn*0.023,-0.31,0.31),follow)
+	var speed_bank := smoothstep(2.0, 7.8, Vector2(local.x, local.z).length())
+	lean = lerpf(lean, clampf(_motion.bank.x - _turn * (0.022 + 0.036 * speed_bank), -0.32, 0.32), follow)
 	_breath = sin(clock*2.38)*(1.0-ads*0.72)
 	if roll > 0.0 and _cycle:
 		if is_backflip:
-			# Pure backward handspring axis (+X) so backflips never skew awkwardly into a crooked side roll
 			_roll_axis = Vector3.RIGHT
 		elif is_side_roll:
 			_roll_axis = Vector3.FORWARD * (1.0 if _motion.roll_kind == "SIDE_R" else -1.0)
@@ -361,39 +409,50 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	# The power curve has an infinite derivative at zero. Filter the
 	# unwrapped angle, not the basis, to preserve the full revolution.
 	var goal := _coil_angle.x+angle_difference(_coil_angle.x,wind)
-	var response := lerpf(48.,64.,smoothstep(Pose.MIN_SHORT_SECONDS,.38,_motion.launch_duration))
+	var response := lerpf(54.,72.,smoothstep(Pose.MIN_SHORT_SECONDS,.38,_motion.launch_duration))
 	_coil_angle = Pose.follow(_coil_angle,goal,response,dt)
 	if wind==0. and absf(_coil_angle.y)<.001:
 		_coil_angle.x = wrapf(_coil_angle.x,-PI,PI)
 	var pitch_down := (PI*.5-_motion.launch_pitch)*_launch
 	var axis := Vector3.UP.cross(_motion.launch_local_dir).normalized()
 	if axis.is_zero_approx(): axis = Vector3.LEFT
-	var tumble := Basis(_roll_axis,TAU*smoothstep(0.0,1.0,roll))
-	# Enter on the free shoulder for forward/glide rolls; keep backflips and sidesprings crisp and axis-pure.
+	var tumble := Basis(_roll_axis, _motion.roll_angle) if absf(_motion.roll_angle) > 0.0001 else Basis.IDENTITY
+	# 45-deg diagonal right-shoulder dive for forward/glide rolls; axis-pure for backflips & sidesprings.
 	if roll>0.0 and (_motion.roll_kind=="FORWARD" or _motion.roll_kind=="GLIDE_ROLL"):
-		var entry := Pose.pulse(roll,0.28,0.32,0.54)
-		var shoulder := Pose.pulse(roll,0.43,0.57,0.90)
-		tumble = tumble*Basis(Vector3.UP,-0.35*entry)*Basis(Vector3.BACK,-0.62*shoulder)
-	var front_flip := Basis(Vector3.LEFT,_motion.flip_angle) if absf(_motion.flip_angle)>0.0001 else Basis.IDENTITY
+		var entry := Pose.pulse(roll,0.22,0.34,0.56)
+		var shoulder := Pose.pulse(roll,0.34,0.62,0.88)
+		tumble = tumble*Basis(Vector3.UP,-0.32*entry)*Basis(Vector3.BACK,-0.46*shoulder)
+	var front_flip := Basis(_motion.flip_axis,_motion.flip_angle) if absf(_motion.flip_angle)>0.0001 else Basis.IDENTITY
 	var coil := Basis(axis,pitch_down)*Basis(Vector3.UP,_coil_angle.x)
 	var root := Basis(Vector3.UP,spin)*tumble*front_flip*coil
 	var pivot := _stride.hips
 	pivot.y -= compression
 	pivot.z += _motion.brake.x*0.24*support
 	pivot.x -= lean*0.073+compression*0.19*_motion.landing_side
-	# The feet lead the slide. Transfer weight onto the hip a little later.
+	# Warframe Ninja Knee-Baseball Slide: athletic pelvis height (0.36m, never dragging tailbone flat on floor!)
 	var sink := dive*(0.78+0.22*dive)
-	sink -= .73*dive*(1.-dive)*smoothstep(0.,3.,_motion.slide.y)*(1.-air)
-	pivot = pivot.lerp(Vector3(0.057,0.136,0.04),sink)
-	pivot = pivot.lerp(Vector3(0,0.91+0.06*_motion.ascent,0),air)
-	pivot = pivot.lerp(Vector3(0,0.63+air*0.28,0),_tuck)
+	sink -= .55*dive*(1.-dive)*smoothstep(0.,3.,_motion.slide.y)*(1.-air)
+	pivot = pivot.lerp(Vector3(0.045,0.36,0.03),sink)
+	# Weightless subtle hover breath during Aim Glide
+	var hover_float := sin(clock * 3.1) * 0.028 * lift * (1.0 - dodge_w)
+	pivot = pivot.lerp(Vector3(0,0.91+0.06*_motion.ascent+hover_float,0),air)
+	# Guarantee clearance off ground during Bullet Jump corkscrew takeoff (prevents feet clipping y<0!)
+	if _launch > 0.001:
+		pivot.y = lerpf(pivot.y, maxf(0.68, pivot.y), _launch)
+	pivot = pivot.lerp(Vector3(0,0.64+air*0.24,0),_tuck)
+	if _side_roll > 0.001:
+		pivot = pivot.lerp(Vector3(0.0, 0.72 + 0.16 * sin(PI * roll) + air * 0.14, 0.0), _side_roll)
 	if _backflip > 0.001:
-		# Athletic Warframe Backspring: high arching aerial center-of-mass trajectory!
-		pivot = pivot.lerp(Vector3(0.0, 0.98 + 0.24 * sin(PI * roll), 0.05), _backflip)
-	var vault_w := _motion.mantle.x
-	if vault_w>0.001:
-		pivot = pivot.lerp(Vector3(0.0,0.82,-0.08),vault_w)
-	var centre := Vector3(0,0.083,-0.165)*_tuck + Vector3(0,0.12,0.04)*_backflip
+		# Iconic 3-phase Warframe Backspring: high arched aerial trajectory!
+		pivot = pivot.lerp(Vector3(0.0, 0.96 + 0.26 * sin(PI * roll), 0.04), _backflip)
+	if vault_w > 0.001:
+		var mp := _motion.mantle_progress
+		pivot = pivot.lerp(Vector3(0.0, 0.78 + 0.14 * sin(PI * mp), -0.10 * sin(PI * mp)), vault_w)
+	if hl_w > 0.001:
+		# Iconic 3-point Warframe Hard Landing: deep staggered impact crouch so palm reaches floor cleanly!
+		var hl_depth := 1.0 - smoothstep(0.62, 1.0, _motion.hard_land_prog) * 0.45
+		pivot = pivot.lerp(Vector3(0.04, lerpf(0.72, 0.37, hl_depth), 0.04), hl_w)
+	var centre := Vector3(0,0.08,-0.14)*_tuck + Vector3(0,0.12,0.04)*_backflip + Vector3(0,0.08,0.0)*_side_roll
 	pivot += centre-tumble*centre
 	if _motion.flip_tuck>0.001:
 		var flip_c := Vector3(0,0.08,-0.04)*_motion.flip_tuck
@@ -406,62 +465,73 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var reach := _motion.hop*_motion.wall_sign*dash
 	var brace := (1.-_launch)*(1.-dodge_w)
 	var travel := _motion.glide_vel
-	# Roll about the tangent, so the upper body always clears the face.
 	var tangent := Vector3.UP.cross(n).normalized()
 	var away := Basis.IDENTITY
 	if not tangent.is_zero_approx():
-		away = Basis(tangent,deg_to_rad(39.+6.*_motion.hop)*dash-.24*climb)
-	# Across the gun side the left hand must reach past the torso.
-	# Bring the hips gently closer on short builds while keeping hips & knees clear of the wall.
+		away = Basis(tangent,deg_to_rad(36.+8.*_motion.hop)*dash-.24*climb)
 	var cross_reach := .048 if costume and costume.profile.small else .012
 	var sit := .022+cross_reach*maxf(0.,-n.x)
 	pivot += n*(.05*dash-sit*latch)*brace
-	var idle := (1.0-gait)*(1.0-dive)*(1.0-air)*(1.0-dodge_w)*(1.0-ads)*(1.0-duck)
+	var idle := (1.0-gait)*(1.0-dive)*(1.0-air)*(1.0-dodge_w)*(1.0-ads)*(1.0-duck)*(1.0-vault_w)*(1.0-hl_w)
 	var shift := sin(clock*1.13)*idle
 	var stance: Dictionary = STANCES[hero] if preview and STANCES.has(hero) else Showcase.NO_STANCE
-	var hip_roll := 0.0
+	var hip_roll := -lean * 0.42 * gait * support * (1.0 - ads * 0.70)
 	if stance:
 		pivot += stance.hip
 		pivot.x += .009*shift
 		hip_roll = stance.roll+.011*shift
-	var hip_yaw := 0.025*shift+_motion.drift+_stride.twist+0.35*dive+0.26*_motion.kick.x*air+leap*0.43+reach*0.26
-	var hip_pitch := -0.13*duck-0.29*_tuck+0.28*_backflip+_stride.stride_pitch*support
-	var hips := root*Basis.from_euler(Vector3(hip_pitch,hip_yaw,hip_roll+_stride.bank-0.17*dive-0.12*_motion.kick.x*air+0.15*leap))
+	var sprint_free := _motion.relaxed.x * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
+	var jog_free := _motion.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
+	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * (1.0 - sprint_free) * (1.0 - jog_free)) * gait * support
+	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
+	var hip_yaw := 0.025*shift+_motion.drift+_stride.twist+0.58*dive+0.28*_motion.kick.x*air+leap*0.43+reach*0.26+0.28*hl_w
+	var hip_pitch := -0.13*duck-0.28*_tuck+0.34*bf_arch-0.38*_motion.flip_tuck-0.26*hl_w+pelvis_run_lean+_stride.stride_pitch*support
+	var hips := root*Basis.from_euler(Vector3(hip_pitch,hip_yaw,hip_roll+_stride.bank-0.18*dive-0.14*_motion.kick.x*air+0.15*leap))
 	hips = hips.slerp(root,_launch)
 	if lift>.01:
-		var incline := signf(travel.y)*smoothstep(0.,.8,absf(travel.y))*deg_to_rad(40. if travel.y>0. else 24.)
-		var lateral := deg_to_rad(37.)*signf(travel.x)*smoothstep(.10,.75,absf(travel.x))
+		# Corrected Aim Glide lateral bank sign: gliding right (+X) tilts hips cleanly right (-Z roll) while legs trail left!
+		var incline := signf(travel.y)*smoothstep(0.,.8,absf(travel.y))*deg_to_rad(32. if travel.y>0. else 26.)
+		var lateral := -deg_to_rad(30.)*signf(travel.x)*smoothstep(.10,.75,absf(travel.x))
 		hips = hips.slerp(root*Basis.from_euler(Vector3(incline,-.13*travel.x,lateral)),lift*brace)
 	hips = away*hips*Basis(Vector3.UP,climb*_motion.wall_step*.24+latch*n.x*.46)
-	# Full-body cohesive running lean + double-frequency sagittal impact absorption & push-off surge
-	var sprint_free := _motion.relaxed.x * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
-	var jog_free := _motion.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
-	var stride_nod := -(0.028 + 0.026 * _running) * _stride.pulse * support * (1.0 - ads * 0.65)
-	var nod := -0.050 - _running * gait * 0.118 - sprint_free * gait * 0.088 + stride_nod + minf(_motion.brake.x, 0.0) * 0.65 - 0.40 * compression
-	nod -= maxf(duck,slam)*0.61*(1.0-dive)*(1.0-air)
-	nod = lerpf(nod,0.43,dive)
-	nod = lerpf(nod,-0.23-0.22*_motion.extend+0.08*_motion.descent-0.26*lift,air)
-	nod = lerpf(nod,0.26,_motion.kick.x*air*(1.0-lift)*(1.0-_launch))
-	nod = lerpf(nod,-0.12,_launch)-0.23*_motion.scissor
-	nod = lerpf(nod,-1.05,_tuck)-0.6*slam
+	# Full-body cohesive running lean + start/brake inertia + double-frequency sagittal impact absorption
+	var stride_nod := -(0.030 + 0.028 * _running) * _stride.pulse * support * (1.0 - ads * 0.65)
+	var accel_lean := clampf(_motion.brake.x * 0.78, -0.16, 0.15) * support * (1.0 - ads * 0.72)
+	var nod := -0.045 - _running * gait * 0.160 - sprint_free * gait * 0.130 - jog_free * gait * 0.062 + stride_nod + accel_lean - 0.40 * compression
+	nod -= maxf(duck,slam)*0.56*(1.0-dive)*(1.0-air)*(1.0-hl_w)
+	# Warframe Ninja Slide keeps torso alert & forward-balanced over trailing knee (never laid flat backward!)
+	nod = lerpf(nod,-0.08,dive)
+	nod = lerpf(nod,-0.22-0.20*_motion.extend+0.08*_motion.descent-0.18*lift,air)
+	nod = lerpf(nod,0.22,_motion.kick.x*air*(1.0-_launch))
+	nod = lerpf(nod,-0.10,_launch)-0.22*_motion.scissor
+	# Compact Double Jump forward somersault spine curl!
+	nod -= 0.82 * _motion.flip_tuck * (1.0 - dodge_w) * (1.0 - _launch)
+	nod = lerpf(nod,-0.84,_tuck)-0.6*slam
+	if _side_roll > 0.001:
+		nod = lerpf(nod, -0.18, _side_roll)
 	if _backflip > 0.001:
-		# Athletic Warframe Backspring arches spine cleanly backward instead of curling forward!
-		nod = lerpf(nod, 0.46, _backflip)
-	if vault_w>0.001:
-		nod = lerpf(nod,-0.46,vault_w)
-	var loose := (1.0-dodge_w)*(1.0-dive)*(1.0-_launch)
+		# Athletic Warframe Backspring arches spine cleanly backward at apex!
+		nod = lerpf(nod, 0.52 * bf_arch + 0.10, _backflip)
+	if vault_w > 0.001:
+		nod = lerpf(nod, -0.68 * sin(PI * _motion.mantle_progress) - 0.14, vault_w)
+	if hl_w > 0.001:
+		var hl_depth := 1.0 - smoothstep(0.55, 1.0, _motion.hard_land_prog) * 0.65
+		nod = lerpf(nod, -0.74 * hl_depth, hl_w)
+	var loose := (1.0-dodge_w)*(1.0-dive)*(1.0-_launch)*(1.0-hl_w)
 	nod -= _motion.heave.x*loose
 	# Elastic pelvis-to-thorax counter-rotation: shoulders wind opposite hips every step!
 	var base_twist := lerpf(lerpf(-0.43, -0.18, jog_free), 0.0, sprint_free)
 	var counter_rot := lerpf(lerpf(0.84, 0.78, jog_free), 0.96, sprint_free)
 	var twist := base_twist - counter_rot * _stride.drive + swing * 1.24 + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
 	twist += _motion.shoulder_turn.x*(1.0-0.75*ads)*loose
-	twist -= leap*0.49+reach*0.34+0.21*dive+0.15*_motion.kick.x*air+0.24*_motion.wall.x*_motion.wall_sign
+	twist -= leap*0.49+reach*0.34+0.42*dive+0.18*_motion.kick.x*air+0.24*_motion.wall.x*_motion.wall_sign
+	if hl_w > 0.001:
+		twist = lerpf(twist, -0.32, hl_w)
 	nod -= .20*_bow
 	twist += .22*_bow
-	# True 180-deg anti-phase shoulder counter-tilt against pelvis bank + rhythmic arm-drive roll
-	var shoulder_sway := (-1.18 * _stride.bank + (0.022 + 0.020 * sprint_free) * _stride.arm_pump) * support
-	var bank := -hip_roll*.58-lean+0.016*shift+lift*0.24+shoulder_sway+0.22*dive+0.14*_motion.kick.x*air-0.28*reach
+	# True 180-deg anti-phase shoulder counter-tilt against Trendelenburg pelvis bank + rhythmic arm-drive roll
+	var shoulder_sway := (-1.25 * _stride.bank - (0.024 + 0.022 * sprint_free) * _stride.arm_pump) * support
+	var bank := -hip_roll*.55-lean+0.016*shift+lift*0.18+shoulder_sway+0.18*dive+0.14*_motion.kick.x*air-0.28*reach
 
 	# Let the hips drive the gait while a shouldered weapon limits chest swing.
 	var sighted := ads*(1.0-air)*(1.0-dive)*(1.0-dodge_w)
@@ -469,28 +539,30 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	bank *= 1.-.58*sighted
 	var look := pitch*(1.0-_launch)*(1.0-dodge_w)*(1.0-_motion.relaxed.x*0.57)
 	var torso := root*Basis.from_euler(Vector3(nod+look*0.34+_breath*0.011,twist,bank))
-	torso = torso.slerp(root*Basis(Vector3.UP,-.10),_launch)
-	# Keep the shoulder line independent of the bank at the hips.
-	torso = torso.slerp(root*Basis.from_euler(Vector3(-.08-.16*travel.y+pitch*.34,-.46,0)),lift*brace)
-	torso = away*torso.slerp(root*Basis(Vector3.UP,-.26+.14*reach),maxf(dash,climb)*brace)
+	# Bullet Jump kinetic chest twist lag behind pelvis corkscrew spin!
+	torso = torso.slerp(root*Basis(Vector3.UP,-0.10+_motion.launch_twist_lag),_launch)
+	# Aim Glide poised upper torso with responsive vertical aim tracking
+	torso = torso.slerp(root*Basis.from_euler(Vector3(-.06-.12*travel.y+pitch*.56,-.42,0)),lift*brace)
+	torso = away*torso.slerp(root*Basis(Vector3.UP,-.26+.18*reach),maxf(dash,climb)*brace)
 	# Lead with the free shoulder, including when facing away from a wall.
 	var cross_turn := 1.32 if costume and costume.profile.small else .92
 	var open_angle := -.69*n.z-cross_turn*maxf(0.,-n.x)
 	torso = torso.slerp(root*Basis.from_euler(Vector3(pitch*.30,open_angle,.18*n.x)),latch*brace)
 	var unwind := Basis(Vector3.UP,_motion.chest_spin-_motion.spin_angle)
 	torso = unwind*torso
-	var waist := hips.slerp(torso,0.44+0.26*_tuck)
+	var waist := hips.slerp(torso,0.44+0.26*_tuck+0.16*_motion.flip_tuck)
 	_bones[0] = Transform3D(hips,pivot)
 	var chest := pivot+waist.y*Plan.SPINE
 	_bones[1] = Transform3D(torso,chest)
 	var neck := chest+torso*Vector3(0,0.408,-0.017)
-	# Natural head stabilization with subtle vertical-impact bob, micro counter-roll & yaw inertia (never gyro-frozen!)
+	# Natural head stabilization + compact Double Jump chin tuck + Hard Land impact nod!
 	var head_bob := -(0.024 + 0.022 * _running) * _stride.pulse * support * (1.0 - ads * 0.72)
-	var head_level := -nod * 0.14 * gait * support * (1.0 - ads)
-	var head_pitch := look * 0.82 + nod * (0.23 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.41 * _tuck + 0.52 * _backflip - 0.13 * reload + 0.56 * _launch
+	var head_level := -nod * 0.18 * gait * support * (1.0 - ads)
+	var hl_head := lerpf(-0.28, 0.10, smoothstep(0.18, 0.65, _motion.hard_land_prog)) * hl_w
+	var head_pitch := look * 0.82 + nod * (0.20 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.10 * _tuck - 0.58 * _motion.flip_tuck + 0.48 * bf_arch + hl_head - 0.13 * reload + 0.44 * _launch
 	head_pitch += (0.15*_motion.heave.x-0.3*_motion.wrist_load.x)*loose*(1.0-ads)
-	var heading := -0.05 - 0.18 * _stride.drive * support * (1.0 - ads * 0.80) + _motion.gaze.x*loose*(1.0-ads)-0.22*_tuck
-	var tilt := -lean*0.32 + 0.42 * _stride.bank * support * (1.0 - ads * 0.75) - ads*0.12 - 0.34*_tuck
+	var heading := -0.04 + _head_gaze_yaw * (1.0 - dodge_w) * (1.0 - _launch) - 0.16 * _stride.drive * support * (1.0 - ads * 0.80) + _motion.gaze.x*loose*(1.0-ads)-0.18*_tuck
+	var tilt := -lean*0.36 + 0.52 * _stride.bank * support * (1.0 - ads * 0.75) - ads*0.12 - 0.24*_tuck
 	var head_angles := Vector3(head_pitch,heading,tilt)
 	if preview:
 		head_angles = Showcase.head_angles(costume,clock,shift,_breath,_bow,stance,heading,tilt)
@@ -504,8 +576,7 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		_ground_roll(0.55 if is_side_roll else 1.0)
 	_publish(dt)
 
-# Support the body on the shoulder, then back and feet. This is a visual
-# offset only. The movement controller still owns collision and speed.
+# Support the body on the shoulder, then back and feet (NEVER let a long sniper barrel levitate the body!).
 func _ground_roll(ground_weight: float = 1.0) -> void:
 	var lowest := INF
 	const PADDING := [0.131,0.143,0.127,0.105,0.087,0.09,0.101,0.123,0.072]
@@ -514,16 +585,9 @@ func _ground_roll(ground_weight: float = 1.0) -> void:
 	for foot in range(5,12,6):
 		var sole := _bones[foot]
 		lowest = minf(lowest,(sole*Vector3(0,-0.073,-0.18)).y)
-	if grip!="blade":
-		var muzzle: Vector3 = WeaponSpecs.get_gun_spec(grip).muzzle_offset
-		var butt := Vector3(0,0.074,0.192 if WeaponSpecs.is_pistol(grip) else 0.350)
-		lowest = minf(lowest,minf((weapon.transform*muzzle).y-0.052,(weapon.transform*butt).y-0.09))
 	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))*ground_weight
-	# The curved back bears part of the load between shoulder and hip.
-	# Transfer support over a finite patch instead of snapping the root
-	# down when the last contact point lifts.
 	var contact := _bones[0].origin.y-0.46
-	lowest = minf(lowest,contact)-0.06*pow(maxf(0.0,1.-absf(contact-lowest)/0.24),2)
+	lowest = minf(lowest,contact)-0.05*pow(maxf(0.0,1.-absf(contact-lowest)/0.24),2)
 	var offset := Vector3.DOWN*lowest*amount*(1-air)
 	for i in _bones.size():
 		_bones[i].origin += offset

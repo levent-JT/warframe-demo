@@ -6,7 +6,9 @@ extends RefCounted
 
 const STAND_EYE_HEIGHT := 1.62
 const CROUCH_EYE_HEIGHT := 0.86
-const LAUNCH_BANK := 0.06
+const THIRD_PERSON_SLIDE_EYE := 1.18
+const THIRD_PERSON_CROUCH_EYE := 1.08
+const LAUNCH_BANK := 0.024
 const LAUNCH_RATE := 18.0
 const WALL_CLEARANCE := 0.30
 
@@ -190,7 +192,9 @@ func apply_mouse_motion(rel: Vector2, locomotion: String, selected_gun: String, 
 	pitch = clampf(pitch + dpitch, -1.51, 1.51)
 
 func add_fov_kick(amount: float) -> void:
-	fov_kick = maxf(fov_kick, amount)
+	# Additive clamped FOV kick so chained parkour combos (Slide -> BJ -> DJ -> Air Roll) feel palpably cumulative!
+	var blended := maxf(fov_kick, amount) + minf(fov_kick, amount) * 0.35
+	fov_kick = minf(13.5, blended)
 
 func add_dip_impulse(dv: float) -> void:
 	_cam_dip_vel = clampf(_cam_dip_vel+dv,-4.0,2.0)
@@ -278,20 +282,22 @@ func update_physics_feel(
 	var target_eye := CROUCH_EYE_HEIGHT if crouching or locomotion=="SLIDE" else STAND_EYE_HEIGHT
 	_check_headroom = crouching or (locomotion in ["SLIDE","ROLL"] and roll_kind != "BACKFLIP")
 	if third_person:
-		# Holding crouch during a chain is a compact airborne pose, not a
-		# reason to drop the shoulder camera by an entire standing height.
-		if locomotion=="ROLL":
+		# Warframe 3P camera elevation: comfortable waist-to-chest height during ground slide/crouch
+		# (never dragging near ground at 0.86m), rock-steady on aerial chains and rolls!
+		if locomotion == "SLIDE":
+			target_eye = THIRD_PERSON_SLIDE_EYE
+		elif locomotion == "CROUCH" or locomotion == "HARD_LAND":
+			target_eye = THIRD_PERSON_CROUCH_EYE
+		elif locomotion=="ROLL":
 			var phase := clampf((roll_timer+0.5*dt)/maxf(0.01,roll_active_duration),0.0,1.0)
 			if roll_kind == "BACKFLIP":
-				# Athletic handspring arc lifts gently instead of ducking camera into floor
-				target_eye = 1.56 + 0.08 * sin(PI * phase)
+				target_eye = 1.56 + 0.06 * sin(PI * phase)
 			else:
-				# Keep ADS side-rolls steadier on crosshair while forward rolls tuck crisply
-				var drop := 0.09 if aim_held else 0.19
-				target_eye = (1.50 if aim_held else 1.44) - drop * sin(PI * phase)
+				var drop := 0.08 if aim_held else 0.16
+				target_eye = (1.52 if aim_held else 1.46) - drop * sin(PI * phase)
 		elif crouching and locomotion in ["AIR","AIR_SLIDE","BULLET_JUMP","DOUBLE_JUMP","AIM_GLIDE","WALL_HOP"]:
-			target_eye = 1.42
-		var height := _spring(eye_height,_eye_velocity,target_eye,24.0,dt)
+			target_eye = 1.44
+		var height := _spring(eye_height,_eye_velocity,target_eye,22.0,dt)
 		eye_height = height.x
 		_eye_velocity = height.y
 		var tilt := _spring(cam_pitch_offset,_pitch_velocity,0.0,25.0,dt)
@@ -304,10 +310,10 @@ func update_physics_feel(
 		_pitch_velocity = 0.0
 
 	var dip := _spring(cam_dip,_cam_dip_vel,0.0,14.0,dt)
-	cam_dip = clampf(dip.x,-0.10,0.06)
+	cam_dip = clampf(dip.x,-0.22,0.06)
 	_cam_dip_vel = dip.y if cam_dip==dip.x else 0.0
 
-	# Controlled anti-nausea camera banking
+	# Warframe-style rock-steady anti-nausea camera horizon (character body banks; camera stays ultra-clean!)
 	var target_roll := 0.0
 	var right := get_horizontal_right()
 	var strafe := velocity.x * right.x + velocity.z * right.z
@@ -318,28 +324,28 @@ func update_physics_feel(
 		if roll_kind == "BACKFLIP":
 			target_roll = 0.0
 		elif roll_kind.begins_with("SIDE_"):
-			target_roll = sin(p * PI) * 0.052 * roll_side_sign
+			target_roll = sin(p * PI) * 0.024 * roll_side_sign
 		else:
-			target_roll = sin(p * PI) * (0.036 if aim_held else 0.074) * roll_side_sign
+			target_roll = sin(p * PI) * (0.014 if aim_held else 0.028) * roll_side_sign
 	elif locomotion == "SLIDE":
-		target_roll = -0.072 - clampf(strafe / 14.0, -1.0, 1.0) * 0.038
+		target_roll = -0.018 * shoulder - clampf(strafe / 16.0, -1.0, 1.0) * 0.028
 	elif locomotion == "AIR_SLIDE":
-		target_roll = -0.055 - clampf(strafe / 14.0, -1.0, 1.0) * 0.032
+		target_roll = -0.014 * shoulder - clampf(strafe / 16.0, -1.0, 1.0) * 0.022
 	elif on_wall:
-		target_roll = last_wall_normal.dot(right) * 0.11
+		target_roll = last_wall_normal.dot(right) * 0.085
 	else:
-		target_roll = -clampf(strafe / 15.0, -1.0, 1.0) * 0.022
+		target_roll = -clampf(strafe / 16.0, -1.0, 1.0) * 0.016
 
 	if combat == "MELEE_1":
-		target_roll += 0.055
+		target_roll += 0.045
 	elif combat == "MELEE_2":
-		target_roll -= 0.055
+		target_roll -= 0.045
 	elif combat == "MELEE_SPIN":
-		target_roll += 0.092
+		target_roll += 0.072
 
 	_bank = _spring(_bank.x,_bank.y,target_roll,31.0,dt)
 	_launch_impulse(dt,locomotion=="BULLET_JUMP",aim_held)
-	cam_roll = _bank.x+LAUNCH_BANK*_launch.x
+	cam_roll = _bank.x+LAUNCH_BANK*shoulder*_launch.x
 
 	if not aim_held:
 		_ads_repress_required = false

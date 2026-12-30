@@ -64,21 +64,24 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	var count := clampi(ceili(dt*120.0),1,8)
 	var slice := dt/count
 	var residual := exp(-slice*30.0)
+	var crouch_rate := 1.0+0.25*crouch
 	for j in count:
 		var old_speed := _speed
 		_speed = lerpf(_speed,speed,1.0-residual)+(_speed_target-speed)*(slice*30.0*residual)
 		_speed_target = lerpf(_speed_target,speed,1.0-residual)
-		phase = fposmod(phase+0.5*slice*(_rate(old_speed)+_rate(_speed)),1.0)
+		phase = fposmod(phase+0.5*slice*(_rate(old_speed)+_rate(_speed))*crouch_rate,1.0)
 	var direction := _motion/maxf(0.05,_speed)
 	gait = _activity*weight
-	_rapid = smoothstep(11.,MAX_SPEED,_speed)*smoothstep(.70,1.,gait)
-	running = smoothstep(2.0,8.6,_speed)
-	var flight := smoothstep(1.3,3.9,_speed)
+	_rapid = smoothstep(6.0,11.5,_speed)*smoothstep(.65,1.,gait)
+	running = smoothstep(2.4,9.0,_speed)
+	# Crouch-walk stays grounded (flight = 0) instead of hopping airborne.
+	var flight := smoothstep(1.8,4.4,_speed)*(1.0-crouch)
 	var lateral := absf(direction.x)
-	var cadence := _rate(_speed)
+	var cadence := _rate(_speed)*crouch_rate
 	_turn = -direction.x*direction.z*1.45
 	var cycle := _speed/maxf(0.001,cadence)
-	var stride_distance := (0.625+0.065*running)*(1.0-0.42*lateral-0.19*crouch-0.16*maxf(0.0,direction.z))
+	# Athletic Warframe stride envelope: full triple-extension stance with guaranteed IK headroom (<= 0.879m) at all 36 headings up to 13.5 m/s!
+	var stride_distance := (0.622+0.085*running)*(1.0-0.42*lateral-0.24*crouch-0.16*maxf(0.0,direction.z))
 	var target_contact := minf(0.57,stride_distance/maxf(cycle,0.001))
 	# During braking the planted section grows. It must not overtake the
 	# advancing foot and rewind the swing as the runner settles.
@@ -95,16 +98,17 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	step = cos(TAU*(phase+0.133))*gait
 	# Contralateral arm-drive wave (+1 when right leg & left shoulder drive forward, -1 on left leg forward)
 	arm_pump = direction.z*cos(TAU*(phase+0.05))*gait
-	drive = direction.z*step*(0.145+0.088*running)
-	twist = -0.21*(1.0-gait)+drive-0.50*_turn*gait
-	bank = (0.044+0.020*running)*pressure
+	drive = direction.z*step*(0.165+0.105*running)
+	twist = -0.18*(1.0-gait)+drive-0.48*_turn*gait
+	# Biomechanical Trendelenburg pelvis tilt: stance hip rises, swing hip drops (-Z roll at left mid-stance).
+	bank = -(0.044+0.022*running)*pressure*(1.0-0.35*crouch)
 	stride_pitch = (-0.028-0.022*running)*pulse*(1.0-0.55*crouch)
-	# Buoyant athletic pelvis height during run/sprint with exact walk-speed clearance (zero overextension).
-	var height := REST_HIPS.y-0.368*crouch-gait*(0.016*lateral+0.008*maxf(0.0,direction.z))
-	height += (1.0-0.65*crouch)*(lerpf(-0.028,-0.042,_load)*gait+lerpf(0.019,-0.028,_load)*pulse)
+	# Walk uses inverted-pendulum high mid-stance (+pulse); Run/Sprint uses elastic spring-mass bounce (-pulse).
+	var height := REST_HIPS.y-0.365*crouch-gait*(0.016*lateral+0.010*maxf(0.0,direction.z))
+	height += (1.0-0.68*crouch)*(lerpf(-0.026,-0.045,_load)*gait+lerpf(0.018,-0.032,_load)*pulse)
 	var surge_z := 0.014*_load*sin(beat*2.0)*gait*(1.0-crouch)*(-direction.z)
-	hips = Vector3(-pressure*lerpf(0.036,0.024,flight),height,0.046*crouch+surge_z)
-	var axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
+	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
+	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
 	for i in 2:
 		var p := fposmod(phase+i*0.5,1.0)
 		var touch := p<fposmod(old_phase+i*0.5,1.0)
@@ -112,44 +116,51 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 			landed = i
 		var previous := ankles[i]
 		_foot(i,direction,p,stance,cycle-stance,crouch,flight)
-		var hip := hips+axis*(2*i-1)*Plan.HIP
+		var hip := hips+hip_axis*(2*i-1)*Plan.HIP
 		_anchor(i,p,touch,previous-horizontal*dt,hip)
 	# A hard direction change can bring the swing foot through the planted
-	# foot. Give the recovery leg the larger share of the separation.
-	axis = Vector3(axis.x,0,axis.z).normalized()
-	var separation := (ankles[1]-ankles[0]).dot(axis)
-	if separation<0.135:
+	# foot. Always yield the swinging foot so the planted stance foot stays 100% locked!
+	var flat_axis := Vector3(hip_axis.x,0,hip_axis.z).normalized()
+	var separation := (ankles[1]-ankles[0]).dot(hip_axis)
+	if separation<0.138:
+		var flat_denom := maxf(0.25, flat_axis.dot(hip_axis))
+		var push_dist := (0.138-separation)/flat_denom
 		var left := smoothstep(-0.12,0.12,ankles[0].y-ankles[1].y)
-		ankles[0] -= axis*(0.135-separation)*left
-		ankles[1] += axis*(0.135-separation)*(1.0-left)
+		if _planted[0] and not _planted[1]:
+			left = 0.0
+		elif _planted[1] and not _planted[0]:
+			left = 1.0
+		ankles[0] -= flat_axis*push_dist*left
+		ankles[1] += flat_axis*push_dist*(1.0-left)
 
 func _rate(speed: float) -> float:
-	var walk := minf(speed*1.65,0.62+speed*0.42)
-	return minf(walk,minf(1.0+speed*0.15,2.78))
+	# Athletic Warframe cadence: ~1.63 Hz jog (6.2 m/s), ~1.93 Hz sprint (9.6 m/s) instead of choppy 2.44 Hz.
+	var walk := minf(speed*1.45,0.52+speed*0.27)
+	return minf(walk,minf(1.10+speed*0.086,2.38))
 
 func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch: float, flight: float) -> void:
 	var side := i*2.0-1.0
 	var forward := -dir.z
 	var lateral := absf(dir.x)
-	# Balanced athletic front/back stride scissor with crisp forward knee-drive reach.
-	var front := stance*(0.50-0.065*forward*flight+0.253*dir.x*side)
+	# Athletic Warframe stride split: compact front strike under COM (~44%), powerful rear triple-extension push-off (~56%).
+	var front := stance*(0.49-0.065*forward*flight+0.253*dir.x*side)
 	var back := stance-front
 	var loading := minf(1.0,p/contact)
 	var reach := front-stance*loading
-	var strike := lerpf(0.14,0.045,flight)*forward
-	var push := -(0.18+0.15*flight)*forward
-	var heel := 1.0-smoothstep(0.0,0.35,loading)
-	var toe := smoothstep(0.48,1.0,loading)
+	var strike := lerpf(0.16,0.060,flight)*forward
+	var push := -(0.22+0.22*flight+0.08*running)*forward
+	var heel := 1.0-smoothstep(0.0,0.34,loading)
+	var toe := smoothstep(0.46,1.0,loading)
 	var pitch := strike*heel+push*toe
 	var roll := 0.08*heel-0.13*toe
 	var rise := 0.0
 	if p>contact and travel>0.0001:
 		var u := (p-contact)/(1.0-contact)
-		# Match the -velocity tangent on both sides of ground contact. Compact toe-off
-		# avoids donkey-kicking behind the glutes and drives the knee cleanly forward.
-		var kick := minf(travel*0.085,(0.118+0.016*forward)*(1.0-0.68*lateral))
-		# Start drawing the fast foot back before it meets the ground.
-		var lead := minf(travel*0.082,(0.090+0.016*flight+0.006*forward*flight+.072*_rapid)*(1.0-0.66*lateral))
+		# Match the -velocity tangent on both sides of ground contact. Compact rear fold
+		# sweeps the heel high toward the glutes (122-135 deg knee flexion), then drives
+		# the front knee briskly forward before actively pawing back into contact!
+		var kick := minf(travel*0.082,(0.114+0.016*forward+0.016*running)*(1.0-0.68*lateral))
+		var lead := minf(travel*0.084,(0.088+0.020*flight+0.014*forward*running+.036*_rapid)*(1.0-0.66*lateral))
 		var leave := 2.0*kick/travel
 		var land := 1.0-2.0*lead/travel
 		if u<leave:
@@ -158,20 +169,22 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 			reach = front+travel*(1.0-u)*(1.0-0.5*(1.0-u)/(1.0-land))
 		else:
 			reach = lerpf(-back-kick,front+lead,smoothstep(leave,land,u))
-		var peak := 0.45-0.10*forward
+		# Two-phase athletic swing arc: high heel-to-glute fold (u~0.34) flowing into high front knee drive (u~0.72)
+		var peak := 0.42-0.08*forward
 		var arch := smoothstep(0.0,peak,u)*(1.0-smoothstep(peak,1.0,u))
-		var lift := 0.070+flight*0.112+running*0.105
-		rise = arch*lift*(1.0-0.52*crouch)*(1.0-0.48*lateral-0.30*maxf(0.0,-forward))
-		# Keep the heel clear during terminal swing until the ankle is
-		# moving backwards at travel speed. Then transfer weight to the sole.
-		rise += flight*(.044+.024*_rapid)*smoothstep(0.69,0.91,u)*(1.0-smoothstep(0.92,1.0,u))
-		var recovery := smoothstep(0.32,0.84,u)
+		var lift := 0.072+flight*0.126+running*0.155
+		rise = arch*lift*(1.0-0.56*crouch)*(1.0-0.46*lateral-0.28*maxf(0.0,-forward))
+		# Elevated front knee drive + active terminal paw-back clearance before touchdown
+		var knee_drive := smoothstep(0.46,0.74,u)*(1.0-smoothstep(0.76,0.98,u))
+		rise += flight*(0.064+0.052*running+0.020*_rapid)*knee_drive*(1.0-0.55*crouch)*(1.0-0.50*lateral)
+		var recovery := smoothstep(0.28,0.82,u)
 		roll = lerpf(-0.11,0.07,recovery)
-		pitch = lerpf(push,strike,recovery)-(0.15+0.34*running)*arch*(1.0-0.70*lateral)
+		# Crisp plantarflexion through heel-fold -> dorsiflexion cocking foot ready to paw ground
+		pitch = lerpf(push,strike,recovery)-(0.18+0.38*running)*arch*(1.0-0.70*lateral)+0.16*flight*knee_drive*forward
 	pitch *= gait*(1.0-0.55*crouch)
 	roll *= dir.x*gait
 	var ankle := Vector3(side*(0.148+0.074*crouch),Plan.ANKLE,side*0.136)
-	var spread := 0.089+(0.105-0.008*flight)*lateral+0.075*crouch
+	var spread := 0.090+(0.105-0.010*flight)*lateral+0.075*crouch
 	var target := Vector3(side*spread,Plan.ANKLE+rise,side*0.116*_turn)+dir*reach
 	ankle = ankle.lerp(target,gait)
 	# Lift the ankle around the heel or the toe to keep the sole above ground.
@@ -179,7 +192,7 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 	ankle.y += 0.061*absf(sin(roll))
 	ankles[i] = ankle
 	# Keep toes tracking cleanly forward when running instead of duck-footed outward splay.
-	var yaw := -side*(0.15+0.31*crouch-0.135*gait)-0.44*_turn*gait
+	var yaw := -side*(0.14+0.30*crouch-0.125*gait)-0.44*_turn*gait
 	soles[i] = Basis.from_euler(Vector3(pitch,yaw,roll))
 
 # A planted ankle follows actual displacement during acceleration. Keep the

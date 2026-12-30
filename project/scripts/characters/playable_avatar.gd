@@ -133,7 +133,6 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		var delta := clampf(height-foot.y,-0.045,0.045)*(1.0-smoothstep(0.12,0.32,height))
 		delta += (0.006 if profile.small else 0.003)*(1.0-smoothstep(0.12,0.26,height))
 		foot.y += delta
-		knee.y += delta*0.43
 		# Keep the horizontal distance travelled by the planted boot in
 		# world metres. Simply scaling the stride causes skating on short legs.
 		var target := _source[i+2].origin
@@ -141,10 +140,29 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		var plant := 1.0-smoothstep(0.108,0.259,target.y)
 		plant *= smoothstep(0.42,0.74,_source[0].origin.y)
 		foot += stretch.limit_length(0.116)*plant
-		knee += stretch.limit_length(0.116)*plant*0.51
-		var lift := _shoe_lift(side,_source[i+2].basis,foot)
-		foot += lift
-		knee += lift*.46
+		foot += _shoe_lift(side,_source[i+2].basis,foot)
+		# Analytical 2-bone leg IK re-solve preserves exact femur & tibia lengths
+		# across floor lifts and stride anchoring (zero knee shear or bone stretch!).
+		var leg_a := profile.lengths.x
+		var leg_b := profile.lengths.y
+		var leg_dir := leg.direction_to(foot)
+		if leg_dir.is_zero_approx(): leg_dir = Vector3.DOWN
+		var leg_limit := leg_a + leg_b - 0.001
+		var leg_soften := 0.014 * _leg_scale
+		var leg_len := maxf(absf(leg_a - leg_b) + 0.02, leg.distance_to(foot))
+		if leg_len > leg_limit - leg_soften:
+			leg_len = leg_limit - leg_soften * exp((leg_limit - leg_soften - leg_len) / leg_soften)
+		var drv_in := _source[i].origin.direction_to(_source[i+2].origin)
+		if drv_in.is_zero_approx(): drv_in = Vector3.DOWN
+		var drv_knee_dir := (_source[i+1].origin - _source[i].origin).slide(drv_in)
+		if drv_knee_dir.length_squared() < 0.00001:
+			drv_knee_dir = (-_source[i].basis.z).slide(drv_in)
+		var knee_plane := (Quaternion(drv_in, leg_dir) * drv_knee_dir.normalized()).slide(leg_dir).normalized()
+		if knee_plane.is_zero_approx():
+			knee_plane = (-_source[i].basis.z).slide(leg_dir).normalized()
+		var leg_along := (leg_len * leg_len + leg_a * leg_a - leg_b * leg_b) / (2.0 * leg_len)
+		knee = leg + leg_dir * leg_along + knee_plane * sqrt(maxf(0.0, leg_a * leg_a - leg_along * leg_along))
+		foot = leg + leg_dir * leg_len
 		_align(i,leg,knee)
 		_align(i+1,knee,foot)
 		_joint(i,leg)

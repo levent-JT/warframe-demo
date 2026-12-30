@@ -259,7 +259,9 @@ func perform_double_jump(wish_dir: Vector3, h_speed: float) -> void:
 	roll_gliding = false
 	ground_jump_grace = 0.0
 	var linked := chain_window > 0.0
-	var vy := maxf(_body.velocity.y, _config.double_jump_up_speed + maxf(0.0, _body.velocity.y) * (0.24 if linked else 0.25))
+	var min_boost := _body.velocity.y + 3.2 * sqrt(_config.mobility)
+	var base_vy := _config.double_jump_up_speed + maxf(0.0, _body.velocity.y) * (0.24 if linked else 0.25)
+	var vy := minf(19.5 * sqrt(_config.mobility), maxf(base_vy, min_boost if _body.velocity.y > 0.0 else base_vy))
 	var speed := 0.0
 	if not wish_dir.is_zero_approx():
 		speed = maxf(h_speed, _config.sprint_speed * 1.12) if linked else maxf(h_speed * _config.double_jump_preserve_ratio, _config.sprint_speed * 1.08)
@@ -413,7 +415,7 @@ func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_sta
 	_cam_rig.add_dip_impulse(-impact * 1.9)
 	# Warframe Roll-to-Slide: holding crouch while touching down out of a mid-air roll flows straight into slide!
 	if roll_timer > 0.0:
-		if crouch_held and h_speed > _config.slide_min_speed * 0.80 and roll_timer < roll_active_duration * 0.82 and not steering():
+		if crouch_held and h_speed > _config.slide_min_speed * 0.80 and roll_timer < roll_active_duration * 0.56 and not steering():
 			roll_timer = 0.0
 			land_in_slide(hard)
 			return "SLIDE"
