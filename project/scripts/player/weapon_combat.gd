@@ -11,6 +11,8 @@ signal hit_confirmed(killed: bool, is_headshot: bool)
 signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit_world: bool, surface: String)
 signal slam_shockwave_fx(pos: Vector3)
 signal slam_preview_updated(visible: bool, world_pos: Vector3)
+signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color)
+signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
 const BowCharge = preload("res://scripts/player/bow_charge_controller.gd")
 const SmartScanner = preload("res://scripts/player/smart_lock_scanner.gd")
@@ -67,6 +69,9 @@ var smart_lock_dist: float:
 var combat: String:
 	get: return melee.combat
 	set(v): melee.combat = v
+var selected_melee: String:
+	get: return melee.selected_melee
+	set(v): melee.selected_melee = WeaponSpecs.resolve_melee_id(v)
 var combat_timer: float:
 	get: return melee.combat_timer
 	set(v): melee.combat_timer = v
@@ -114,6 +119,8 @@ func setup(
 	melee.hit_confirmed.connect(hit_confirmed.emit)
 	melee.slam_shockwave_fx.connect(slam_shockwave_fx.emit)
 	melee.slam_preview_updated.connect(slam_preview_updated.emit)
+	melee.melee_slash_fx.connect(melee_slash_fx.emit)
+	melee.wall_attack_fx.connect(wall_attack_fx.emit)
 
 func _fill_magazines() -> void:
 	for gun in WeaponSpecs.GUN_ORDER:
@@ -395,6 +402,8 @@ func try_start_melee(
 	grounded: bool,
 	locomotion: String,
 	crouching: bool,
+	wall_action: String,
+	wall_normal: Vector3,
 	clear_move_state_cb: Callable
 ) -> bool:
 	if not melee.can_start_melee():
@@ -406,7 +415,7 @@ func try_start_melee(
 	clear_smart_lock()
 	_fire_rearm_required = true
 	active_weapon = "blade"
-	melee.start_melee(wish_dir, grounded, locomotion, crouching, clear_move_state_cb)
+	melee.start_melee(wish_dir, grounded, locomotion, crouching, wall_action, wall_normal, clear_move_state_cb)
 	return true
 
 func update_combat(dt: float) -> float:

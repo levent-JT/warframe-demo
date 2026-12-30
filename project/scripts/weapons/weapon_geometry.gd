@@ -11,10 +11,15 @@ const BUILDERS := {
 	"deagle": preload("res://scripts/weapons/geometry/deagle_geometry.gd"),
 	"furis": preload("res://scripts/weapons/geometry/furis_geometry.gd"),
 	"glock": preload("res://scripts/weapons/geometry/glock_geometry.gd"),
+	"long_dagger": preload("res://scripts/weapons/geometry/long_dagger_geometry.gd"),
 }
 
-func blade() -> void:
-	preload("res://scripts/weapons/geometry/blade_geometry.gd").build_into(self)
+func blade(melee_id: String = WeaponSpecs.DEFAULT_MELEE) -> void:
+	var geom: String = String(WeaponSpecs.get_melee_stats(melee_id).get("geometry", "long_dagger"))
+	if BUILDERS.has(geom):
+		BUILDERS[geom].build_into(self)
+	else:
+		preload("res://scripts/weapons/geometry/long_dagger_geometry.gd").build_into(self)
 
 func generate(id: String) -> void:
 	var geometry: String = String(WeaponSpecs.STATS.get(id, WeaponSpecs.Standard.M4).geometry)

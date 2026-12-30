@@ -28,6 +28,8 @@ func connect_player(player: PlayerController, display: TacticalHud, sound: Tacti
 	player.mantle_fx.connect(_mantle)
 	player.slam_shockwave_fx.connect(_slam)
 	player.slam_preview_updated.connect(_preview)
+	player.melee_slash_fx.connect(_melee_slash)
+	player.wall_attack_fx.connect(_wall_attack)
 
 func _begin_discharge() -> void:
 	if world: world.begin_discharge()
@@ -80,3 +82,9 @@ func _slam(point: Vector3) -> void:
 
 func _preview(visible: bool,point: Vector3) -> void:
 	if world: world.set_slam_preview(visible,point)
+
+func _melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+	if world: world.spawn_melee_slash(pos, basis, kind, color)
+
+func _wall_attack(pos: Vector3, dir: Vector3) -> void:
+	if world: world.spawn_wall_attack_burst(pos, dir)

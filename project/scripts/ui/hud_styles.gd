@@ -70,13 +70,15 @@ const STATE_INFO := {
 }
 
 const COMBAT_LABELS := {
-	"MELEE_1": "SLASH I · 斩击",
+	"MELEE_1": "SLASH I · 疾刺",
 	"MELEE_2": "SLASH II · 反手斩",
-	"MELEE_3": "HEAVY CLEAVE · 重劈",
+	"MELEE_3": "HEAVY THRUST · 回旋重刺",
 	"MELEE_SPIN": "SPIN SLASH · 旋风斩",
-	"MELEE_AIR": "AIR SLASH · 空中斩",
-	"MELEE_SLAM_DIVE": "GROUND SLAM · 下砸",
-	"MELEE_SLAM_RECOVERY": "SLAM IMPACT",
+	"MELEE_AIR": "AIR SLASH · 空中定向斩",
+	"MELEE_AIR_2": "AIR SLASH II · 空中反斩",
+	"MELEE_WALL": "WALL ATTACK · 贴墙飞扑斩",
+	"MELEE_SLAM_DIVE": "GROUND SLAM · 定向下砸",
+	"MELEE_SLAM_RECOVERY": "SLAM IMPACT · 震地冲击",
 }
 
 static func make_pill_style(

@@ -51,6 +51,15 @@ var mantle_progress := 0.0
 var ledge_local_point := Vector3(0.0, 1.0, -0.5)
 var hard_land := Vector2.ZERO
 var hard_land_prog := 0.0
+var melee_kind := "NONE"
+var melee_phase := 0.0
+var melee_weight := Vector2.ZERO
+var slam_windup := 0.0
+var slam_dive := Vector2.ZERO
+var slam_recover := Vector2.ZERO
+var slam_recover_prog := 0.0
+var wall_attack := Vector2.ZERO
+var wall_attack_pitch := 0.0
 const FLIP_DURATION := 0.38
 var flip_angle := 0.0
 var flip_tuck := 0.0
@@ -369,7 +378,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	var open := maxf(run,.80*spread if airborne else 0.)
 	relaxed = follow(relaxed,0.0 if aiming else open,48 if aiming else 21,dt)
 	action = follow(action,float(airborne or state in ["SLIDE","ROLL"]),32,dt)
-	var low := (p.crouching and state!="ROLL" and not airborne) or state=="HARD_LAND" or p.combat=="MELEE_SLAM_RECOVERY"
+	var low := (p.crouching and state!="ROLL" and not airborne) or state=="HARD_LAND"
 	slide = follow(slide,float(state=="SLIDE"),27.0 if not airborne else 32.0,dt)
 	crouch = follow(crouch,float(low),32.0,dt)
 	flight = follow(flight,float(airborne and state!="MANTLE"),31.0 if airborne else 38.0,dt)
@@ -385,10 +394,37 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 		hard_land_prog = clampf(1.0 - p.hard_land_timer / maxf(0.01, p.config.hard_landing_duration), 0.0, 1.0)
 	else:
 		hard_land_prog = 1.0
+	var active_melee := p.combat != "NONE"
+	if active_melee:
+		melee_kind = p.combat
+		melee_phase = clampf(p.combat_timer / maxf(0.01, p.combat_duration), 0.0, 1.0)
+	melee_weight = follow(melee_weight, 1.0 if active_melee else 0.0, 48.0 if active_melee else 24.0, dt)
+	if melee_weight.x < 0.01 and not active_melee:
+		melee_kind = "NONE"
+		melee_phase = 0.0
+	var in_slam_dive := p.combat == "MELEE_SLAM_DIVE"
+	slam_dive = follow(slam_dive, 1.0 if in_slam_dive else 0.0, 44.0 if in_slam_dive else 28.0, dt)
+	if in_slam_dive:
+		var wu := maxf(0.01, p.combat_sys.melee.slam_windup_duration)
+		slam_windup = 1.0 - smoothstep(wu * 0.65, wu * 1.25, p.combat_timer)
+	else:
+		slam_windup = lerpf(slam_windup, 0.0, 1.0 - exp(-24.0 * dt))
+	var in_slam_rec := p.combat == "MELEE_SLAM_RECOVERY"
+	slam_recover = follow(slam_recover, 1.0 if in_slam_rec else 0.0, 46.0 if in_slam_rec else 24.0, dt)
+	if in_slam_rec:
+		slam_recover_prog = clampf(p.combat_timer / maxf(0.01, p.combat_duration), 0.0, 1.0)
+	else:
+		slam_recover_prog = 1.0
+	var in_wall_atk := p.combat == "MELEE_WALL"
+	wall_attack = follow(wall_attack, 1.0 if in_wall_atk else 0.0, 44.0 if in_wall_atk else 24.0, dt)
+	if in_wall_atk:
+		wall_attack_pitch = clampf(asin(clampf(p.combat_sys.melee.wall_attack_dir.y, -0.85, 0.85)), -0.75, 0.75)
+	else:
+		wall_attack_pitch = lerpf(wall_attack_pitch, 0.0, 1.0 - exp(-18.0 * dt))
 	_glide_x = follow(_glide_x,clampf(local.x / 9.0, -1.0, 1.0),26.,dt)
 	_glide_z = follow(_glide_z,clampf(local.z / 9.0, -1.0, 1.0),26.,dt)
 	glide_vel = Vector2(_glide_x.x,_glide_z.x)
-	kick = follow(kick,float(state=="AIR_SLIDE" or (airborne and p.crouching and state=="AIR" and h_speed>7.0)),28,dt)
+	kick = follow(kick,float(state=="AIR_SLIDE" or (airborne and p.crouching and (state=="AIM_GLIDE" or h_speed>7.0))),28,dt)
 	landing = follow(landing,0.0,18.0,dt)
 	bank = follow(bank,clampf(local.x*0.015+acceleration.x*0.0005,-0.28,0.28),17.0,dt)
 	brake = follow(brake,clampf(acceleration.z*0.0024,-0.20,0.22),19.0,dt)

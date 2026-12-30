@@ -52,6 +52,7 @@ var _outfit_plane := Plane(Vector3.UP,0)
 var _near_ground := false
 var _was_air_cloth := false
 var _prev_vy_cloth := 0.0
+var _last_combat_cloth := "NONE"
 var _ground_probe := PhysicsRayQueryParameters3D.new()
 var grip := ""
 var enemy := false
@@ -120,7 +121,7 @@ func setup(is_enemy := false) -> void:
 		weapon.layers |= 4
 		_key = Showcase.fill(self,Vector3(-1.4,2.65,1.38),Color("fff0d8"))
 		_rim = Showcase.fill(self,Vector3(1.35,2.17,-1.2),Color("b7dcff"))
-		for id in WeaponSpecs.GUN_ORDER + ["blade"]:
+		for id in WeaponSpecs.GUN_ORDER + WeaponSpecs.MELEE_ORDER:
 			foundry.build(id)
 
 func choose(id: String) -> void:
@@ -147,7 +148,7 @@ func _apply_weapon_mesh() -> void:
 	weapon.material_override = _phantom_material if use_phantom else _gun_material
 
 func refresh_weapon_skin() -> void:
-	if grip != "" and WeaponSpecs.STATS.has(grip):
+	if grip != "" and (WeaponSpecs.STATS.has(grip) or WeaponSpecs.is_melee(grip)):
 		_apply_weapon_mesh()
 
 func set_detail(value: bool) -> void:
@@ -182,6 +183,7 @@ func reset_motion() -> void:
 	_near_ground = false
 	_was_air_cloth = false
 	_prev_vy_cloth = 0.0
+	_last_combat_cloth = "NONE"
 	_ground_offset.fill(0.0)
 	_slope.fill(Basis.IDENTITY)
 	_sampled = false
@@ -276,6 +278,14 @@ func sample_player(p: PlayerController, dt: float) -> void:
 		if _was_air_cloth and not air_now and _prev_vy_cloth < -4.5:
 			var bloom_w := clampf(smoothstep(4.5, 21.0, -_prev_vy_cloth), 0.24, 0.85)
 			costume.cloth.add_gust(Vector3(0.0, 3.2 * bloom_w, 2.5 * bloom_w), bloom_w, 0.32)
+		if p.combat != _last_combat_cloth:
+			if p.combat == "MELEE_WALL":
+				costume.cloth.add_gust(Vector3(0.0, -2.5, 11.5), 0.36, 0.30)
+			elif p.combat == "MELEE_SPIN":
+				costume.cloth.add_gust(Vector3(0.0, 0.6, 4.2), 0.52, 0.30)
+			elif p.combat == "MELEE_SLAM_RECOVERY":
+				costume.cloth.add_gust(Vector3(0.0, 4.8, 3.2), 0.88, 0.36)
+		_last_combat_cloth = p.combat
 		_was_air_cloth = air_now
 		_prev_vy_cloth = p.velocity.y
 		_near_ground = p.is_on_floor()
@@ -298,15 +308,17 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_launch = minf(_motion.launch,smoothstep(0.,.048,_motion.launch_time))
 	reload = sin(PI*clampf(p.reload_timer/maxf(0.01,p.reload_duration),0,1))
 	var t := clampf(p.combat_timer/maxf(p.combat_duration,0.01),0,1)
-	var slash := sin(PI*pow(t,0.64)) if p.combat.begins_with("MELEE_") else 0.0
-	var blend := 1.0-exp(-17.0*dt)
-	swing = lerpf(swing,slash*(-1.0 if p.combat=="MELEE_2" else 1.0),blend)
+	var slash := sin(PI*pow(t,0.62)) if p.combat.begins_with("MELEE_") else 0.0
+	var blend := 1.0-exp(-22.0*dt)
+	var dir_s := -1.0 if p.combat in ["MELEE_2", "MELEE_AIR_2"] else 1.0
+	swing = lerpf(swing, slash * dir_s, blend)
 	spin = _motion.spin_angle
-	slam = lerpf(slam,float(p.combat=="MELEE_SLAM_DIVE"),blend)
+	slam = lerpf(slam, float(p.combat == "MELEE_SLAM_DIVE"), blend)
 	compression = clampf(_motion.landing.x,0.0,0.157)*(1.0-dive)*(1.0-air)
 	ads = p.ads_blend
 	var displayed := weapon.transform
-	pose(dt,_facing_yaw,p.pitch,p.velocity,"blade" if p.active_weapon=="blade" else p.selected_gun,p.recoil_kick)
+	var active_id := p.selected_melee if p.active_weapon == "blade" else p.selected_gun
+	pose(dt,_facing_yaw,p.pitch,p.velocity,active_id,p.recoil_kick)
 	weapon.transform = displayed
 	if _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
 		var sprint := p.locomotion=="SPRINT"
@@ -314,7 +326,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_cycle = false
 
 func update_player(p: PlayerController, dt: float) -> void:
-	var gun := "blade" if p.active_weapon=="blade" else p.selected_gun
+	var gun := p.selected_melee if p.active_weapon=="blade" else p.selected_gun
 	if grip != gun and not preview and _sampled:
 		# A render-clock trigger can interrupt a sampled blade pose between ticks.
 		_sampled = false
@@ -334,7 +346,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var palm := skeleton.get_bone_global_pose(14)
 		weapon.position = palm.origin-weapon.basis*_grip_anchor
 	else:
-		pose(dt,p.yaw,0.0 if preview else p.pitch,p.velocity,"blade" if p.active_weapon=="blade" else p.selected_gun,p.recoil_kick)
+		pose(dt,p.yaw,0.0 if preview else p.pitch,p.velocity,gun,p.recoil_kick)
 	_key.visible = preview
 	_rim.visible = preview
 	if preview:
@@ -409,8 +421,11 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	_tuck = Pose.pulse(roll, 0.24, 0.68, 1.0) if (roll > 0.0 and not is_backflip and not is_side_roll) else 0.0
 	var dodge_w := maxf(_tuck, maxf(_backflip, _side_roll))
 	var vault_w := _motion.mantle.x
-	var hl_w := _motion.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
-	var support := (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
+	var slam_rec_w := _motion.slam_recover.x * (1.0 - air) * (1.0 - dodge_w)
+	var slam_dive_w := _motion.slam_dive.x * (1.0 - dodge_w)
+	var wall_atk_w := _motion.wall_attack.x * (1.0 - dodge_w)
+	var hl_w := _motion.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - slam_rec_w)
+	var support := (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w) * (1.0 - slam_rec_w)
 	_stride.phase = stride
 	# Crouch and slide share a key. Do not lower the pelvis twice.
 	_stride.advance(dt,local,support,maxf(duck-dive,slam))
@@ -478,6 +493,16 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		# Iconic 3-point Warframe Hard Landing: deep staggered impact crouch so palm reaches floor cleanly!
 		var hl_depth := 1.0 - smoothstep(0.62, 1.0, _motion.hard_land_prog) * 0.45
 		pivot = pivot.lerp(Vector3(0.04, lerpf(0.72, 0.37, hl_depth), 0.04), hl_w)
+	if slam_rec_w > 0.001:
+		# Heroic Warframe Ground Slam Impact Kneel: deep single-knee floor stab -> smooth rise pull-out!
+		var rec_depth := 1.0 - smoothstep(0.52, 1.0, _motion.slam_recover_prog) * 0.72
+		pivot = pivot.lerp(Vector3(0.04, lerpf(0.76, 0.38, rec_depth), -0.04), slam_rec_w)
+	var mk := _motion.melee_kind
+	var mw := _motion.melee_weight.x * (1.0 - dodge_w) * (1.0 - _launch)
+	var mp_m := _motion.melee_phase
+	var m_arc := sin(PI * clampf(mp_m * 1.18, 0.0, 1.0))
+	if mw > 0.01 and mk == "MELEE_3" and not (air > 0.5):
+		pivot += Vector3(0.0, -0.08 * m_arc, -0.14 * m_arc) * mw
 	var centre := Vector3(0,0.08,-0.14)*_tuck + Vector3(0,0.12,0.04)*_backflip + Vector3(0,0.08,0.0)*_side_roll
 	pivot += centre-tumble*centre
 	if _motion.flip_tuck>0.001:
@@ -510,8 +535,19 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	var jog_free := _motion.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
 	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * (1.0 - sprint_free) * (1.0 - jog_free)) * gait * support
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
-	var hip_yaw := 0.025*shift+_motion.drift+_stride.twist+0.58*dive+0.28*_motion.kick.x*air+leap*0.43+reach*0.26+0.28*hl_w
-	var hip_pitch := -0.13*duck-0.28*_tuck+0.34*bf_arch-0.38*_motion.flip_tuck-0.26*hl_w+pelvis_run_lean+_stride.stride_pitch*support
+	var hip_yaw := 0.025*shift+_motion.drift+_stride.twist+0.58*dive+0.28*_motion.kick.x*air+leap*0.43+reach*0.26+0.28*hl_w+0.30*slam_rec_w
+	if mw > 0.01:
+		if mk == "MELEE_1" or mk == "MELEE_AIR":
+			hip_yaw += lerpf(-0.24, 0.34, smoothstep(0.0, 0.65, mp_m)) * mw
+		elif mk == "MELEE_2" or mk == "MELEE_AIR_2":
+			hip_yaw += lerpf(0.32, -0.28, smoothstep(0.0, 0.65, mp_m)) * mw
+		elif mk == "MELEE_3":
+			hip_yaw += lerpf(-0.48, 0.42, smoothstep(0.0, 0.68, mp_m)) * mw
+	var hip_pitch := -0.13*duck-0.28*_tuck+0.34*bf_arch-0.38*_motion.flip_tuck-0.26*hl_w-0.28*slam_rec_w+pelvis_run_lean+_stride.stride_pitch*support
+	if slam_dive_w > 0.001:
+		hip_pitch = lerpf(hip_pitch, lerpf(-0.34, 0.18, _motion.slam_windup), slam_dive_w)
+	if wall_atk_w > 0.001:
+		hip_pitch = lerpf(hip_pitch, -0.44 + _motion.wall_attack_pitch * 0.55, wall_atk_w)
 	var hips := root*Basis.from_euler(Vector3(hip_pitch,hip_yaw,hip_roll+_stride.bank-0.18*dive-0.14*_motion.kick.x*air+0.15*leap))
 	hips = hips.slerp(root,_launch)
 	if lift>.01:
@@ -543,16 +579,38 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	if hl_w > 0.001:
 		var hl_depth := 1.0 - smoothstep(0.55, 1.0, _motion.hard_land_prog) * 0.65
 		nod = lerpf(nod, -0.74 * hl_depth, hl_w)
-	var loose := (1.0-dodge_w)*(1.0-dive)*(1.0-_launch)*(1.0-hl_w)
+	if slam_dive_w > 0.001:
+		nod = lerpf(nod, lerpf(-0.72, 0.32, _motion.slam_windup), slam_dive_w)
+	if slam_rec_w > 0.001:
+		var sr_d := 1.0 - smoothstep(0.50, 1.0, _motion.slam_recover_prog) * 0.72
+		nod = lerpf(nod, -0.76 * sr_d, slam_rec_w)
+	if wall_atk_w > 0.001:
+		nod = lerpf(nod, -0.58 + _motion.wall_attack_pitch * 0.45, wall_atk_w)
+	var loose := (1.0-dodge_w)*(1.0-dive)*(1.0-_launch)*(1.0-hl_w)*(1.0-slam_rec_w)
 	nod -= _motion.heave.x*loose
 	# Elastic pelvis-to-thorax counter-rotation: shoulders wind opposite hips every step!
 	var base_twist := lerpf(lerpf(-0.43, -0.18, jog_free), 0.0, sprint_free)
 	var counter_rot := lerpf(lerpf(0.84, 0.78, jog_free), 0.96, sprint_free)
-	var twist := base_twist - counter_rot * _stride.drive + swing * 1.24 + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
+	var melee_twist := 0.0
+	if mw > 0.01:
+		if mk == "MELEE_1" or mk == "MELEE_AIR":
+			melee_twist = lerpf(-0.72, 0.86, smoothstep(0.05, 0.62, mp_m)) * (1.0 - smoothstep(0.75, 1.0, mp_m) * 0.45)
+			nod -= 0.14 * m_arc * mw
+		elif mk == "MELEE_2" or mk == "MELEE_AIR_2":
+			melee_twist = lerpf(0.78, -0.74, smoothstep(0.05, 0.62, mp_m)) * (1.0 - smoothstep(0.75, 1.0, mp_m) * 0.45)
+			nod += 0.08 * m_arc * mw
+		elif mk == "MELEE_3":
+			melee_twist = lerpf(-0.98, 1.08, smoothstep(0.04, 0.58, mp_m)) * (1.0 - smoothstep(0.78, 1.0, mp_m) * 0.40)
+			nod -= 0.24 * m_arc * mw
+		elif mk == "MELEE_WALL":
+			melee_twist = -0.44
+	var twist := base_twist - counter_rot * _stride.drive + melee_twist * mw + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
 	twist += _motion.shoulder_turn.x*(1.0-0.75*ads)*loose
 	twist -= leap*0.49+reach*0.34+0.42*dive+0.18*_motion.kick.x*air+0.24*_motion.wall.x*_motion.wall_sign
 	if hl_w > 0.001:
 		twist = lerpf(twist, -0.32, hl_w)
+	if slam_rec_w > 0.001:
+		twist = lerpf(twist, 0.28 * (1.0 - smoothstep(0.55, 1.0, _motion.slam_recover_prog)), slam_rec_w)
 	nod -= .20*_bow
 	twist += .22*_bow
 	# True 180-deg anti-phase shoulder counter-tilt against Trendelenburg pelvis bank + rhythmic arm-drive roll

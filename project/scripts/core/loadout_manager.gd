@@ -43,6 +43,9 @@ static func secondary_weapons() -> Array[String]:
 			out.append(gid)
 	return out
 
+static func melee_weapons() -> Array[String]:
+	return WeaponSpecs.MELEE_ORDER.duplicate()
+
 static func health_for_mobility(mob: float) -> int:
 	var snapped_mob := clampf(snappedf(mob, 0.1), 0.7, 1.3)
 	return int(clampf(roundf(ParkourConfig.BASE_HEALTH - (snapped_mob - 1.0) * 10.0 * ParkourConfig.HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0))
@@ -79,6 +82,8 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	var sec_skin := Skins.validate_weapon_skin(sec_val, d.get("secondary_skin", base.secondary_skin))
 
 	var optic_val := Skins.validate_optic_1x(d.get("optic_1x", base.optic_1x))
+	var melee_val := WeaponSpecs.MeleeDefs.validate(d.get("melee", WeaponSpecs.DEFAULT_MELEE))
+	var melee_skin := Skins.validate_weapon_skin(melee_val, d.get("melee_skin", Skins.DEFAULT_WEAPON_SKIN))
 	return {
 		"name": name_val,
 		"hero": hero_val,
@@ -87,6 +92,8 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 		"primary_skin": pri_skin,
 		"secondary": sec_val,
 		"secondary_skin": sec_skin,
+		"melee": melee_val,
+		"melee_skin": melee_skin,
 		"optic_1x": optic_val,
 	}
 

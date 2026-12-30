@@ -8,11 +8,15 @@ const VIEW_FOV := 66.0
 
 const Standard = preload("res://scripts/weapons/definitions/standard_weapons.gd")
 const Special = preload("res://scripts/weapons/definitions/special_weapons.gd")
+const MeleeDefs = preload("res://scripts/weapons/definitions/melee_weapons.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 const RIFLE_SIGHT = Standard.RIFLE_SIGHT
 const SMG_SIGHT = Standard.SMG_SIGHT
 const GUN_SPECS = Standard.GUN_SPECS
 const KATANA_SPEC = Standard.KATANA_SPEC
+const DEFAULT_MELEE := MeleeDefs.DEFAULT_MELEE
+const MELEE_ORDER := MeleeDefs.MELEE_ORDER
+const MELEE_STATS := MeleeDefs.MELEE_STATS
 
 # Sculpted attachment & tactical hand GLBs
 const OPTIC_EOTECH_GLB := "res://assets/weapons/optic_eotech.glb"
@@ -206,6 +210,26 @@ static func zoom(gun_id: String, glide: bool) -> float:
 
 static func ads_duration(gun_id: String) -> float:
 	return float(STATS.get(gun_id, Standard.M4).get("ads_time", 0.155))
+
+static func is_melee(id: String) -> bool:
+	return id == "blade" or MELEE_STATS.has(id)
+
+static func resolve_melee_id(id: String) -> String:
+	if MELEE_STATS.has(id):
+		return id
+	return DEFAULT_MELEE
+
+static func get_melee_stats(id: String = DEFAULT_MELEE) -> Dictionary:
+	return MeleeDefs.get_stats(id)
+
+static func get_melee_title(id: String = DEFAULT_MELEE) -> String:
+	return String(get_melee_stats(id).get("title", "长匕首"))
+
+static func get_melee_short_name(id: String = DEFAULT_MELEE) -> String:
+	return String(get_melee_stats(id).get("short_name", "长匕首"))
+
+static func get_melee_tip_offset(id: String = DEFAULT_MELEE) -> Vector3:
+	return get_melee_stats(id).get("tip_offset", Vector3(0.0, -0.018, -0.560)) as Vector3
 
 static func get_gun_title(gun_id: String) -> String:
 	var title_override := String(get_skin_descriptor(gun_id).get("title_override", ""))

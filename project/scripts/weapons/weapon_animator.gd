@@ -62,8 +62,9 @@ func step_firearm(
 
 func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: ViewmodelVfx) -> void:
 	_blade_root.visible = spring.swap_blend > 0.04
-	var idle_pos: Vector3 = WeaponSpecs.KATANA_SPEC["idle_pos"]
-	var idle_rot: Vector3 = WeaponSpecs.KATANA_SPEC["idle_rot"]
+	var mspec: Dictionary = WeaponSpecs.get_melee_stats(player.selected_melee)
+	var idle_pos: Vector3 = mspec.get("vm_idle_pos", WeaponSpecs.KATANA_SPEC["idle_pos"]) as Vector3
+	var idle_rot: Vector3 = mspec.get("vm_idle_rot", WeaponSpecs.KATANA_SPEC["idle_rot"]) as Vector3
 	var bx: float = idle_pos.x + spring.sway.x * 1.1 + spring.bob_x
 	var by: float = idle_pos.y + spring.sway.y * 1.1 - spring.bob_y + spring.air_y_lag + (1.0 - spring.swap_blend) * -0.50
 	var bz: float = idle_pos.z
@@ -71,7 +72,8 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 
 	vfx.hide_slash()
 	var edge_glow: float = 0.0
-	var glow_col := Color(0.14, 0.88, 1.0)
+	var glow_col: Color = mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color
+	var heavy_col: Color = mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color
 
 	if player.combat != "NONE":
 		var t: float = clampf(player.combat_timer / maxf(0.01, player.combat_duration), 0.0, 1.0)
@@ -82,30 +84,43 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 
 		match player.combat:
 			"MELEE_1":
-				bx = lerpf(0.45, -0.38, swing); by = lerpf(-0.06, -0.22, swing); bz = -0.36 - sin(swing * PI) * 0.19
-				brot = Vector3(-0.20, lerpf(-0.98, 1.50, swing), 1.40)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.32, 0.0, -0.24), 1.0)
+				bx = lerpf(0.42, -0.36, swing); by = lerpf(-0.08, -0.22, swing); bz = -0.36 - sin(swing * PI) * 0.22
+				brot = Vector3(-0.18, lerpf(-0.92, 1.44, swing), 1.32)
+				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.30, 0.0, -0.26), 1.0)
 			"MELEE_2":
-				bx = lerpf(-0.44, 0.42, swing); by = lerpf(-0.22, -0.06, swing); bz = -0.36 - sin(swing * PI) * 0.19
-				brot = Vector3(-0.15, lerpf(1.44, -1.04, swing), -1.34)
+				bx = lerpf(-0.42, 0.40, swing); by = lerpf(-0.22, -0.05, swing); bz = -0.36 - sin(swing * PI) * 0.20
+				brot = Vector3(-0.12, lerpf(1.38, -0.98, swing), -1.28)
 				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, 0.28), -1.0)
 			"MELEE_3":
-				bx = lerpf(0.28, -0.24, swing); by = lerpf(0.26, -0.38, swing); bz = -0.32 - sin(swing * PI) * 0.25
-				brot = Vector3(lerpf(1.14, -1.30, swing), lerpf(-0.35, 0.65, swing), 0.55)
-				glow_col = Color(0.98, 0.76, 0.12)
-				vfx.show_slash(glow_col, arc_alpha * 1.15, slash_prog, Vector3(0.20, 0.0, 1.15), 1.0)
+				bx = lerpf(0.22, -0.10, swing); by = lerpf(0.14, -0.20, swing); bz = -0.30 - sin(swing * PI) * 0.34
+				brot = Vector3(lerpf(0.68, -0.45, swing), lerpf(-0.35, 0.42, swing), 0.38)
+				glow_col = heavy_col
+				vfx.show_slash(glow_col, arc_alpha * 1.15, slash_prog, Vector3(0.22, 0.0, 0.85), 1.0)
 			"MELEE_SPIN":
-				bx = lerpf(0.52, -0.52, swing); by = -0.14; bz = -0.45 - sin(swing * PI) * 0.16
+				bx = lerpf(0.50, -0.50, swing); by = -0.14; bz = -0.44 - sin(swing * PI) * 0.16
 				brot = Vector3(-0.05, lerpf(-1.48, 1.98, swing), 1.55)
-				glow_col = Color(0.98, 0.76, 0.12)
-				vfx.show_slash(glow_col, arc_alpha * 1.25, slash_prog, Vector3(0.38, 0.0, 0.0), 1.0)
+				glow_col = heavy_col
+				vfx.show_slash(glow_col, arc_alpha * 1.25, slash_prog, Vector3(0.36, 0.0, 0.0), 1.0)
 			"MELEE_AIR":
-				bx = lerpf(0.32, -0.30, swing); by = lerpf(0.08, -0.18, swing); bz = -0.49
-				brot = Vector3(-0.35, lerpf(-0.85, 1.25, swing), 0.95)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.26, 0.0, 0.58), 1.0)
+				bx = lerpf(0.34, -0.32, swing); by = lerpf(0.10, -0.18, swing); bz = -0.46 - sin(swing * PI) * 0.18
+				brot = Vector3(-0.30, lerpf(-0.88, 1.28, swing), 0.96)
+				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, 0.56), 1.0)
+			"MELEE_AIR_2":
+				bx = lerpf(-0.34, 0.32, swing); by = lerpf(-0.16, 0.10, swing); bz = -0.46 - sin(swing * PI) * 0.18
+				brot = Vector3(-0.24, lerpf(1.24, -0.88, swing), -0.96)
+				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, -0.54), -1.0)
+			"MELEE_WALL":
+				bx = lerpf(0.18, -0.02, swing); by = -0.10; bz = -0.36 - sin(swing * PI) * 0.36
+				brot = Vector3(-0.08, lerpf(-0.22, 0.12, swing), 0.18)
+				glow_col = heavy_col
+				vfx.show_slash(glow_col, arc_alpha * 1.2, slash_prog, Vector3(0.24, 0.0, 0.12), 1.0)
 			"MELEE_SLAM_DIVE":
-				bx = 0.04; by = -0.12; bz = -0.47; brot = Vector3(-1.46, 0.0, 0.0)
-				edge_glow = 0.85; glow_col = Color(0.98, 0.76, 0.12)
+				var windup := clampf(player.combat_timer / maxf(0.01, float(mspec.get("dur_slam_windup", 0.065))), 0.0, 1.0)
+				bx = 0.04
+				by = lerpf(0.24, -0.14, windup)
+				bz = lerpf(-0.38, -0.50, windup)
+				brot = Vector3(lerpf(0.95, -1.48, windup), 0.0, 0.0)
+				edge_glow = 0.90; glow_col = heavy_col
 			"MELEE_SLAM_RECOVERY":
 				bx = lerpf(0.02, idle_pos.x, t); by = lerpf(-0.38, idle_pos.y, t); bz = -0.36
 				brot = Vector3(lerpf(-1.25, idle_rot.x, t), lerpf(0.0, idle_rot.y, t), lerpf(0.0, idle_rot.z, t))

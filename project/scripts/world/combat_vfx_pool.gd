@@ -64,6 +64,14 @@ func spawn_slam_shockwave(pos: Vector3) -> void:
 	_mobility.spawn_ring(pos + Vector3(0.0, 0.12, 0.0), Vector3.UP, true, 0.40, 6.6)
 	spawn_sparks(pos + Vector3(0.0, 0.2, 0.0), Vector3.UP, 14, Color(0.99, 0.78, 0.14))
 
+func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+	_mobility.spawn_melee_slash(pos, basis, kind, color)
+
+func spawn_wall_attack_burst(pos: Vector3, dir: Vector3) -> void:
+	var axis := dir.normalized() if dir.length_squared() > 0.0001 else Vector3.FORWARD
+	_mobility.spawn_ring(pos + Vector3(0.0, 0.92, 0.0) - axis * 0.16, axis, false, 0.26, 1.95)
+	spawn_sparks(pos + Vector3(0.0, 0.92, 0.0), axis, 9, Color(1.0, 0.82, 0.22), Surface.ARMOR)
+
 func _process(dt: float) -> void:
 	_impacts.advance(dt)
 	_tracers.advance(dt)

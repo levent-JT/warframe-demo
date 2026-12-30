@@ -44,7 +44,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var hips := _bones[0].basis
 	var m := _motion
 	var vault_w := m.mantle.x
-	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var slam_rec_w := m.slam_recover.x * (1.0 - air) * (1.0 - dodge_w)
+	var slam_dive_w := m.slam_dive.x * (1.0 - dodge_w)
+	var wall_atk_w := m.wall_attack.x * (1.0 - dodge_w)
+	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - slam_rec_w)
 	var ready := maxf(m.anticipation,m.recovery)
 	var slide_reach := dive*(1.22-0.22*dive)
 	var side_sign := 1.0 if m.roll_kind == "SIDE_R" else -1.0
@@ -63,6 +66,11 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		if hl_w > 0.001:
 			var hl_ankle := Vector3(-0.22, 0.115, 0.28) if i == 0 else Vector3(0.24, 0.095, -0.35)
 			ankle = ankle.lerp(hl_ankle, hl_w)
+		# Warframe Ground Slam Impact Kneel: planted forward Right leg + dropped Left knee -> athletic rise!
+		if slam_rec_w > 0.001:
+			var rec_hold := 1.0 - smoothstep(0.54, 1.0, m.slam_recover_prog) * 0.72
+			var sr_ankle := Vector3(-0.22, 0.115, 0.28) if i == 0 else Vector3(0.23, 0.095, -0.38)
+			ankle = ankle.lerp(sr_ankle, slam_rec_w * rec_hold)
 		# Warframe Ledge Mantle Vault: lead knee drives up over ledge lip -> steps smoothly onto rooftop!
 		if vault_w > 0.001:
 			var mp := m.mantle_progress
@@ -86,6 +94,14 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		if m.flip_tuck > 0.001:
 			var dj_tuck := Vector3(s * 0.15, -0.24 + 0.05 * lead, -0.34 - 0.05 * lead)
 			trail = trail.lerp(dj_tuck, m.flip_tuck * (1.0 - _launch) * (1.0 - dodge_w))
+		# Wall Attack Torpedo Thrust: streamlined trailing legs behind forward spear lunge!
+		if wall_atk_w > 0.001:
+			var wa_leg := Vector3(-0.14, -0.36, -0.22) if i == 0 else Vector3(0.16, -0.68, 0.42)
+			trail = trail.lerp(wa_leg, wall_atk_w)
+		# Ground Slam Dive: coiled overhead windup tuck -> aggressive plunge legs!
+		if slam_dive_w > 0.001:
+			var sd_leg := Vector3(s * 0.18, -0.34 + 0.08 * lead, -0.26 + 0.14 * lead)
+			trail = trail.lerp(sd_leg, slam_dive_w)
 		var reach := Vector3(s*0.133,Plan.ANKLE+0.051*(1.0-lead),-lead*0.194)
 		var flight_target := (pivot+trail).lerp(reach,ready*(1.0-_launch)*(1.-lift)*(1.-m.flip_tuck))
 		ankle = ankle.lerp(flight_target,air)
@@ -132,17 +148,19 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		# Slide knee poles: lead leg (left) points forward-up; trailing leg (right) points forward-outward-down near floor!
 		var slide_pole := Vector3(-0.18, 0.55, -0.82) if i == 0 else Vector3(0.55, -0.32, -0.76)
 		pole = pole.lerp(slide_pole, dive)
-		if hl_w > 0.001:
+		if hl_w > 0.001 or slam_rec_w > 0.001:
+			var kneel_w := maxf(hl_w, slam_rec_w)
 			var hl_pole := Vector3(-0.28, -0.36, -0.88) if i == 0 else Vector3(0.32, 0.12, -0.94)
-			pole = pole.lerp(hl_pole, hl_w)
+			pole = pole.lerp(hl_pole, kneel_w)
 		pole = pole.lerp(Vector3(s*0.18,0.14,-1),maxf(air, _backflip))
 		var knee := (hips*pole).lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var slide_sole := Basis.from_euler(Vector3(0.52, 0.24, 0.0)) if i == 0 else Basis.from_euler(Vector3(-0.78, -0.45, 0.0))
 		var sole := _stride.soles[i].slerp(slide_sole, dive)
-		if hl_w > 0.001:
+		if hl_w > 0.001 or slam_rec_w > 0.001:
+			var kneel_w := maxf(hl_w, slam_rec_w)
 			var hl_sole := Basis.from_euler(Vector3(-0.75, 0.15, 0.0)) if i == 0 else Basis.from_euler(Vector3(0.05, -0.22, 0.0))
-			sole = sole.slerp(hl_sole, hl_w)
+			sole = sole.slerp(hl_sole, kneel_w)
 		var toe := -0.79-0.17*lead+0.27*m.descent+0.74*m.anticipation+0.78*m.kick.x
 		toe = lerpf(toe,-1.35 if lead<0 else -.42,maxf(_launch,lift))
 		toe = lerpf(toe,-0.85,m.flip_tuck)

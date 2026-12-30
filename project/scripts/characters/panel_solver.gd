@@ -232,9 +232,9 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 	var air_spd := smoothstep(0.0,14.5,smooth_wind.length())
 	var updraft := clampf(-smooth_wind.y*0.032,0.0,0.40)
 	var swirl := clampf(smooth_turn,-6.0,6.0)
-	var drape_boost := 1.56 if profile.wide_drape else (1.24 if short_skirt else (1.38 if profile.small else 1.12))
+	var drape_boost := 1.72 if profile.wide_drape else (1.15 if short_skirt else (1.34 if profile.small else 1.08))
 	var flow_h := Vector3(-smooth_wind.x,0.0,-smooth_wind.z)
-	var wind_drift := flow_h.limit_length(16.0)*0.0062
+	var wind_drift := flow_h.limit_length(16.0)*0.0054
 	var flow_h_len := flow_h.length()
 	var flow_h_dir := (flow_h/flow_h_len) if flow_h_len>0.2 else Vector3.BACK
 	# Interpolate the authored leg lifts around the ring. Their spring
@@ -270,12 +270,12 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 			var out_rad := (body[0].basis*radial[j]).normalized()
 			var tan_dir := out_rad.cross(up).normalized()
 			var flow_proj := (out_rad.dot(flow_h_dir)*2.2-row*1.15)
-			var ripple := (sin(phase-j*0.7854+flow_proj)+0.42*sin(phase*1.95+j*1.178-row*2.1))*wind_gate
-			var aero_ripple := (0.024*air_spd+0.020*updraft)*row_f2*ripple*slide_calm
-			var bloom_flare := smooth_bloom * 0.052 * row_f2 * slide_calm
-			wanted += out_rad*(aero_ripple+bloom_flare+(updraft*0.105+absf(swirl)*0.018)*row_f2*slide_calm)
-			wanted += up*((updraft*0.108+bloom_flare*0.45)*row_f2*slide_calm)
-			wanted += tan_dir*(swirl*0.020*row_f2*slide_calm)
+			var ripple := (sin(phase-j*0.7854+flow_proj)+0.40*sin(phase*1.95+j*1.178-row*2.1))*wind_gate
+			var aero_ripple := (0.022*air_spd+0.018*updraft)*row_f2*ripple*slide_calm
+			var bloom_flare := smooth_bloom * 0.036 * row_f2 * slide_calm
+			wanted += out_rad*(aero_ripple+bloom_flare+(updraft*0.098+absf(swirl)*0.016)*row_f2*slide_calm)
+			wanted += up*((updraft*0.102+bloom_flare*0.42)*row_f2*slide_calm)
+			wanted += tan_dir*(swirl*0.018*row_f2*slide_calm)
 			wanted += wind_drift*(row_f2*(0.30+0.70*(1.0-t.y))*slide_calm)
 			var arc := drape_arc[i]
 			if arc.z>0.0:
@@ -303,9 +303,9 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 	# Adaptive silhouette follow: lush silky drape in upright sprint/air/glide,
 	# firm knee-wrap tracking during low slides & tucked rolls so zero shin crossings occur!
 	var tuck := clampf(maxf(maxf(fold_l,fold_r),maxf(reach_l,reach_r)*0.78),0.0,1.0)
-	_follow_rows[1] = 1.0-exp(-lerpf(52.0,82.0,tuck)*h)
-	_follow_rows[2] = 1.0-exp(-lerpf(35.0,58.0,tuck)*h)
-	_follow_rows[3] = 1.0-exp(-lerpf(24.0,42.0,tuck)*h)
+	_follow_rows[1] = 1.0-exp(-lerpf(55.0,82.0,tuck)*h)
+	_follow_rows[2] = 1.0-exp(-lerpf(37.0,58.0,tuck)*h)
+	_follow_rows[3] = 1.0-exp(-lerpf(26.0,42.0,tuck)*h)
 	# Release row-skip bending chord smoothly during knee wraps so it never pulls row 3 across a bent leg
 	var bend_pull := (1.0-pow(0.86,ratio))*0.5*(1.0-tuck)
 	for step in steps:

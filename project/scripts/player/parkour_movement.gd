@@ -358,7 +358,8 @@ func execute_locomotion(
 	aim_held: bool,
 	combat_state: String,
 	slam_dive_dir: Vector3,
-	jump_kick_cb: Callable
+	jump_kick_cb: Callable,
+	slam_in_windup: bool = false
 ) -> void:
 	if hard_land_timer > 0.0 and crouch_held:
 		hard_land_timer = 0.0
@@ -373,7 +374,10 @@ func execute_locomotion(
 		maneuvers.stop_air_chain()
 	if combat_state == "MELEE_SLAM_DIVE":
 		mantle.cancel()
-		_body.velocity = MeleeCombat.dive_velocity(slam_dive_dir)
+		if slam_in_windup:
+			_body.velocity.y = maxf(_body.velocity.y - _config.gravity * 0.18 * dt, -2.0)
+		else:
+			_body.velocity = MeleeCombat.dive_velocity(slam_dive_dir)
 		locomotion = "AIR"
 	elif mantle.active:
 		locomotion = "MANTLE"
@@ -446,7 +450,7 @@ func execute_locomotion(
 		_body.velocity.z *= exp(-7.5 * dt)
 		if not grounded:
 			_body.velocity.y -= _config.gravity * dt
-	elif wall.can_wall_latch(grounded, aim_held, maneuvers.bullet_jump_timer, aim_glide_energy, wish_dir) and not wall.pulling_away(wish_dir) and not maneuvers.steering() and _body.velocity.dot(wall.wall_probe_normal) < 0.5:
+	elif combat_state != "MELEE_WALL" and wall.can_wall_latch(grounded, aim_held, maneuvers.bullet_jump_timer, aim_glide_energy, wish_dir) and not wall.pulling_away(wish_dir) and not maneuvers.steering() and _body.velocity.dot(wall.wall_probe_normal) < 0.5:
 		maneuvers.stop_air_chain()
 		var latch_drain := wall.step_wall_latch(dt, locomotion == "WALL_LATCH", _refresh_latch_jumps_only)
 		aim_glide_energy = maxf(0.0, aim_glide_energy - latch_drain)
@@ -589,7 +593,9 @@ func _tick_air_locomotion(dt: float, wish_dir: Vector3, crouch_held: bool, aim_h
 	var air_sliding: bool = crouch_held and not in_bj_launch and not pushed_off
 	if aim_gliding:
 		maneuvers.bullet_jump_timer = 0.0
-		if combat_state != "NONE":
+		# Warframe Aim Glide Melee Synergy: aerial melee swings (Air Slash / Spin / Wall Attack)
+		# execute seamlessly WHILE hovering in Aim Glide — never force-cancel aerial melee!
+		if combat_state != "NONE" and combat_state not in ["MELEE_AIR", "MELEE_AIR_2", "MELEE_SPIN", "MELEE_WALL"]:
 			_cancel_cb.call("AIM GLIDE")
 		# Warframe Glide-Slide: tapping Crouch during Aim Glide fires the forward Air-Slide burst!
 		if crouch_held and _input.crouch_edge_timer > 0.0 and air_slide_boost_available:

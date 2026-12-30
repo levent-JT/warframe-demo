@@ -23,7 +23,7 @@ var spinning := false
 var _page: String = "home" # "home" | "offline" | "loadout"
 var _loadouts: LoadoutManager
 var _drag := false
-var _previewing_secondary := false
+var _preview_slot: String = "primary"
 
 var _display: Control
 var _backdrop: Button
@@ -33,6 +33,7 @@ var _number: Label
 var _subtitle: Label
 var _btn_prev_pri: Button
 var _btn_prev_sec: Button
+var _btn_prev_melee: Button
 var _weapon_label: Label
 
 var _page_home: VBoxContainer
@@ -101,7 +102,7 @@ func _build_home_page(parent: VBoxContainer) -> void:
 	HudStyles.style_primary_cta(b_offline, 6)
 	b_offline.pressed.connect(func(): show_page("offline"))
 
-	var b_loadout := HudStyles.make_menu_button(_page_home, "配装     ·     自定义角色 / 属性 / 主副武器 (10 槽位)", 50, 15)
+	var b_loadout := HudStyles.make_menu_button(_page_home, "配装     ·     自定义角色 / 属性 / 主副近战武器 (10 槽位)", 50, 15)
 	b_loadout.pressed.connect(func(): show_page("loadout"))
 
 	var b_config := HudStyles.make_menu_button(_page_home, "配置     ·     画面 / 灵敏度 / 按键 / 声音", 50, 15)
@@ -165,19 +166,23 @@ func _build_showcase_stage() -> void:
 	_display.add_child(guns)
 
 	_btn_prev_pri = HudStyles.make_menu_button(guns, "主武器", 40, 13)
-	_btn_prev_pri.custom_minimum_size.x = 84
-	_btn_prev_pri.pressed.connect(_toggle_preview_slot.bind(false))
+	_btn_prev_pri.custom_minimum_size.x = 76
+	_btn_prev_pri.pressed.connect(_toggle_preview_slot.bind("primary"))
 
 	var tag := PanelContainer.new()
-	tag.custom_minimum_size.x = 290
+	tag.custom_minimum_size.x = 276
 	tag.add_theme_stylebox_override("panel", HudStyles.make_pill_style(Color("101c2af4"), Color("475b6a"), 5, 10, 4))
 	guns.add_child(tag)
 	_weapon_label = HudStyles.make_label("", 15, HudStyles.MENU_ICE, HORIZONTAL_ALIGNMENT_CENTER)
 	tag.add_child(_weapon_label)
 
 	_btn_prev_sec = HudStyles.make_menu_button(guns, "副武器", 40, 13)
-	_btn_prev_sec.custom_minimum_size.x = 84
-	_btn_prev_sec.pressed.connect(_toggle_preview_slot.bind(true))
+	_btn_prev_sec.custom_minimum_size.x = 76
+	_btn_prev_sec.pressed.connect(_toggle_preview_slot.bind("secondary"))
+
+	_btn_prev_melee = HudStyles.make_menu_button(guns, "近战", 40, 13)
+	_btn_prev_melee.custom_minimum_size.x = 68
+	_btn_prev_melee.pressed.connect(_toggle_preview_slot.bind("melee"))
 
 	var nameplate := VBoxContainer.new()
 	nameplate.position = Vector2(42, 103)
@@ -232,12 +237,13 @@ func show_page(page_name: String) -> void:
 func get_current_page() -> String:
 	return _page
 
-func _toggle_preview_slot(secondary: bool) -> void:
-	_previewing_secondary = secondary
-	HudStyles.style_menu_button(_btn_prev_pri, not secondary)
-	HudStyles.style_menu_button(_btn_prev_sec, secondary)
+func _toggle_preview_slot(mode: String) -> void:
+	_preview_slot = mode
+	HudStyles.style_menu_button(_btn_prev_pri, mode == "primary")
+	HudStyles.style_menu_button(_btn_prev_sec, mode == "secondary")
+	HudStyles.style_menu_button(_btn_prev_melee, mode == "melee")
 	if _page == "loadout":
-		_loadout_panel.set_preview_weapon_slot(secondary)
+		_loadout_panel.set_preview_weapon_mode(mode)
 	else:
 		_preview_active_loadout()
 
@@ -254,19 +260,34 @@ func _preview_active_loadout() -> void:
 	if _loadouts == null:
 		return
 	var slot := _loadouts.get_active()
-	var gid := String(slot.secondary) if _previewing_secondary else String(slot.primary)
-	var sk := String(slot.secondary_skin) if _previewing_secondary else String(slot.primary_skin)
+	var gid := String(slot.primary)
+	var sk := String(slot.primary_skin)
+	if _preview_slot == "secondary":
+		gid = String(slot.secondary)
+		sk = String(slot.secondary_skin)
+	elif _preview_slot == "melee":
+		gid = String(slot.get("melee", WeaponSpecs.DEFAULT_MELEE))
+		sk = String(slot.get("melee_skin", WeaponSpecs.Skins.DEFAULT_WEAPON_SKIN))
 	highlight_hero(String(slot.hero))
 	_show_preview_weapon(gid)
 	loadout_preview.emit(String(slot.hero), gid, sk, String(slot.optic_1x))
 
 func _show_preview_weapon(gid: String) -> void:
+	if WeaponSpecs.is_melee(gid):
+		var mid := WeaponSpecs.resolve_melee_id(gid)
+		var ms := WeaponSpecs.get_melee_stats(mid)
+		_weapon_label.text = "近战  ·  %s  /  %.2fm" % [WeaponSpecs.get_melee_title(mid), float(ms.reach)]
+		HudStyles.style_menu_button(_btn_prev_pri, false)
+		HudStyles.style_menu_button(_btn_prev_sec, false)
+		HudStyles.style_menu_button(_btn_prev_melee, true)
+		return
 	var info: Dictionary = WeaponSpecs.STATS.get(gid, WeaponSpecs.Standard.M4)
-	var tag := "副武器" if WeaponSpecs.is_secondary(gid) else "主武器"
-	_weapon_label.text = "%s  ·  %s  /  %d 发" % [tag, WeaponSpecs.get_gun_title(gid), int(info.mag)]
 	var is_sec := WeaponSpecs.is_secondary(gid)
+	var tag := "副武器" if is_sec else "主武器"
+	_weapon_label.text = "%s  ·  %s  /  %d 发" % [tag, WeaponSpecs.get_gun_title(gid), int(info.mag)]
 	HudStyles.style_menu_button(_btn_prev_pri, not is_sec)
 	HudStyles.style_menu_button(_btn_prev_sec, is_sec)
+	HudStyles.style_menu_button(_btn_prev_melee, false)
 
 func refresh_loadout_summary() -> void:
 	if _loadouts == null:
@@ -277,9 +298,10 @@ func refresh_loadout_summary() -> void:
 	var hp := LoadoutManager.health_for_mobility(float(slot.mobility))
 	var pri_name := String(WeaponSpecs.STATS[slot.primary].title).get_slice(" ", 0)
 	var sec_name := String(WeaponSpecs.STATS[slot.secondary].title).get_slice(" ", 0)
+	var mel_name := WeaponSpecs.get_melee_short_name(String(slot.get("melee", WeaponSpecs.DEFAULT_MELEE)))
 	_home_loadout_title.text = "当前出战 [%02d]  %s" % [idx + 1, String(slot.name)]
-	_home_loadout_detail.text = "%s · 机动 %.1f× (%d血+100盾)  |  主: %s  /  副: %s" % [hero_name, float(slot.mobility), hp, pri_name, sec_name]
-	_offline_panel.set_loadout_caption("[%02d] %s  ·  %s / %s" % [idx + 1, hero_name, pri_name, sec_name])
+	_home_loadout_detail.text = "%s · 机动 %.1f× (%d血+100盾)  |  %s / %s / %s" % [hero_name, float(slot.mobility), hp, pri_name, sec_name, mel_name]
+	_offline_panel.set_loadout_caption("[%02d] %s  ·  %s / %s / %s" % [idx + 1, hero_name, pri_name, sec_name, mel_name])
 	_subtitle.text = "%s  ·  机动 %.1f× (%d血+100盾)" % [String(slot.name), float(slot.mobility), hp]
 
 func show_weapon(id: String, _kb: KeybindManager) -> void:

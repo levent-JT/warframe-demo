@@ -21,6 +21,8 @@ signal slide_fx(pos: Vector3, dir: Vector3)
 signal mantle_fx(point: Vector3, normal: Vector3)
 signal slam_shockwave_fx(pos: Vector3)
 signal slam_preview_updated(visible: bool, world_pos: Vector3)
+signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color)
+signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
 const PLAYER_RADIUS := ParkourMovement.PLAYER_RADIUS
 const STAND_HEIGHT := ParkourMovement.STAND_HEIGHT
@@ -141,6 +143,9 @@ var active_weapon: String:
 var selected_gun: String:
 	get: return combat_sys.selected_gun
 	set(v): combat_sys.selected_gun = v
+var selected_melee: String:
+	get: return combat_sys.selected_melee
+	set(v): combat_sys.selected_melee = v
 var reload_timer: float:
 	get: return combat_sys.reload_timer
 	set(v): combat_sys.reload_timer = v
@@ -208,12 +213,16 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	movement.wall_hop_fx.connect(avatar.on_wall_push)
 	movement.bullet_jump_fx.connect(avatar.on_launch)
 	movement.double_jump_fx.connect(avatar.on_double_jump)
-	movement.wall_hop_fx.connect(func(pt: Vector3, n: Vector3): wall_hop_fx.emit(pt, n))
+	movement.wall_hop_fx.connect(func(pt: Vector3, n: Vector3):
+		combat_sys.melee.reset_air_melee()
+		wall_hop_fx.emit(pt, n))
 	movement.bullet_jump_fx.connect(_on_bullet_jump_fx)
 	movement.double_jump_fx.connect(func(pos: Vector3): double_jump_fx.emit(pos))
 	movement.roll_fx.connect(func(pos: Vector3, dir: Vector3, kind: String): roll_fx.emit(pos, dir, kind))
 	movement.slide_fx.connect(func(pos: Vector3, dir: Vector3): slide_fx.emit(pos, dir))
-	movement.mantle_fx.connect(func(pt: Vector3, n: Vector3): mantle_fx.emit(pt, n))
+	movement.mantle_fx.connect(func(pt: Vector3, n: Vector3):
+		combat_sys.melee.reset_air_melee()
+		mantle_fx.emit(pt, n))
 	combat_sys.prepare_shot.connect(_present_shot)
 	combat_sys.ballistics.feedback.strongest.connect(combat_feedback.emit)
 	combat_sys.melee.feedback.strongest.connect(combat_feedback.emit)
@@ -223,6 +232,8 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	combat_sys.shot_fired.connect(func(a: Vector3, b: Vector3, n: Vector3, hw: bool, s: String): shot_fired.emit(a, b, n, hw, s))
 	combat_sys.slam_shockwave_fx.connect(func(pos: Vector3): slam_shockwave_fx.emit(pos))
 	combat_sys.slam_preview_updated.connect(func(vis: bool, wp: Vector3): slam_preview_updated.emit(vis, wp))
+	combat_sys.melee_slash_fx.connect(func(p: Vector3, b: Basis, k: String, c: Color): melee_slash_fx.emit(p, b, k, c))
+	combat_sys.wall_attack_fx.connect(func(p: Vector3, d: Vector3): wall_attack_fx.emit(p, d))
 
 func set_perspective(third: bool) -> void:
 	if cam_rig.third_person != third:
@@ -375,6 +386,8 @@ func _physics_process(dt: float) -> void:
 	combat_sys.tick_timers(dt)
 
 	var grounded: bool = is_on_floor()
+	if grounded or movement.locomotion == "WALL_LATCH":
+		combat_sys.melee.reset_air_melee()
 	input_buf.update_coyote(grounded, dt)
 	movement.update_grounded_resources(grounded, dt)
 	movement.probe_nearby_wall()
@@ -384,13 +397,23 @@ func _physics_process(dt: float) -> void:
 	var space_held: bool = input_buf.is_jump_held()
 	var aim_held: bool = input_buf.is_aim_held()
 
+	# Warframe Melee 2.99997 Instant Switch: pressing Aim on the ground while holding melee returns to firearm!
+	if grounded and aim_held and cam_rig.wants_ads(aim_held) and combat_sys.active_weapon == "blade" and combat_sys.combat == "NONE":
+		combat_sys.active_weapon = "rifle"
+
 	movement.update_capsule_stance(crouch_held)
 	grounded = movement.process_priority_maneuvers(wish_dir, grounded, crouch_held, space_held, aim_held)
 	if input_buf.melee_buffer > 0.0 and not combat_sys.has_queued_tap():
-		if combat_sys.try_start_melee(wish_dir, grounded, movement.locomotion, movement.crouching, _clear_move_for_melee):
+		if combat_sys.try_start_melee(
+			wish_dir, grounded, movement.locomotion, movement.crouching,
+			movement.wall_action, movement.wall_contact_normal, _clear_move_for_melee
+		):
 			input_buf.consume_melee()
 
-	movement.execute_locomotion(dt, wish_dir, grounded, crouch_held, aim_held, combat_sys.combat, combat_sys.slam_dive_dir, _on_jump_kick)
+	movement.execute_locomotion(
+		dt, wish_dir, grounded, crouch_held, aim_held, combat_sys.combat,
+		combat_sys.slam_dive_dir, _on_jump_kick, combat_sys.melee.is_slam_windup()
+	)
 
 	var melee_hitstop: float = combat_sys.update_combat(dt)
 	if melee_hitstop > 0.0:

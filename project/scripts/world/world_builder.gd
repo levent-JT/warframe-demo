@@ -101,6 +101,14 @@ func spawn_mantle_dust(point: Vector3, normal: Vector3) -> void:
 	if _vfx_pool:
 		_vfx_pool.spawn_mantle_dust(point, normal)
 
+func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+	if _vfx_pool:
+		_vfx_pool.spawn_melee_slash(pos, basis, kind, color)
+
+func spawn_wall_attack_burst(pos: Vector3, dir: Vector3) -> void:
+	if _vfx_pool:
+		_vfx_pool.spawn_wall_attack_burst(pos, dir)
+
 func spawn_slam_shockwave(pos: Vector3) -> void:
 	if _vfx_pool:
 		_vfx_pool.spawn_slam_shockwave(pos)

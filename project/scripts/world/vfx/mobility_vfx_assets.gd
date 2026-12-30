@@ -10,6 +10,8 @@ static var preview_mesh: TorusMesh
 static var preview_mat: StandardMaterial3D
 static var ring_mat_cyan: StandardMaterial3D
 static var ring_mat_crimson: StandardMaterial3D
+static var slash_arc_mesh: ArrayMesh
+const SLASH_SHADER := preload("res://shaders/katana_slash.gdshader")
 
 static func ensure() -> void:
 	if ring_mesh: return
@@ -39,6 +41,7 @@ static func ensure() -> void:
 	bj_slipstream_mesh = _build_bullet_jump_slipstream_mesh()
 	bj_ring_mat = _build_bullet_jump_ring_material()
 	bj_vortex_mat = _build_bullet_jump_vortex_material()
+	slash_arc_mesh = _build_slash_arc_mesh()
 
 	preview_mesh = TorusMesh.new()
 	preview_mesh.inner_radius = 1.68
@@ -51,6 +54,34 @@ static func ensure() -> void:
 	preview_mat.emission = Color(0.94, 0.18, 0.28)
 	preview_mat.emission_energy_multiplier = 2.2
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+static func _build_slash_arc_mesh() -> ArrayMesh:
+	# Sculpted 200-deg world-space curved blade crescent ribbon (UV.x = arc sweep, UV.y = inner->outer edge)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 24
+	var inner_r := 0.52
+	var outer_r := 1.18
+	var span := deg_to_rad(205.0)
+	var start_a := -span * 0.5
+	for i: int in range(segs):
+		var u0: float = float(i) / float(segs)
+		var u1: float = float(i + 1) / float(segs)
+		var a0: float = start_a + u0 * span
+		var a1: float = start_a + u1 * span
+		var d0 := Vector3(sin(a0), 0.0, -cos(a0))
+		var d1 := Vector3(sin(a1), 0.0, -cos(a1))
+		var p_in0 := d0 * inner_r
+		var p_out0 := d0 * outer_r
+		var p_out1 := d1 * outer_r
+		var p_in1 := d1 * inner_r
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p_in0)
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p_out0)
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p_out1)
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p_in0)
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p_out1)
+		st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p_in1)
+	return st.commit()
 
 static func _build_bullet_jump_ring_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()

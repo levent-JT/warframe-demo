@@ -67,8 +67,8 @@ func build(part: String, distant := false, variant := "") -> ArrayMesh:
 	else:
 		var geometry := Geometry.new()
 		geometry.low = distant
-		if part == "blade":
-			geometry.blade()
+		if WeaponSpecs.is_melee(part):
+			geometry.blade(WeaponSpecs.resolve_melee_id(part))
 		else:
 			geometry.generate(part)
 		mesh = geometry.commit_mesh()

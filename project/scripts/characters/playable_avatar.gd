@@ -203,7 +203,7 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 			var axis := (elbow-arm).slide(incoming).normalized()
 			if axis.is_zero_approx(): axis = _source[i+3].basis.z.slide(incoming).normalized()
 			axis = Quaternion(incoming,dir)*axis
-			if side==0 and gun_id!="blade":
+			if side==0 and not WeaponSpecs.is_melee(gun_id):
 				# Narrower character shoulders pull the left elbow closer to the magwell.
 				# Bias the elbow plane gently outward-left and downward without moving the wrist.
 				var gun_frame := gun.basis.orthonormalized()
@@ -239,7 +239,7 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	_curl(0,lerpf(_flex,.112,listen),.82)
 	var finger := .27+.09*focus_target+.155*_trigger_pressure-.12*reload_weight
 	if gun_id not in WeaponSpecs.GUN_SPECS: finger += .11
-	_curl(1,.987+.022*_trigger_pressure,.9 if gun_id=="blade" else finger)
+	_curl(1,.987+.022*_trigger_pressure,.9 if WeaponSpecs.is_melee(gun_id) else finger)
 	_clear_floor(dt,gun)
 	cloth.update(dt,velocity,yaw,body,skin_pose,floor_up,ground)
 	# Drive GPU vertex-level high-frequency silk & hair-tip micro-flutter (locked across Main + Outline + Rim!)
@@ -345,9 +345,10 @@ func _endpoint(key: StringName,i: int,radius: float) -> void:
 
 func _contact(gun: MeshInstance3D,gun_id: String) -> void:
 	obstacles.sync(global_transform)
-	var tip: Vector3 = Vector3(0,-0.094,-1.17) if gun_id=="blade" else WeaponSpecs.get_gun_spec(gun_id).muzzle_offset
+	var is_blade := WeaponSpecs.is_melee(gun_id)
+	var tip: Vector3 = WeaponSpecs.get_melee_tip_offset(gun_id) if is_blade else WeaponSpecs.get_gun_spec(gun_id).muzzle_offset
 	var muzzle := gun.transform*tip
-	var clearance := (0.033 if gun_id=="blade" else 0.063)*_hand_scale
+	var clearance := (0.028 if is_blade else 0.063)*_hand_scale
 	model.set_instance_shader_parameter(&"weapon_tip",Vector4(muzzle.x,muzzle.y,muzzle.z,clearance))
 	var left := body[3].origin
 	var right := body[9].origin

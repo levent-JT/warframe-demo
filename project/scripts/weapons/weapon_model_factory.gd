@@ -62,22 +62,21 @@ func build_all(rig: Node3D) -> Dictionary:
 		# 5. Discover articulated child nodes and capture their exact rest transforms
 		parts_by_gun[gun_id] = _collect_articulated_parts(root, gun_inst, grip_res, spec)
 
-	# 6. Mount High-Frequency Competition Katana + clenched tactical hand
+	# 6. Mount procedural Melee Weapon (default: Long Dagger 长匕首) + clenched tactical hand
 	var blade_root := Node3D.new()
 	blade_root.name = "BladeRoot"
 	rig.add_child(blade_root)
 	roots["blade"] = blade_root
 
 	var kspec: Dictionary = WeaponSpecs.KATANA_SPEC
-	var katana_inst := _mount_glb(
-		blade_root,
-		String(kspec["glb_path"]),
-		float(kspec["glb_scale"]),
-		kspec["glb_offset"] as Vector3,
-		float(kspec["glb_rot_y"])
-	)
-	if katana_inst != null:
-		_apply_material_map(katana_inst, _mats.weapon_mats)
+	var mspec: Dictionary = WeaponSpecs.get_melee_stats(WeaponSpecs.DEFAULT_MELEE)
+	var melee_mesh := MeshInstance3D.new()
+	melee_mesh.name = "MeleeMesh"
+	melee_mesh.mesh = Foundry.new().build(WeaponSpecs.DEFAULT_MELEE, false)
+	melee_mesh.material_override = Foundry.finish(false)
+	melee_mesh.scale = Vector3.ONE * float(mspec.get("vm_scale", 0.84))
+	melee_mesh.position = mspec.get("vm_offset", Vector3(0.0, 0.0, -0.02)) as Vector3
+	blade_root.add_child(melee_mesh)
 
 	var khand := _mount_glb(
 		blade_root,
@@ -96,6 +95,7 @@ func build_all(rig: Node3D) -> Dictionary:
 	return {
 		"roots": roots,
 		"blade_root": blade_root,
+		"melee_mesh": melee_mesh,
 		"parts": parts_by_gun,
 		"katana_edge_mat": _mats.katana_edge_mat,
 		"laser_beams": laser_beams,

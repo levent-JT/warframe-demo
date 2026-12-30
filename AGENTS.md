@@ -43,7 +43,7 @@
   - `Alt`：按住蹲下 / 地面滑铲 / 空中滑铲（`C` 切换蹲姿）；在蹲下、地面滑铲或空中滑铲期间按 `Space` 触发子弹跳（先跳后按 `Alt` 触发空中滑铲，不抢拍误触发子弹跳）；
   - `Ctrl`：翻滚（地面 / 空中 0 ms 延迟）；
   - `Space`：跳跃 / 二段跳 / 贴墙按住连续蹬墙；`Right Click`：瞄准 / 空中滑翔 / 贴墙吸附；
-  - `E`：近战连斩 / 地面及空中滑铲旋风斩 / 空中下砸（开火可瞬时打断）；`F` 切第三/第一人称、`Q` 左右换肩、`V` 切换自动冲刺；
+  - `E`：近战三连斩 / 真滑铲旋风斩 / 空中定向双段斩（支持 Aim Glide 滑翔挥刀与防无限飞天衰减）/ 贴墙高速飞扑斩（Wall Attack）/ 定向空中下砸（`-38°` 俯角 + 65ms 双手举刀蓄势 + 0ms 翻滚/子弹跳取消）；开火与地面开镜可瞬时切回枪械；`F` 切第三/第一人称、`Q` 左右换肩、`V` 切换自动冲刺；
   - **CS2 标准鼠标灵敏度**：`m_yaw = 0.022°/count`，垂直基准 FOV 支持 `65°–120°`（默认 `74°`，对应 16:9 原生 `106.26°` HFOV），冲刺/子弹跳 FOV 动态加成不影响腰射转向比，开镜按 `(ads_vfov / base_vfov) * cs_zoom_ratio` 平滑缩放；
   - 所有键位与参数持久化于 `user://wargame_settings.json`（即 `tools/godot/appdata/` 下），支持全键盘键、鼠标侧键（MB4/MB5）改键以及清空不绑定（`type="none"`）。
 
@@ -89,8 +89,8 @@ wargame/
       ├─ weapons/    (weapon_specs, weapon_model_factory, weapon_materials, weapon_animator,
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
-      │  ├─ definitions/ (standard_weapons, special_weapons, weapon_skins)
-      │  ├─ geometry/ (weapon_components, blade_geometry, awp_geometry, barrett_geometry, ak_geometry,
+      │  ├─ definitions/ (standard_weapons, special_weapons, melee_weapons, weapon_skins)
+      │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
       ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
@@ -112,7 +112,7 @@ wargame/
 ### 3.1 运行时资源与状态归属
 
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
-- `WeaponSpecs.STATS` 汇合 12 把重做武器定义，`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把由 `geometry/` 程序化构建）。所有主副武器涂装由 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一管理（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`，默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
+- `WeaponSpecs.STATS` 汇合 12 把重做枪械定义，`WeaponSpecs.MELEE_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战武器单一真源注册表，首发近战武器为 **长匕首（`long_dagger`，`long_dagger_geometry.gd`）**，支持在 10 槽位配装、展示棚 3D 预览（主/副/近战三切）、HUD 与第一/第三人称无缝装配与后续扩容更多近战武器。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把枪与长匕首均由 `geometry/` 程序化构建）。所有主副/近战武器涂装由 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一管理（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`，默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`）；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。瞄具在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
@@ -137,6 +137,7 @@ wargame/
     - **翻滚 / 后空翻 / 侧翻**：地面前滚 `0.44s` 采用前载爆发曲线（前 60% 全速，尾段柔和过渡至冲刺速度，不急刹降速；`>56%` 与落地统一窗口支持按蹲无缝滑铲取消），空中翻滚严格**每滞空段 1 次**，全翻滚期间享 **75% 减伤** 并同时打断换弹与开镜；地面 `右键 + S + 翻滚` 与空中 `S + 翻滚` 触发 **后空翻（Backspring）**（`0.46s`、`5.4*sqrt(M)` 起跳弧线）；`右键 + A/D + 翻滚` 触发 **侧翻闪避（Sidespring）**（`0.40s` 纯侧向桶滚）；空中按住右键翻滚触发 **滑翔翻滚（Glide-Roll）**。
     - **空中瞄准悬空、贴墙与 3P 镜头**：空中按住右键进入 **Aim Glide（3.0s 基准）**，贴墙吸附拆分为独立紧贴判定（`<=0.30 m` 间隙 + 切向限速/推墙），彻底防止高速掠墙滑翔被强行吸停；同时禁止自动翻越（Mantle）在按住右键滑翔期抢夺控制权。第三人称相机平地滑铲视线抬升至 `1.18 m`（蹲走 `1.08 m`），翻滚/子弹跳保持 Warframe 稳水平防眩晕视角，连段 FOV 冲击支持上限叠加，重落地 `cam_dip` 放宽至 `-0.22 m`。
     - **重落地与取消**：垂直落速超过 Warframe 原版 `20.0 m/s` 触发 `0.42s` 三点拍地硬直，落地前按蹲滑铲、翻滚、空中滑翔或二段跳可 100% 无硬直取消。子弹跳不打断换弹但打断开镜（需松开重按右键再次开镜）。
+    - **全套 Warframe 1:1 近战与空中近战（`melee_combat.gd`）**：数据驱动自 `WeaponSpecs.get_melee_stats(selected_melee)`；支持软准星吸附地面三连斩（`MELEE_1/2/3`）、严格限真滑铲/空滑触发的 360° 旋风斩（`MELEE_SPIN`，静止蹲下不再瞬移弹射）、防无限飞天的空中定向双段斩（`MELEE_AIR`/`MELEE_AIR_2`，首斩定向突进抬升、二斩平推缓降、三斩起不叠高度，落地/蹬墙/贴墙/翻越刷新）、**Aim Glide 滑翔近战协同**（空中按住右键滑翔不再强杀空中挥刀）与滑翔踢腿（Glide-Kick）、**贴墙高速飞扑斩（`MELEE_WALL`）**、`-38°` 俯角门限的定向空中下砸（65 ms 双手举刀蓄势顿帧 → `36 m/s` 高速俯冲 → 高度缩放震地冲击波 → 0 ms 翻滚/子弹跳 Slam Cancel），以及全 9 态第三人称双手长匕首逐帧动作、3P 世界刀弧剑气 VFX（`mobility_effects.gd`）与近战气浪布料脉冲。
   - 武器数值与弹道平衡：旧 11 把武器全部删除重做为 **12 把固定数值武器（9 主 + 3 副）**，伤害打盾与打血 1:1 不区分且无衰减失真；全默认武器参考 OW 极低后坐力（仅格洛克三连发具备真实上跳后坐力）；全武器实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），**开镜必定精准（`0.0 rad` 零散射）**；AWP 与巴雷特实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
 
 ---

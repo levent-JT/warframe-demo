@@ -90,9 +90,12 @@ func _apply_loadout(slot_idx: int, restrict_loadout: bool, equip_primary: bool =
 		return
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
+	var mel := WeaponSpecs.resolve_melee_id(String(slot.get("melee", WeaponSpecs.DEFAULT_MELEE)))
 	player.avatar.choose(String(slot.hero))
 	player.viewmodel.set_weapon_skin(pri, String(slot.primary_skin))
 	player.viewmodel.set_weapon_skin(sec, String(slot.secondary_skin))
+	player.viewmodel.set_melee_weapon(mel)
+	player.combat_sys.selected_melee = mel
 	player.avatar.refresh_weapon_skin()
 	player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
 	player.combat_sys.set_loadout_weapons(pri, sec, restrict_loadout, equip_primary)
@@ -102,6 +105,13 @@ func _preview_loadout(hero_id: String, gun_id: String, gun_skin: String, optic_i
 		return
 	if hero_id != "":
 		player.avatar.choose(hero_id)
+	if WeaponSpecs.is_melee(gun_id):
+		var mel := WeaponSpecs.resolve_melee_id(gun_id)
+		player.combat_sys.selected_melee = mel
+		player.viewmodel.set_melee_weapon(mel)
+		player.active_weapon = "blade"
+		player.avatar.refresh_weapon_skin()
+		return
 	if WeaponSpecs.STATS.has(gun_id):
 		var valid_skin := WeaponSpecs.set_weapon_skin(gun_id, gun_skin)
 		player.viewmodel.set_weapon_skin(gun_id, valid_skin)

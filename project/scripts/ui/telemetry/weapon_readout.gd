@@ -10,6 +10,8 @@ var _inf_ammo := false
 var _lbl_ammo: Label
 var _lbl_gun_name: Label
 var _lbl_blade_key: Label
+var _lbl_blade_name: Label
+var _melee_id := ""
 var _reload_bar_bg: ColorRect
 var _reload_bar_fill: ColorRect
 var _card_rifle: PanelContainer
@@ -72,6 +74,9 @@ func update(player: PlayerController) -> void:
 		_reload_bar_fill.size.x = 166.0 * clampf(prog, 0.0, 1.0)
 	_card_rifle.modulate.a = 1.0 if player.active_weapon == "rifle" else 0.76
 	_card_blade.modulate.a = 1.0 if player.active_weapon == "blade" else 0.76
+	if _melee_id != player.selected_melee and _lbl_blade_name:
+		_melee_id = player.selected_melee
+		_lbl_blade_name.text = WeaponSpecs.get_melee_short_name(_melee_id)
 
 func setup(parent: Control) -> void:
 	var br := HBoxContainer.new()
@@ -127,7 +132,8 @@ func setup(parent: Control) -> void:
 	bvb.add_theme_constant_override("separation", 2)
 	_lbl_blade_key = HudStyles.make_label("[E]", 11, HudStyles.ACCENT_GOLD)
 	bvb.add_child(_lbl_blade_key)
-	bvb.add_child(HudStyles.make_label("KATANA", 12, HudStyles.TEXT_PRIMARY))
+	_lbl_blade_name = HudStyles.make_label(WeaponSpecs.get_melee_short_name(WeaponSpecs.DEFAULT_MELEE), 12, HudStyles.TEXT_PRIMARY)
+	bvb.add_child(_lbl_blade_name)
 	b_row.add_child(bvb)
 	b_row.add_child(HudStyles.make_bar(3, 44, HudStyles.ACCENT_GOLD))
 	br.add_child(_card_blade)

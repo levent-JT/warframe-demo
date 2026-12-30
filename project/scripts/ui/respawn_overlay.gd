@@ -166,6 +166,7 @@ func _refresh_cards() -> void:
 	var p_skin := Skins.get_weapon_skin_name(String(cur.primary), String(cur.primary_skin))
 	var s_name := String(WeaponSpecs.STATS[cur.secondary].title).get_slice(" ", 0)
 	var s_skin := Skins.get_weapon_skin_name(String(cur.secondary), String(cur.secondary_skin))
-	_lbl_detail.text = "已选方案：%s  |  角色：%s  |  机动 %.1f×（生命 %d + 护盾 100）\n主武器：%s [%s]    ·    副武器：%s [%s]" % [
-		String(cur.name), h_name, float(cur.mobility), hp_c, p_name, p_skin, s_name, s_skin
+	var m_name := WeaponSpecs.get_melee_short_name(String(cur.get("melee", WeaponSpecs.DEFAULT_MELEE)))
+	_lbl_detail.text = "已选方案：%s  |  角色：%s  |  机动 %.1f×（生命 %d + 护盾 100）\n主武器：%s [%s]   ·   副武器：%s [%s]   ·   近战：%s" % [
+		String(cur.name), h_name, float(cur.mobility), hp_c, p_name, p_skin, s_name, s_skin, m_name
 	]

@@ -17,6 +17,7 @@ var _vfx: ViewmodelVfx
 var _laser_beams: Array[MeshInstance3D] = []
 var _holo_mats: Array[ShaderMaterial] = []
 var _custom_meshes: Dictionary = {}
+var _melee_mesh: MeshInstance3D
 
 
 func setup() -> void:
@@ -26,6 +27,7 @@ func setup() -> void:
 	var built: Dictionary = factory.build_all(self)
 	roots = built.roots
 	blade_root = built["blade_root"] as Node3D
+	_melee_mesh = built.get("melee_mesh") as MeshInstance3D
 	_laser_beams = built["laser_beams"]
 	_holo_mats = built.get("holo_mats", [])
 	_custom_meshes = built.get("custom_meshes", {})
@@ -52,6 +54,16 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 	var normalized := WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
 	mi.mesh = Foundry.new().build(gun_id, false, normalized)
 	mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
+
+
+func set_melee_weapon(melee_id: String) -> void:
+	if _melee_mesh == null:
+		return
+	var mid := WeaponSpecs.resolve_melee_id(melee_id)
+	var mspec := WeaponSpecs.get_melee_stats(mid)
+	_melee_mesh.mesh = Foundry.new().build(mid, false)
+	_melee_mesh.scale = Vector3.ONE * float(mspec.get("vm_scale", 0.84))
+	_melee_mesh.position = mspec.get("vm_offset", Vector3(0.0, 0.0, -0.02)) as Vector3
 
 
 func set_sniper_skin(skin_id: String) -> void:

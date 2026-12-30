@@ -6,10 +6,13 @@ const ActiveSlots = preload("res://scripts/core/active_slots.gd")
 const Assets = preload("res://scripts/world/vfx/mobility_vfx_assets.gd")
 const RING_POOL_SIZE := 6
 const BULLET_JUMP_POOL_SIZE := 4
+const SLASH_POOL_SIZE := 6
 var _ring_pool: Array[Dictionary] = []
 var _rings_active := ActiveSlots.new(RING_POOL_SIZE)
 var _bullet_jump_pool: Array[Dictionary] = []
 var _bullet_jumps_active := ActiveSlots.new(BULLET_JUMP_POOL_SIZE)
+var _slash_pool: Array[Dictionary] = []
+var _slashes_active := ActiveSlots.new(SLASH_POOL_SIZE)
 var _slam_preview_ring: MeshInstance3D
 
 func setup(parent: Node3D) -> void:
@@ -64,6 +67,18 @@ func setup(parent: Node3D) -> void:
 
 			"spin_sign": 1.0,
 		})
+
+	# 7. Zero-GC 3P World Melee Blade Slash Arc pool (per-instance ShaderMaterial!)
+	for _i: int in range(SLASH_POOL_SIZE):
+		var smi := MeshInstance3D.new()
+		smi.mesh = Assets.slash_arc_mesh
+		var smat := ShaderMaterial.new()
+		smat.shader = Assets.SLASH_SHADER
+		smi.material_override = smat
+		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smi.visible = false
+		parent.add_child(smi)
+		_slash_pool.append({"node": smi, "mat": smat, "base_scale": Vector3.ONE, "spin_rate": 0.0})
 
 
 func _build_slam_preview(parent: Node3D) -> void:
@@ -165,6 +180,56 @@ func _advance_bullet_jump(index: int, dt: float) -> void:
 	streaks.set_instance_shader_parameter("fx_gold_mix", 0.30)
 
 
+func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+	if _slash_pool.is_empty():
+		return
+	var index := _slashes_active.acquire()
+	var slot := _slash_pool[index]
+	var node: MeshInstance3D = slot["node"]
+	var mat: ShaderMaterial = slot["mat"]
+	var tilt := Basis.IDENTITY
+	var flip := 1.0
+	var sc := Vector3(1.12, 1.0, 1.12)
+	var dur := 0.22
+	var spin_r := 0.0
+	match kind:
+		"MELEE_1":
+			tilt = Basis.from_euler(Vector3(0.18, 0.0, -0.48))
+		"MELEE_2":
+			tilt = Basis.from_euler(Vector3(-0.14, 0.0, 0.44))
+			flip = -1.0
+		"MELEE_3":
+			tilt = Basis.from_euler(Vector3(0.08, 0.0, 0.14))
+			sc = Vector3(1.10, 1.0, 1.55)
+			dur = 0.26
+		"MELEE_SPIN":
+			tilt = Basis.IDENTITY
+			sc = Vector3(1.62, 1.0, 1.62)
+			dur = 0.28
+			spin_r = 10.5
+		"MELEE_AIR":
+			tilt = Basis.from_euler(Vector3(0.24, 0.0, -0.62))
+			sc = Vector3(1.24, 1.0, 1.24)
+		"MELEE_AIR_2":
+			tilt = Basis.from_euler(Vector3(-0.20, 0.0, 0.58))
+			sc = Vector3(1.24, 1.0, 1.24)
+			flip = -1.0
+		"MELEE_WALL":
+			tilt = Basis.from_euler(Vector3(0.0, 0.0, 0.22))
+			sc = Vector3(1.32, 1.0, 1.85)
+			dur = 0.28
+	node.transform = Transform3D(basis * tilt, pos)
+	node.scale = sc * 0.85
+	node.visible = true
+	mat.set_shader_parameter("slash_color", Color(color.r, color.g, color.b, 1.0))
+	mat.set_shader_parameter("flip_dir", flip)
+	mat.set_shader_parameter("slash_progress", 0.0)
+	mat.set_shader_parameter("slash_alpha", 0.92)
+	_slashes_active.life[index] = dur
+	_slashes_active.duration[index] = dur
+	slot["base_scale"] = sc
+	slot["spin_rate"] = spin_r
+
 func spawn_ring(pos: Vector3, axis: Vector3, is_crimson: bool, duration: float, max_scale: float) -> void:
 	var index := _rings_active.acquire()
 	var slot: Dictionary = _ring_pool[index]
@@ -200,3 +265,21 @@ func advance(dt: float) -> void:
 		var index := _bullet_jumps_active.ids[j]
 		_advance_bullet_jump(index,dt)
 		if _bullet_jumps_active.life[index] <= 0.0: _bullet_jumps_active.release(j)
+
+	for j in range(_slashes_active.count-1,-1,-1):
+		var index := _slashes_active.ids[j]
+		var s := _slash_pool[index]
+		var life := _slashes_active.advance(j, dt)
+		var node: MeshInstance3D = s["node"]
+		if life <= 0.0:
+			node.visible = false
+			continue
+		var prog := 1.0 - (life / maxf(0.001, _slashes_active.duration[index]))
+		var mat: ShaderMaterial = s["mat"]
+		mat.set_shader_parameter("slash_progress", prog)
+		mat.set_shader_parameter("slash_alpha", sin(PI * clampf(prog, 0.0, 1.0)) * 0.95)
+		var bs: Vector3 = s["base_scale"]
+		node.scale = bs * lerpf(0.84, 1.16, prog)
+		var sr: float = float(s["spin_rate"])
+		if sr != 0.0:
+			node.rotate_object_local(Vector3.UP, sr * dt)
