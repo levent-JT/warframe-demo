@@ -42,13 +42,15 @@ float face_field(sampler2D sdf, vec2 uv, float side) {
 // Reconstruct the exact live deformed view-space hair strand flow tangent from rest-height gradient
 // so Angel-Ring highlights bend seamlessly along streaming hair locks during sprint, slide & bullet jump!
 vec3 live_hair_up(vec3 dp_dx, vec3 dp_dy, float rest_y, vec3 fallback_up) {
+	// Evaluate the quad gradient before any per-fragment degeneracy fallback.
+	vec2 height_grad = vec2(dFdx(rest_y), dFdy(rest_y));
 	vec3 nf = cross(dp_dx, dp_dy);
 	float n2 = dot(nf, nf);
 	if (n2 < 1.0e-12) {
 		return fallback_up;
 	}
 	vec3 n_tri = nf * inversesqrt(n2);
-	vec3 grad_y = cross(dp_dy, n_tri) * dFdx(rest_y) + cross(n_tri, dp_dx) * dFdy(rest_y);
+	vec3 grad_y = cross(dp_dy, n_tri) * height_grad.x + cross(n_tri, dp_dx) * height_grad.y;
 	float g2 = dot(grad_y, grad_y);
 	if (g2 < 1.0e-10) {
 		return fallback_up;

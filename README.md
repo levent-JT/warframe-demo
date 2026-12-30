@@ -48,6 +48,7 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 
 ### 造型来源与布料物理
 
+- **刻晴原版近景细节**采用现有 2K 底色贴图，放大时使用 Catmull-Rom 重建，斜视时使用各向异性过滤。两档画质均支持随动作变化的眉眼与嘴角、双马尾发丝高光和紫色衣料暗纹。角色身材与命中范围保持原样。
 - **跑动时的头发与裙摆**：小跑、冲刺和急转时，长发会沿披风和燕尾的布面滑动，减少发束从布料网格间穿过的情况。迈大步时，裙摆给抬起的膝盖留出空间，换腿时逐渐收回。保留 240 Hz 发束与披风仿真、120 Hz 裙摆仿真。
 - **模型资产**：全部 9 名出战角色均为官方原版建模资产——刻晴与纳西妲取自项目内 [刻晴 GLB](project/assets/genshin/keqing/keqing.glb) 与 [纳西妲 FBX](project/assets/models/Avatar_Loli_Catalyst_Nahida.fbx)；阿哈由官方 PMX 重构并配专属 [hsr_aha_toon.gdshader](project/shaders/hsr_aha_toon.gdshader)；流萤、卡芙卡、黄泉、芙宁娜、雷电将军、胡桃由官方 MMD `.pmx` 离线烘焙为 `_play.res` / `_detail.res`（含 `CUSTOM0` 平滑描边法线、官方眨眼向量与校准 Face SDF），搭配通用 Forward+ 赛璐璐着色器 [official_toon.gdshader](project/shaders/official_toon.gdshader)。角色及贴图版权归 HoYoverse / miHoYo 所有，仅作学习与同人演示用途。
 - **次世代头发与布料仿真**：全部九名官方角色的裙摆/下摆由 [16 列 × 4 行周期性 PBD 布料网格](project/scripts/characters/panel_solver.gd) 驱动，所有长发、飘带、燕尾与披风由 [240 Hz 动量守恒 XPBD 求解器](project/scripts/characters/xpbd_cloth.gd) 与 [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) 驱动——支持根稳梢柔刚度/阻尼梯度、每束发丝与燕尾独立相移与风阻方差（多缕自然分束不粘板）、二倍频 Strouhal 涡街波、跑酷气浪脉冲与着陆径向绽放（子弹跳/二段跳/蹬墙/落地/Aim Glide 悬空上升气流）、蒙德城实时滚动微风场（[mondstadt_ambient.gd](project/scripts/world/maps/mondstadt_ambient.gd)）、外层披风与内层裙摆实时分离、子步无关布片法线平滑、以及全 9 角色静置零漂移休眠（`0.0000 mm`）。
@@ -202,7 +203,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 176 个 GDScript、28 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 176 个 GDScript、28 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 项目调试默认使用无头静音模式。检查实际渲染、布料接触和角色动作时，可直接打开 Godot 或 Vulkan 窗口。检查完成后关闭本次启动的窗口并清理临时文件。
 

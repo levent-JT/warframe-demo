@@ -4,7 +4,7 @@ shader_type spatial;
 // as keqing_toon.gdshader so the outline shell stays 100% locked with zero gap or swimming.
 render_mode unshaded, cull_front;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool use_alpha_scissor = false;
 uniform float alpha_cutoff = 0.42;
 

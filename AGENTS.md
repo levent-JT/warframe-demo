@@ -71,7 +71,7 @@ wargame/
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 28 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
+   ├─ shaders/                         # 28 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
    └─ scripts/                         # 176 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
@@ -251,7 +251,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 10 个 `.gdshaderinc`、176 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、176 个运行时 GDScript。
 
 ---
 
@@ -268,6 +268,7 @@ wargame/
    - **240 Hz 动量守恒 XPBD**：所有长发、飘带、披风与二维开放布片走统一 SoA 粒子池 + 真实拉格朗日乘子累加（`edge_lambda`），保证不同迭代数下柔度一致。
    - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧 + 子步无关四元数角速度平滑（`sheet_slew`），防止 153°–179° 扭转爆跳与急弯褶皱闪烁。
    - **发丝与织物次世代着色链**：`npr_lighting.gdshaderinc` 通过 `live_hair_up()` 依据 `rest_y` 屏幕空间梯度重建实时形变后的发束切向，使双叶 Kajiya-Kay 天使环高光随奔跑/子弹跳中飘扬的发丝无缝弯曲，并叠加 `hair_backlit_rim()` 逆光发丝透光轮廓；`cloth_shading.gdshaderinc` 提供双叶掠角丝绒/缎面高光 `velvet_sheen()`、深褶皱 AO 阴影与受 `v_contact_shift` 驱动的 GPU 微颤法线偏折（`fold_cloth_normal()`），全面覆盖 `official_toon.gdshader`、`hsr_aha_toon.gdshader`、`keqing_toon.gdshader` 与 `toon_common.gdshaderinc`（注意 Godot 4.4 规则：`fragment()` 写入的 `v_live_hair_up` 必须由 `light()` 显式传参进入辅助函数，不得在辅助函数体内直接作为 `in` 实参读取）。
+   - 刻晴原版的 `keqing_play.res` 与 `keqing_detail.res` 使用相同的 18 个表面。重新烘焙时，在细分结束、蒙皮变形前将表面 0–9 的 `ARRAY_TEX_UV2` 写成局部顶点的 `(x, y)`（米）。归档脚本对原版会回退到主 UV，需要补上这一步。表面 0–7 的面部主材质、描边、眉睫透发与边缘光由 `AvatarMaterialLibrary` 逐实例收集，统一接收 `expression`。刘海使用头部朝向，双马尾按静止高度向发梢渐进混合实时切向。`keqing_detail.gdshaderinc` 仅在纹素放大时重建颜色，保留硬件采样的透明度。
    - **防撕裂与层间隔离**：二维布片包含多列水平拱弯约束（`c ↔ c+2`）与根部对称宽幅稳定；外层披风/飘带与内层实时 `16×4 Panel` 裙摆做逐子步层间推离；`OuterSheet` 启用冠状面后背保护，防止 360° 空中转体时披风甩穿胸口或步枪。
    - **跑动发束与背部布面**：`fabric_motion.gd` 向 XPBD 分开传入角色速度与世界风。空气动力使用相对风速，发束接触按平滑水平速度（1.5–3.5 m/s）或转身角速度（1.5–3.5 rad/s）渐入。保留原粒子间排斥，`cloth_collision.gd` 额外按布格包围盒筛选，将发束线段投影裁剪到两个三角面上，沿朝外法线留出 34 mm 间距，单次接触每端最多修正 8 mm。新增背部布片须保持运行时列向量叉乘行向量朝外。
    - **跨步时的裙摆支撑**：`panel_solver.gd` 用两侧大腿夹角驱动快起慢收的支撑量，髋部离地低于 72 cm 或双膝抬高时减弱，给滑铲和翻滚留出空间。约束求解前，仅将腰带以下的目标点向外偏移最多 25 mm，保持腰线、骨骼缩放与现有布料约束。

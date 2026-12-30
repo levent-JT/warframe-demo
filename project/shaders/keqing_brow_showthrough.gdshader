@@ -5,7 +5,7 @@ shader_type spatial;
 // with fit_costume(), shape_face(), and apply_keqing_pose().
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, blend_mix;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
 uniform bool player_skin = false;
 uniform int part_type = 3;

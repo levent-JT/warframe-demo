@@ -40,6 +40,12 @@ static func apply(model: MeshInstance3D, id: String, small: bool,
 			mat.set_shader_parameter("player_skin",true)
 			if mat.next_pass is ShaderMaterial:
 				(mat.next_pass as ShaderMaterial).set_shader_parameter("player_skin",true)
+			# Keep the facial surface, outline, rim and brow overlay in the same pose.
+			if int(mat.get_shader_parameter(&"part_type")) < 4:
+				var layer := mat
+				while layer:
+					acting.append(layer)
+					layer = layer.next_pass as ShaderMaterial
 		if id != "keqing" and not small and slot.node == &"Face":
 			faces.append(mat)
 		elif small and slot.node in [&"Face",&"Face_Eye",&"Brow"]:

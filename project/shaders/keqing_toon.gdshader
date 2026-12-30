@@ -6,8 +6,8 @@ shader_type spatial;
 // Gold MatCap, Stockings Knit, and Pure View-Space Forward+ light() Pipeline.
 render_mode cull_disabled, ambient_light_disabled;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D ilm_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D ilm_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D metal_map : source_color, filter_linear, repeat_enable;
 uniform bool use_ilm = false;
 uniform bool use_alpha_scissor = false;
@@ -56,6 +56,7 @@ varying vec3 v_contact_shift;
 #include "keqing_pose.gdshaderinc"
 #include "garment_fit.gdshaderinc"
 #include "face_acting.gdshaderinc"
+#include "keqing_detail.gdshaderinc"
 
 void vertex() {
 	vec3 fitted = fit_costume(VERTEX, CUSTOM1);
@@ -214,7 +215,19 @@ void fragment() {
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.42, v_uv.y - v_uv.x * 0.42) * 760.0;
 	vec2 widths = fwidth(phases);
 	v_response = vec2(curve, detail);
-	v_live_hair_up = (part_type == 4 || part_type == 5) ? live_hair_up(dp_dx, dp_dy, UV2.y, safe_normalize(v_head_up_vs)) : safe_normalize(v_head_up_vs);
+	bool original = player_skin && wardrobe < 0;
+	vec2 width_uv = fwidth(UV);
+	vec3 head_up = safe_normalize(v_head_up_vs);
+	v_live_hair_up = head_up;
+	if (original && part_type == 5) {
+		// Only loose locks bend away from head-up. Scale both derivatives to
+		// millimeters and soften the triangle-local tangent near the roots.
+		vec3 flow = live_hair_up(dp_dx * 1000.0, dp_dy * 1000.0, UV2.y * 1000.0, head_up);
+		float loose = 1.0 - smoothstep(0.93, 1.39, UV2.y);
+		v_live_hair_up = safe_normalize(mix(head_up, flow, 0.45 * loose));
+	} else if (!original && (part_type == 4 || part_type == 5)) {
+		v_live_hair_up = live_hair_up(dp_dx, dp_dy, UV2.y, head_up);
+	}
 
 	vec3 n_ws = safe_normalize(FRONT_FACING ? v_world_normal : -v_world_normal);
 	vec3 view_vs = safe_normalize(-VERTEX);
@@ -232,6 +245,7 @@ void fragment() {
 
 	vec4 tex = texture(albedo_tex, sample_uv);
 	vec4 ilm = use_ilm ? texture(ilm_tex, sample_uv) : vec4(0.0, 0.78, 0.25, 0.0);
+	if (original) tex.rgb = portrait_color(albedo_tex, sample_uv, tex.rgb);
 	v_material = ilm;
 	if (use_alpha_scissor && tex.a < alpha_cutoff) {
 		discard;
@@ -251,6 +265,9 @@ void fragment() {
 	vec3 self_emis = vec3(0.0);
 
 	// 3. Parallax Jewel Eyes: Curved Upper-Eyelid AO + Lower-Crescent Caustics + Dual Floating Catchlights
+	if (original && (part_type == 4 || part_type == 5)) {
+		albedo = lock_color(albedo, UV, width_uv, UV2.y, ilm_metal);
+	}
 	if (part_type == 1) {
 		float eu = (abs(UV.x - 0.5) - 0.152) / 0.052;
 		float lid_curve = 0.433 + 0.0045 * eu * eu;
@@ -272,12 +289,23 @@ void fragment() {
 		float lid_top = inv_smoothstep(-0.78, -0.14, iris_p.y - 0.16 * iris_p.x * iris_p.x);
 		float limbal = smoothstep(0.72, 0.96, r);
 		float fibers = pow(abs(sin(14.0 * ang + r * 3.4)), 6.0) * smoothstep(0.26, 0.55, r) * (1.0 - smoothstep(0.76, 0.94, r));
+		if (original) {
+			// Attenuate radial spokes as their angular spacing falls below two pixels.
+			float angular_width = length(width_uv / vec2(0.059, 0.073)) / max(r, 0.26);
+			fibers *= 1.0 - smoothstep(0.04, 0.12, angular_width);
+		}
 		float lower_arc = smoothstep(0.06, 0.52, iris_p.y) * (1.0 - smoothstep(0.74, 0.96, r)) * smoothstep(0.28, 0.54, r);
 		float inner_ring = (1.0 - smoothstep(0.02, 0.13, abs(r - 0.66))) * smoothstep(0.04, 0.42, iris_p.y);
 
 		vec3 crown_tint = vec3(0.42, 0.34, 0.58);
 		vec3 caustic_col = vec3(1.00, 0.54, 0.88);
 		vec3 inner_glow = vec3(1.00, 0.82, 0.52);
+		if (original) {
+			caustic_col = vec3(0.68, 0.32, 0.78);
+			inner_glow = vec3(0.95, 0.62, 0.66);
+			albedo *= mix(vec3(1.0), vec3(0.62, 0.64, 0.78), lower_arc);
+			albedo *= mix(vec3(1.0), vec3(0.74, 0.71, 0.86), limbal);
+		}
 		if (wardrobe == 0) {
 			crown_tint = vec3(0.26, 0.46, 0.58);
 			caustic_col = vec3(0.24, 0.98, 0.88);
@@ -312,6 +340,8 @@ void fragment() {
 		self_emis += (caustic_col * 0.36 + inner_glow * 0.16) * (lower_arc * 0.85 + inner_ring * 0.45) * albedo_exposure;
 		self_emis += albedo * vec3(0.95, 0.74, 1.0) * ilm_emis * 0.14;
 
+		if (original) self_emis *= 0.70;
+
 		// Dual floating glossy cornea catchlights (at un-shifted dome UV above recessed parallax iris!)
 		vec2 cornea_p = vec2((UV.x - 0.9348) / 0.059, (UV.y - 0.0775) / 0.073);
 		float twinkle = 0.92 + 0.08 * sin(TIME * 3.1 + pose2.x * 2.0);
@@ -333,7 +363,7 @@ void fragment() {
 	}
 
 	// 4. Custom Atelier Surface Details (Face Makeup, Collar Skin Extension, Anti-Aliased Stockings)
-	if (iris_tint.a > 0.5) {
+	if (iris_tint.a > 0.5 || (original && part_type < 4)) {
 		if (part_type == 0) {
 			vec2 face = vec2(abs(UV2.x), UV2.y);
 			vec2 blush = (face - vec2(0.054, 1.324)) / vec2(0.032, 0.012);
@@ -342,7 +372,7 @@ void fragment() {
 			float fringe = smoothstep(1.362, 1.418, face.y + 0.004 * cos(face.x * 117.0));
 			albedo *= mix(vec3(1.0), vec3(0.90, 0.77, 0.80), fringe * 0.68);
 			// Soft warm peach cheek blush
-			albedo = mix(albedo, vec3(0.98, 0.42, 0.40), 0.21 * rose);
+			albedo = mix(albedo, vec3(0.98, 0.42, 0.40), (original ? 0.15 : 0.21) * rose);
 			vec2 socket = (face - vec2(0.045, 1.364)) / vec2(0.027, 0.008);
 			albedo *= mix(vec3(1.0), vec3(0.94, 0.75, 0.77), exp(-dot(socket, socket)) * 0.74);
 			// Sculpted warm anime nose-tip wedge shadow + subtle calibrated bridge accent
@@ -350,18 +380,18 @@ void fragment() {
 			float nose_wedge = exp(-dot(nose_tip, nose_tip));
 			vec2 nose_side = (UV2 - vec2(-0.0032, 1.3215)) / vec2(0.0032, 0.0058);
 			nose_wedge = clamp(nose_wedge + 0.55 * exp(-dot(nose_side, nose_side)), 0.0, 1.0);
-			albedo *= mix(vec3(1.0), vec3(0.82, 0.58, 0.56), nose_wedge * 0.76);
+			albedo *= mix(vec3(1.0), vec3(0.82, 0.58, 0.56), nose_wedge * (original ? 0.34 : 0.76));
 			vec2 bridge = (face - vec2(0.001, 1.326)) / vec2(0.003, 0.005);
 			self_emis += vec3(0.032, 0.026, 0.018) * exp(-dot(bridge, bridge));
 			// Warm rose lip tint + subtle under-lip chin dimple shadow + gentle gloss accent
-			vec2 lip = (face - vec2(0.000, 1.302)) / vec2(0.0145, 0.0038);
-			albedo = mix(albedo, vec3(0.84, 0.25, 0.30), 0.34 * exp(-dot(lip, lip)));
-			vec2 chin_dimple = (face - vec2(0.000, 1.2945)) / vec2(0.0105, 0.0030);
+			vec2 lip = (face - vec2(0.000, original ? 1.299 : 1.302)) / vec2(0.0145, 0.0038);
+			albedo = mix(albedo, vec3(0.84, 0.25, 0.30), (original ? 0.18 : 0.34) * exp(-dot(lip, lip)));
+			vec2 chin_dimple = (face - vec2(0.000, original ? 1.2915 : 1.2945)) / vec2(0.0105, 0.0030);
 			albedo *= mix(vec3(1.0), vec3(0.86, 0.65, 0.66), exp(-dot(chin_dimple, chin_dimple)) * 0.52);
-			vec2 glint = (UV2 - vec2(-0.002, 1.300)) / vec2(0.004, 0.0011);
+			vec2 glint = (UV2 - vec2(-0.002, original ? 1.297 : 1.300)) / vec2(0.004, 0.0011);
 			self_emis += vec3(0.045, 0.036, 0.031) * exp(-dot(glint, glint));
 		} else if (part_type == 3 && UV2.y < 1.315) {
-			albedo = mix(albedo, vec3(0.42, 0.13, 0.14), 0.72);
+			albedo = mix(albedo, vec3(0.42, 0.13, 0.14), original ? 0.37 : 0.72);
 		} else if (part_type == 12) {
 			vec3 neck_base = vec3(0.94, 0.76, 0.70);
 			float shade = smoothstep(1.242, 1.279, UV2.y) * (1.0 - smoothstep(0.008, 0.037, abs(UV2.x)));
@@ -417,7 +447,8 @@ void fragment() {
 		albedo *= 1.0 + 0.068 * folds.y;
 		float weave_a = thread_wave(phases.x, widths.x);
 		float weave_b = thread_wave(phases.y, widths.y);
-		albedo *= 1.0 + (0.015 * weave_a + 0.012 * weave_b) * cloth_w;
+		albedo *= 1.0 + (0.024 * weave_a + 0.019 * weave_b) * cloth_w;
+		albedo = silk_pattern(albedo, phases, widths, cloth_w);
 	}
 
 	// 5. Output exposure-calibrated ALBEDO (automatically multiplied with DIFFUSE_LIGHT by Godot 4.4!)

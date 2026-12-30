@@ -30,9 +30,11 @@ varying vec2 base_uv;
 #include "rim_common.gdshaderinc"
 
 #include "garment_fit.gdshaderinc"
+#include "face_acting.gdshaderinc"
 
 void vertex() {
 	VERTEX = fit_costume(VERTEX, CUSTOM1);
+	if (part_type == 0 && expression.w > 0.0) VERTEX = shape_face(VERTEX, UV2);
 	vec3 p = VERTEX;
 	vec3 n = NORMAL;
 	if (use_bot_pose) {
