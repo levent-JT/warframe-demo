@@ -143,6 +143,17 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 		ankles[0] -= flat_axis*push_dist*left
 		ankles[1] += flat_axis*push_dist*(1.0-left)
 
+# Start matching ground velocity before heel strike. Ramp the correction
+# limit with gait weight so the last few frames of a roll cannot snap a
+# foot into a full running stride.
+func support_shift(side: int, drift: Vector3, recovery: float) -> Vector3:
+	var p := fposmod(phase + 0.5 * side + 0.085, 1.0) - 0.085
+	var strike := smoothstep(-0.085, 0.023 * _rapid, p)
+	var release := smoothstep(0.43 + 0.22 * _rapid, 1.0, p / contact)
+	var weight := smoothstep(0.76, 1.0, gait)
+	var lock := strike * (1.0 - release) * weight * (1.0 - recovery) * grip
+	return (drift * lock).limit_length(lerpf(0.013, 0.042, _rapid) * weight)
+
 func _rate(speed: float) -> float:
 	# Athletic Warframe cadence: ~1.63 Hz jog (6.2 m/s), ~1.93 Hz sprint (9.6 m/s) instead of choppy 2.44 Hz.
 	var walk := minf(speed*1.45,0.52+speed*0.27)

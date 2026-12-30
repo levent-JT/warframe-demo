@@ -8,10 +8,7 @@ const SUPPORT := Vector3(-0.035, 0.0, 0.073)
 const TRIGGER := Vector3(0.038, -0.003, 0.073)
 
 static func draw_fraction(player: PlayerController) -> float:
-	if not player.combat_sys.bow_drawing:
-		return 0.0
-	var stats := WeaponSpecs.get_gun_stats(player.selected_gun)
-	return clampf(player.combat_sys.bow_charge / maxf(0.01, float(stats.bow_max_charge)), 0.0, 1.0)
+	return player.combat_sys.bow_ctrl.draw_fraction(player.selected_gun)
 
 static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: Dictionary, reload_phase: float, trigger: float) -> void:
 	var id := player.selected_gun
@@ -25,11 +22,7 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 	if bow:
 		var draw := draw_fraction(player)
 		var mesh := parts.body as MeshInstance3D
-		if mesh and mesh.mesh and mesh.get_blend_shape_count() > 0:
-			var shape := mesh.find_blend_shape_by_name(Bow.DRAW_SHAPE)
-			if shape >= 0:
-				mesh.set_blend_shape_value(shape, draw)
-		rear.z += Bow.STRING_TRAVEL * draw
+		rear.z += Bow.apply_draw(mesh, draw)
 		twist = -0.62
 		roll = -0.24
 		# Release the bowstring, then sweep out to fetch a fresh arrow.

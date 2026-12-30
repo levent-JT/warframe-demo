@@ -1,6 +1,54 @@
 extends RefCounted
 
 const Layout = preload("res://scripts/characters/avatar_layout.gd")
+
+var _last: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D.IDENTITY,Transform3D.IDENTITY]
+var _delta: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D.IDENTITY,Transform3D.IDENTITY]
+var _amount := PackedFloat32Array([0.0,0.0,0.0])
+
+# During a flip the shoulder or waist can outrun the maximum velocity of
+# a free particle. Transport part of the fast motion in the driver's frame
+# before the solver records its previous positions, leaving secondary motion
+# to the springs without injecting the same displacement twice as velocity.
+func carry(state, body: Array[Transform3D]) -> void:
+	if not state.warm:
+		_amount.fill(0.0)
+		for base in 3: _last[base] = body[base]
+		return
+	var moving := false
+	for base in 3:
+		var joint := body[base]
+		var prior := _last[base]
+		var speed: float = joint.origin.distance_to(prior.origin) * state.SUBSTEP_HZ
+		var turn: float = joint.basis.get_rotation_quaternion().angle_to(prior.basis.get_rotation_quaternion()) * state.SUBSTEP_HZ
+		var goal := maxf(smoothstep(2.0,12.0,speed), smoothstep(6.0,20.0,turn))
+		_amount[base] = lerpf(_amount[base],goal,0.44)
+		if _amount[base] < 0.001:
+			_amount[base] = 0.0
+		else:
+			_delta[base] = joint * prior.inverse()
+			moving = true
+		_last[base] = joint
+	if not moving: return
+	var pos: PackedVector3Array = state.pos
+	var vel: PackedVector3Array = state.vel
+	var masses: PackedFloat32Array = state.inv_mass
+	var tags: PackedByteArray = state.group_tag
+	var anchors: PackedInt32Array = state.anchor_bone
+	var tips: PackedFloat32Array = state.tip_factor
+	var mask: int = state.sleep_mask
+	for i in pos.size():
+		if masses[i] <= 0.0 or (mask & (1 << tags[i])) != 0: continue
+		# Panel attachments inherit waist motion. Their pins still use the
+		# exact simulated hem, never a second copy of its rapid local swing.
+		var base := anchors[i]
+		if base > 2: base = 0
+		var weight := _amount[base] * lerpf(0.90,0.58,tips[i])
+		if weight <= 0.0: continue
+		var change := _delta[base]
+		pos[i] = pos[i].lerp(change * pos[i],weight)
+		vel[i] = vel[i].lerp(change.basis * vel[i],weight) * (1.0 - weight*0.085)
+
 # Exact shortest-arc rotation aligning old_dir -> dir, with deterministic antiparallel fallback!
 static func _shortest_arc_basis(old_dir: Vector3,dir: Vector3,fallback_axis: Vector3) -> Basis:
 	var d := clampf(old_dir.dot(dir),-1.0,1.0)
@@ -56,7 +104,9 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 		var slens: PackedFloat32Array = st.seg_lens
 		_wp[0] = pos[fp]
 		for j in range(1,cnt):
-			_wp[j] = _clamp_segment_floor(_wp[j-1],pos[fp+j],slens[j-1]*sf,floor_up,floor_dist+floor_clear[fp+j])
+			var plane := floor_dist+floor_clear[fp+j]
+			var point := _clamp_segment_floor(_wp[j-1],pos[fp+j],slens[j-1]*sf,floor_up,plane)
+			_wp[j] = state.fit_strand_arm(fp+j,_wp[j-1],point,floor_up,plane)
 		var base_rot: Basis = _rotations[base_b]
 		var prev_rot := base_rot
 		for j in cnt:

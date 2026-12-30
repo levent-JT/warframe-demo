@@ -196,6 +196,10 @@ func _sample_drivers(body: Array[Transform3D], bones: Array[Transform3D], t: flo
 			var start := prev_body[base].inverse()*prev_body[i].origin
 			var end := body[base].inverse()*body[i].origin
 			joint.origin = joints[base]*start.lerp(end,t)
+			# The sleeve pin needs the skin transform at each substep too.
+			if i == 7 or i == 13:
+				var axis := (joint.basis * layout.rest_axis[i]).scaled(Vector3.ONE * layout.scale)
+				pose[i] = Transform3D(axis, joint.origin - axis * layout.pivots[i])
 		joints[i] = joint
 
 func _remember(body: Array[Transform3D],velocity: Vector3,yaw: float,normal: Vector3,dist: float) -> void:

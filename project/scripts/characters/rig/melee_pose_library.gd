@@ -7,6 +7,24 @@ extends RefCounted
 
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
 
+static func body_turn(kind: String, phase: float, air: float) -> Vector4:
+	var arc := sin(PI * clampf(phase * 1.18, 0.0, 1.0))
+	var hip := smoothstep(0.0, 0.65, phase)
+	var swing := smoothstep(0.05, 0.62, phase)
+	var recover := 1.0 - smoothstep(0.75, 1.0, phase) * 0.45
+	match kind:
+		"MELEE_1", "MELEE_AIR":
+			return Vector4(lerpf(-0.24, 0.34, hip), lerpf(-0.72, 0.86, swing) * recover, -0.14 * arc, 0.0)
+		"MELEE_2", "MELEE_AIR_2":
+			return Vector4(lerpf(0.32, -0.28, hip), lerpf(0.78, -0.74, swing) * recover, 0.08 * arc, 0.0)
+		"MELEE_3":
+			var thrust := lerpf(-0.98, 1.08, smoothstep(0.04, 0.58, phase))
+			thrust *= 1.0 - smoothstep(0.78, 1.0, phase) * 0.40
+			return Vector4(lerpf(-0.48, 0.42, smoothstep(0.0, 0.68, phase)), thrust,
+				-0.24 * arc, arc * (1.0 - smoothstep(0.25, 0.75, air)))
+		"MELEE_WALL":
+			return Vector4(0.0, -0.44, 0.0, 0.0)
+	return Vector4.ZERO
 
 static func solve_blade(
 	shoulders: Vector3,
@@ -158,7 +176,9 @@ static func solve_gun_butt(
 		"MELEE_3":
 			var coil_t := smoothstep(0.0, 0.24, mp_m)
 			var thrust_t := smoothstep(0.20, 0.56, mp_m)
-			var p_coil := shoulders + root * Vector3(0.18, -0.10, -0.06)
+			# Keep the foregrip in front of the left shoulder while turning
+			# the butt inward. Passing through the shoulder inverts its IK pole.
+			var p_coil := shoulders + torso * Vector3(0.15, -0.19, -0.28)
 			var p_end := shoulders + root * Vector3(0.06, -0.04, -0.54)
 			gb_hand = gb_hand.lerp(p_coil, coil_t).lerp(p_end, thrust_t)
 			gb_rot = root * Basis.from_euler(Vector3(0.10, 1.28, -0.22))

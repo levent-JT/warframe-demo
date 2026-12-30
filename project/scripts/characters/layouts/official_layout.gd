@@ -78,15 +78,18 @@ const PROFILES := {
 			Vector3(0.172, 1.175, -0.184), Vector3(0.202, 1.055, -0.216), Vector3(0.212, 0.935, -0.236),
 		],
 		"bang": [Vector3(0.086, 1.545, 0.052), Vector3(0.094, 1.290, 0.062)],
+		"sleeve_pin": 7,
+		"cuff": [Vector3(0.224, 1.148, -0.118), Vector3(0.430, 1.130, -0.118)],
+		"sleeve_tip": [Vector3(0.153, 0.837, -0.563), Vector3(0.350, 0.793, -0.563)],
 		# Twin open 2x6 split rear coat-tails aligned cleanly to Panel hem cols 7 & 6
 		"tail_base": 0,
 		"tail_l": [
-			Vector3(0.112, 0.785, -0.255), Vector3(0.206, 0.785, -0.205),
-			Vector3(0.114, 0.680, -0.270), Vector3(0.236, 0.680, -0.232),
-			Vector3(0.116, 0.575, -0.285), Vector3(0.266, 0.575, -0.260),
-			Vector3(0.116, 0.470, -0.300), Vector3(0.290, 0.470, -0.290),
-			Vector3(0.106, 0.365, -0.316), Vector3(0.256, 0.365, -0.324),
-			Vector3(0.092, 0.260, -0.332), Vector3(0.205, 0.260, -0.360),
+			Vector3(0.055, 0.785, -0.220), Vector3(0.238, 0.785, -0.070),
+			Vector3(0.042, 0.680, -0.240), Vector3(0.265, 0.680, -0.051),
+			Vector3(0.038, 0.575, -0.265), Vector3(0.278, 0.575, -0.035),
+			Vector3(0.038, 0.470, -0.303), Vector3(0.291, 0.470, -0.020),
+			Vector3(0.034, 0.365, -0.340), Vector3(0.299, 0.365, -0.006),
+			Vector3(0.030, 0.260, -0.370), Vector3(0.270, 0.260, 0.010),
 		],
 		"head_focus": 1.56,
 	},
@@ -138,6 +141,9 @@ const PROFILES := {
 			Vector3(0.095, 1.275, 0.135), Vector3(0.085, 1.165, 0.162),
 		],
 		"bang": [Vector3(0.082, 1.540, 0.078), Vector3(0.088, 1.400, 0.092)],
+		"sleeve_pin": 13,
+		"cuff": [Vector3(-0.388, 1.100, -0.125), Vector3(-0.199, 1.117, -0.125)],
+		"sleeve_tip": [Vector3(-0.163, 0.854, -0.465), Vector3(-0.012, 0.862, -0.465)],
 		# Twin open 2x6 split rear kimono tails aligned cleanly to Panel hem cols 7 & 6
 		"tail_base": 0,
 		"tail_l": [
@@ -167,6 +173,10 @@ const PROFILES := {
 			Vector3(0.280, 0.910, -0.200), Vector3(0.282, 0.755, -0.182), Vector3(0.278, 0.595, -0.180),
 		],
 		"bang": [Vector3(0.080, 1.355, 0.056), Vector3(0.086, 1.185, 0.064)],
+		"hat_ribbon": [
+			Vector3(0.095, 1.324, -0.123), Vector3(0.145, 1.264, -0.154),
+			Vector3(0.194, 1.207, -0.196), Vector3(0.243, 1.164, -0.226),
+		],
 		# Twin open 2x6 crimson-lined funeral coat swallowtails aligned cleanly to Panel hem cols 7 & 6
 		"tail_base": 0,
 		"tail_l": [
@@ -253,3 +263,18 @@ static func populate(layout, id: String) -> void:
 		layout._xpbd_sheet("TailCoatR", layout.MANTLE, tbase, pins_r, 2, rows, tail_r, 1.15)
 	if p.has("cloak_5x5"):
 		layout._xpbd_sheet("Cloak", layout.MANTLE, 1, [1, 1, 1, 1, 1], 5, 5, p.cloak_5x5, 1.22)
+	if p.has("cuff"):
+		# The cuff follows the forearm. The free rows use the chest frame
+		# for scale and orientation when the arm folds across the body.
+		var sleeve := []
+		for row in 6:
+			for c in 2:
+				sleeve.append(p.cuff[c].lerp(p.sleeve_tip[c], row / 5.0))
+		layout._xpbd_sheet("Sleeve", layout.MANTLE, 1, [p.sleeve_pin, p.sleeve_pin], 2, 6, sleeve)
+	if p.has("hat_ribbon"):
+		for side in [-1, 1]:
+			var points := []
+			for point in p.hat_ribbon:
+				points.append(point * Vector3(-side, 1, 1))
+			var slot := "HatRibbonL" if side < 0 else "HatRibbonR"
+			layout._xpbd_strand(slot, layout.SASH, 2, 2, side, points)

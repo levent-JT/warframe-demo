@@ -64,7 +64,7 @@ func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b
 	var rest_sides: Array[Vector3] = []
 	var rest_frames_t: Array[Basis] = []
 	var seg_lens := PackedFloat32Array()
-	var cmask := (1 | 2 | 4 | 8) if kind==Layout.HAIR else (2 | 4 | 8)
+	var cmask := (1 | 2 | 4 | 8) if kind==Layout.HAIR or base_b==2 else (2 | 4 | 8)
 	var base_drag := (1.42 if kind==Layout.SASH else (1.18 if kind==Layout.HAIR else 1.08))*drag_mul
 	var rad := 0.022 if kind==Layout.HAIR else 0.020
 	var goal_anch := pin_b if pin_b>=0 else base_b
@@ -127,6 +127,9 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 	var cmask := 2 | 4 | 8 # torso/arms + legs + floor
 	var sname := layout.names[first_b]
 	var gtag := 2 if sname.begins_with("TailCoatL") else (3 if sname.begins_with("TailCoatR") else (4 if sname.begins_with("Bustle") else 6))
+	# A cuff crosses the chest as the elbow folds. It must not inherit
+	# the plane that keeps a back-mounted cloak behind the torso.
+	if sname.begins_with("Sleeve"): gtag = 7
 	var is_bustle := gtag==4
 	var is_outer := gtag==6
 	var sheet_id: int = pool.sheets.size()
@@ -139,6 +142,8 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 			var im := 0.0 if r==0 else lerpf(1.08,0.88,f)
 			# Firm shoulder/waist attachment, fluid billowing lower cape & swallowtail hems!
 			var stiff := 0.0 if r==0 else lerpf(0.105,0.016,pow(f,0.76))
+			# A reinforced cuff carries the fabric past the elbow.
+			if gtag == 7: stiff *= 1.6
 			var col_phase := float(sheet_id) * 2.15 + float(c) * 1.12
 			# Bustle bottom charms & lower swallowtail/leaf-cape tips carry extra floor clearance for off-axis mesh!
 			var f_clr := (0.048 if (is_bustle and r>=2) else (0.036 if r>=rows-2 else 0.026))

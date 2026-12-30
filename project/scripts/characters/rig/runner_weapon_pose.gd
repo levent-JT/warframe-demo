@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Bow = preload("res://scripts/weapons/geometry/bow_geometry.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
 const IK = preload("res://scripts/characters/runner_ik.gd")
@@ -13,7 +14,7 @@ const PALM_OFFSET := Vector3(0.009,0,0.072)
 
 static func rear_grip(grip: String) -> Vector3:
 	if WeaponSpecs.is_melee(grip): return Vector3.ZERO
-	if WeaponSpecs.GUN_SPECS.has(grip): return WeaponSpecs.get_gun_spec(grip).rear_grip
+	if WeaponSpecs.GUN_SPECS.has(grip) or WeaponSpecs.is_bow(grip): return WeaponSpecs.get_gun_spec(grip).rear_grip
 	return Vector3(0,-0.018,0.144)
 
 # Preserve sight alignment by retracting first. Only an obstructed barrel
@@ -124,9 +125,33 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	if grip in WeaponSpecs.GUN_ORDER:
 		var spec := WeaponSpecs.get_gun_spec(grip)
 		support = spec.front_grip+Vector3(-0.015,-0.042,0.036)
-	if WeaponSpecs.is_bow(grip):
-		support = Vector3(-0.012, 0.006, -0.172)
-		stock += root * Vector3(0.026, -0.010, -0.036)
+	var carry_bow := 0.0
+	var support_roll := 0.89
+	var bow := WeaponSpecs.is_bow(grip)
+	if bow:
+		support = WeaponSpecs.get_gun_spec(grip).front_grip
+		support_roll = -0.62
+		# A tensioned string needs both hands. Keep the loaded bow across
+		# the chest through a corkscrew or somersault, even without ADS.
+		var stow_weight := 1.0 - smoothstep(0.0,1.0,rig.bow_hold)
+		_launch *= stow_weight
+		dj_tuck *= stow_weight
+		# Move the bow into the right hand when the left arm has to brace
+		# against a wall, protect the head, or support a landing.
+		var brace := maxf(maxf(vault_w,hl_w),maxf(m.wall_latch,maxf(m.wall_climb,m.wall_dash)))
+		# dj_tuck already excludes launch and dodge. A direct cancel
+		# should keep the grip in the same hand through both phases.
+		carry_bow = maxf(brace, 1.0 - (1.0 - dodge_w) * (1.0 - _launch) + dj_tuck)
+		# Only display tension once the left hand returns to the riser.
+		# The combat charge clock keeps running independently.
+		if _cycle:
+			rig.bow_draw = minf(rig.bow_draw, 1.0 - smoothstep(0.02,0.30,carry_bow))
+		if not preview and Bow.string_index(weapon) >= 0:
+			rear.z += Bow.STRING_TRAVEL * rig.bow_draw
+		# Keep the left palm on the riser when running. Only the nock
+		# travels back toward the cheek as the right elbow opens.
+		free = 0.0
+		stock += root * Vector3(-0.083, 0.010, -0.025)
 	elif WeaponSpecs.is_pistol(grip):
 		stock += aim * Vector3(-0.074, 0.035, -0.211)
 		support = Vector3(-0.041, -0.019, 0.13)
@@ -213,9 +238,18 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				shoulders, root, torso, m, weapon.transform, rear,
 				butt_w, slam_dive_w, slam_rec_w, wall_atk_w
 			)
+	rig.bow_transfer = carry_bow
+	if carry_bow > 0.0:
+		# Transfer around the hand after choosing the pose. Moving the
+		# anchor during the tuck would swing the wrist through the shoulder.
+		var carried := rear.lerp(support,carry_bow)
+		weapon.position += weapon.basis * (rear - carried)
+		# Keep the free palm on its outgoing path as the bow changes hands.
+		support += carried - rear
+		rear = carried
 	var arm_frame := Transform3D(torso, shoulders)
 	if _cycle:
-		weapon.transform = rig.melee_blend.grip(arm_frame, weapon.transform, rear)
+		weapon.transform = rig.melee_blend.grip(arm_frame, weapon.transform, rear, grip)
 		aim = weapon.basis
 	if not is_blade:
 		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
@@ -229,8 +263,15 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			rig._foregrip = support
 			rig._offhand = held
 			var elbow_room := Plan.ARM+Plan.FOREARM-.031
-			var socket := support+Basis(Vector3.BACK,.89)*Vector3(-.009,0,.072)
+			var socket := support+Basis(Vector3.BACK,support_roll)*Vector3(-.009,0,.072)
 			var offset := weapon.transform*socket-(shoulders-torso.x*Plan.SHOULDER)
+			if butt_w > 0.0:
+				# Preserve room for the folded elbow when the long barrel
+				# sweeps across the left shoulder. Move both grips together.
+				var depth := -offset.dot(torso.z)
+				var push := maxf(0.0, 0.23 - depth) * butt_w
+				weapon.position -= torso.z * push
+				offset -= torso.z * push
 			var excess := offset.length()-elbow_room
 			var correction := maxf(excess,0.)+.01*pow(maxf(0.,1.-absf(excess)/.04),2)
 			weapon.position -= offset.normalized()*correction*held
@@ -246,7 +287,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				wrist_basis = melee_left_basis if use_melee_left else (torso*Basis(Vector3.RIGHT,-0.4))
 			else:
 				hand = hand.lerp(weapon.transform*Vector3(-0.026,-0.11,0.01),reload)
-				wrist_basis = aim*Basis(Vector3.BACK,0.89*(1.0-reload))
+				wrist_basis = aim*Basis(Vector3.BACK,support_roll*(1.0-reload))
 			# Athletic Warframe contralateral sprint arm swing:
 			# 88 deg drive to lower sternum on right footstrike (pump=+1),
 			# 95 deg mid-pass by ribs, relaxed ~75 deg sweep down-back past hip crest on left footstrike (pump=-1) — ZERO chicken-wing!
@@ -264,7 +305,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+1.25*_launch,0.24-0.22*pump,-0.16-0.14*pump))
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
 			# Ground Slide off-hand balance sweep (when not ADS/reloading/gun-butt melee)
-			var slide_arm_w := dive * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
+			var slide_arm_w := (0.0 if bow else dive) * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
 			if slide_arm_w > 0.001:
 				var sl_hand := shoulders + root * Vector3(-0.36, -0.32, 0.22)
 				hand = hand.lerp(sl_hand, slide_arm_w)
@@ -364,7 +405,10 @@ static func _support_hand(rig) -> void:
 	var hand := forearm*_poses.current[8]
 	var contact := _current_gun*_foregrip+hand.basis*Vector3(-.009,0,.072)
 	var delta := contact-hand.origin
-	var weight := _offhand*(1.-smoothstep(.08,.18,delta.length()))
+	# Let the filtered arm finish the reach. Correcting a 10 cm miss in
+	# one tick snaps the wrist on glides and can invert a folded elbow.
+	var reach := hand.origin.distance_to(upper.origin)
+	var weight := _offhand * smoothstep(0.11, 0.23, reach) * (1.0 - smoothstep(0.04, 0.13, delta.length()))
 	if weight<=0.: return
-	var target := hand.origin-upper.origin+delta*weight
+	var target := hand.origin-upper.origin+delta.limit_length(0.006)*weight
 	_ik.contact(_poses.current,6,chest,upper,hand.basis,target,Plan.ARM,Plan.FOREARM,-1.)

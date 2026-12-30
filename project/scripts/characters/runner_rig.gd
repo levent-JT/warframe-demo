@@ -40,8 +40,8 @@ var _flash_time := 0.0
 var _bones: Array[Transform3D] = []
 var _last_gun := Transform3D.IDENTITY
 var _distant := false
-var _ground_offset := [0.0,0.0]
-var _slope := [Basis.IDENTITY,Basis.IDENTITY]
+const GroundContact = preload("res://scripts/characters/rig/ground_contact.gd")
+var ground_contact := GroundContact.new()
 var _roll_axis := Vector3.LEFT
 var _last_yaw := 0.0
 var _facing := preload("res://scripts/characters/rig/runner_facing.gd").new()
@@ -53,13 +53,17 @@ var _coil_angle := Vector2.ZERO
 var _tuck := 0.0
 var _backflip := 0.0
 var _side_roll := 0.0
-var _outfit_plane := Plane(Vector3.UP,0)
-var _near_ground := false
 var _was_air_cloth := false
 var _prev_vy_cloth := 0.0
 var _last_combat_cloth := "NONE"
-var _ground_probe := PhysicsRayQueryParameters3D.new()
 var grip := ""
+const Bow = preload("res://scripts/weapons/geometry/bow_geometry.gd")
+var bow_draw := 0.0
+var bow_hold := 0.0
+var bow_transfer := 0.0
+var render_grip := Vector3.ZERO
+var _previous_draw := 0.0
+var _previous_anchor := Vector3.ZERO
 var enemy := false
 var preview := false
 var _bow := 0.0
@@ -103,7 +107,6 @@ func setup(is_enemy := false) -> void:
 	for p in Plan.REST:
 		_bones.append(Transform3D(Basis.IDENTITY,p))
 	_poses.setup()
-	_ground_probe.collision_mask = 1
 	_gun_material = Foundry.finish(enemy)
 	weapon.material_override = _gun_material
 	add_child(weapon)
@@ -205,18 +208,20 @@ func reset_motion() -> void:
 	flash.visible = false
 	swap = 0.0
 	grip = ""
+	bow_draw = 0.0
+	bow_hold = 0.0
+	bow_transfer = 0.0
+	_previous_draw = 0.0
 	if costume: costume.reset_motion()
 	_motion = Pose.new()
 	_stride = Stride.new()
 	_last_yaw = 0.0
 	_facing.reset()
 	_turn = 0.0
-	_near_ground = false
+	ground_contact.reset()
 	_was_air_cloth = false
 	_prev_vy_cloth = 0.0
 	_last_combat_cloth = "NONE"
-	_ground_offset.fill(0.0)
-	_slope.fill(Basis.IDENTITY)
 	_sampled = false
 	_poses.reset()
 	_cycle = false
@@ -259,11 +264,19 @@ func on_double_jump(_pos: Vector3) -> void:
 		costume.cloth.add_gust(Vector3(0.0, -6.2, 4.5), 0.40, 0.28)
 
 func sample_player(p: PlayerController, dt: float) -> void:
+	ground_contact.sample_root(p, p.PLAYER_RADIUS)
 	_facing.sample_player(p, _motion.firing, _sampled, dt)
 	_motion.advance(p, dt, stride, _facing.facing_yaw)
+	_previous_draw = bow_draw
+	if WeaponSpecs.is_bow(p.selected_gun):
+		# Returning the string is faster than folding both arms for a flip.
+		var draw := p.combat_sys.bow_ctrl.draw_fraction(p.selected_gun)
+		bow_draw = move_toward(bow_draw, draw, dt * 20.0)
+		bow_hold = move_toward(bow_hold, float(p.combat_sys.bow_drawing), dt * 10.0)
+	else:
+		bow_draw = 0.0
+		bow_hold = 0.0
 	melee_blend.sample(p.combat, p.active_weapon == "blade", dt)
-	# Keep the world-space plane from the physics tick, then evaluate it at
-	# the interpolated body. Air blend is an animation weight, not a height.
 	if costume:
 		var air_now := not p.is_on_floor()
 		if _was_air_cloth and not air_now and _prev_vy_cloth < -4.5:
@@ -279,16 +292,6 @@ func sample_player(p: PlayerController, dt: float) -> void:
 		_last_combat_cloth = p.combat
 		_was_air_cloth = air_now
 		_prev_vy_cloth = p.velocity.y
-		_near_ground = p.is_on_floor()
-		if _near_ground:
-			_outfit_plane = Plane(p.get_floor_normal(),p.global_position)
-		else:
-			_ground_probe.from = p.global_position+Vector3.UP*0.18
-			_ground_probe.to = p.global_position-Vector3.UP*0.84
-			var contact := p.get_world_3d().direct_space_state.intersect_ray(_ground_probe)
-			if not contact.is_empty() and contact.normal.y>0.62:
-				_outfit_plane = Plane(contact.normal,contact.position)
-				_near_ground = true
 	_cycle = true
 	duck = _motion.crouch.x
 	dive = _motion.slide.x
@@ -309,6 +312,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	ads = _raise_weight(p.cam_rig.pose_ads)
 	var displayed := weapon.transform
 	var active_id := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
+	_previous_anchor = _grip_anchor if _sampled and grip == active_id else Vector3.ZERO
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
 	weapon.transform = displayed
 	if p.cam_rig.third_person and _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
@@ -333,7 +337,9 @@ func update_player(p: PlayerController, dt: float) -> void:
 		grip = gun
 		_grip_anchor = WeaponPose.rear_grip(grip) + WeaponPose.PALM_OFFSET
 		swap = 0.0
+		_previous_anchor = Vector3.ZERO
 		_apply_weapon_mesh()
+	render_grip = _grip_anchor
 	if _sampled and not preview:
 		var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 		if not p.mouse_captured or p.hitstop_timer>0.0:
@@ -344,9 +350,15 @@ func update_player(p: PlayerController, dt: float) -> void:
 		# Interpolating two world-space positions cuts across a rotating
 		# wrist arc. Reattach the grip to the interpolated local chain.
 		var palm := skeleton.get_bone_global_pose(14)
-		weapon.position = palm.origin-weapon.basis*_grip_anchor
+		if WeaponSpecs.is_bow(grip):
+			Bow.apply_draw(weapon,lerpf(_previous_draw,bow_draw,alpha))
+			if not _previous_anchor.is_zero_approx():
+				render_grip = _previous_anchor.lerp(_grip_anchor,alpha)
+		weapon.position = palm.origin-weapon.basis*render_grip
 	else:
 		pose(dt,p.yaw,0.0 if preview else p.pitch,p.velocity,gun,p.recoil_kick)
+		render_grip = _grip_anchor
+		if WeaponSpecs.is_bow(grip): Bow.apply_draw(weapon,0.0 if preview else bow_draw)
 	_key.visible = preview
 	_rim.visible = preview
 	if preview:
@@ -354,9 +366,9 @@ func update_player(p: PlayerController, dt: float) -> void:
 		rotation.y = PI-0.092+sin(clock*0.48)*0.076+_view_yaw
 		Showcase.light_pose(self,_key,_rim)
 	if costume:
-		var supported := _near_ground and not preview
-		costume.floor_up = basis.inverse()*_outfit_plane.normal if supported else Vector3.UP
-		costume.ground = clampf(-_outfit_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
+		var supported := ground_contact.supported and not preview
+		costume.floor_up = basis.inverse()*ground_contact.floor_plane.normal if supported else Vector3.UP
+		costume.ground = clampf(-ground_contact.floor_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
 		# Feed live Mondstadt outdoor wind (or gentle studio breath / Aim Glide zero-G updraft!) into cloth solver
 		if preview:
 			var st_gust := 0.55 + 0.45 * sin(clock * 0.95)
@@ -370,8 +382,10 @@ func update_player(p: PlayerController, dt: float) -> void:
 		costume.reload_weight = 0. if preview else reload
 		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)
 		costume.free_arm = 0. if preview else _motion.relaxed.x*(1.0-ads)*(1.0-reload)*(1.0-lift)*(1.0-_motion.wall_latch)
+		if WeaponSpecs.is_bow(grip):
+			costume.free_arm = 0.0 if preview else bow_transfer
 		costume.focus_target = 0. if preview else minf(1.,maxf(ads,impact))
-		costume.follow(skeleton,weapon,_grip_anchor,dt,p.velocity if not preview else Vector3.ZERO,basis.get_euler().y,grip)
+		costume.follow(skeleton,weapon,render_grip,dt,p.velocity if not preview else Vector3.ZERO,basis.get_euler().y,grip)
 
 func set_distance(metres: float) -> void:
 	if (_distant and metres>=9.0) or (not _distant and metres<=12.0):
@@ -416,25 +430,11 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 	WeaponPose._hold(self, unwind * root, float(core["look"]), kick, _stride.step, dt)
 	var ground_roll_w: float = float(core["ground_roll_weight"])
 	if ground_roll_w > 0.0:
-		_ground_roll(ground_roll_w)
+		var offset := PoseSolver.ground_roll(_bones,roll,_side_roll,air,ground_roll_w)
+		for i in _bones.size():
+			_bones[i].origin += offset
+		weapon.position += offset
 	_publish(dt)
-
-# Support the body on the shoulder, then back and feet (NEVER let a long sniper barrel levitate the body!).
-func _ground_roll(ground_weight: float = 1.0) -> void:
-	var lowest := INF
-	const PADDING := [0.131,0.143,0.127,0.105,0.087,0.09,0.101,0.123,0.072]
-	for i in _bones.size():
-		lowest = minf(lowest,_bones[i].origin.y-PADDING[i if i<9 else i-6])
-	for foot in range(5,12,6):
-		var sole := _bones[foot]
-		lowest = minf(lowest,(sole*Vector3(0,-0.073,-0.18)).y)
-	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))*ground_weight
-	var contact := _bones[0].origin.y-0.46
-	lowest = minf(lowest,contact)-0.05*pow(maxf(0.0,1.-absf(contact-lowest)/0.24),2)
-	var offset := Vector3.DOWN*lowest*amount*(1-air)
-	for i in _bones.size():
-		_bones[i].origin += offset
-	weapon.position += offset
 
 # The stored plane is relative to the capsule origin, not the rotated hips.
 func _on_wall(point: Vector3,clearance: float) -> Vector3:

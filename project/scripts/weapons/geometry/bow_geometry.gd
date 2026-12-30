@@ -9,11 +9,13 @@ const VIEW_SIGHT := Vector3(0.0, 0.182, -0.228)
 
 # Normalized target positions keep the arrow rigid and the two string ends
 # attached to the nock. Shared meshes remain immutable across viewports.
-static func view_mesh(palette: Dictionary = {}) -> ArrayMesh:
+static func draw_mesh(palette: Dictionary, first_person: bool, distant: bool) -> ArrayMesh:
 	var relaxed := Components.new()
 	var drawn := Components.new()
-	build_into(relaxed, true)
-	build_into(drawn, true, STRING_TRAVEL)
+	relaxed.low = distant
+	drawn.low = distant
+	build_into(relaxed, first_person)
+	build_into(drawn, first_person, STRING_TRAVEL)
 	var base := []
 	base.resize(Mesh.ARRAY_MAX)
 	base[Mesh.ARRAY_VERTEX] = relaxed.v
@@ -29,6 +31,19 @@ static func view_mesh(palette: Dictionary = {}) -> ArrayMesh:
 	result.add_blend_shape(DRAW_SHAPE)
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, base, [target])
 	return result
+
+# A custom skin without the string shape keeps its original socket.
+static func string_index(instance: MeshInstance3D) -> int:
+	if not instance or not instance.mesh or instance.get_blend_shape_count() == 0:
+		return -1
+	return instance.find_blend_shape_by_name(DRAW_SHAPE)
+
+static func apply_draw(instance: MeshInstance3D, draw: float) -> float:
+	var shape := string_index(instance)
+	if shape < 0:
+		return 0.0
+	instance.set_blend_shape_value(shape, draw)
+	return STRING_TRAVEL * draw
 
 # Canted split-limb bow with dual cams and a nocked arrow along -Z.
 static func build_into(mesh: Components, first_person := false, draw := 0.0) -> void:
@@ -90,5 +105,3 @@ static func build_into(mesh: Components, first_person := false, draw := 0.0) -> 
 		mesh._cyl(sight_ring + Vector3(0, 0, 0.012), sight_ring + Vector3(0, 0, -0.012), 0.018, 0.018, Components.ANODIZED, 12)
 		mesh._cyl(sight_ring + Vector3(0, 0, 0.013), sight_ring + Vector3(0, 0, -0.013), 0.0135, 0.0135, Components.LENS, 10)
 		mesh._cyl(sight_ring, sight_ring + Vector3(0, 0, -0.003), 0.0024, 0.0024, Components.GLOW, 6)
-	# Subtle rear grip anchor for 3P / 1P hand alignment.
-	mesh._ergo_grip_and_trigger(true)

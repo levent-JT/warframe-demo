@@ -11,6 +11,7 @@ extends "res://scripts/characters/cloth/cloth_collision.gd"
 # - Hair <-> Swallowtail/Bustle & Left <-> Right Swallowtail control-particle self-collision
 # - Conservative AABB capsule broadphase + per-substep bone goals/rotations
 const Frames = preload("res://scripts/characters/cloth/cloth_frame_transport.gd")
+var _transport := Frames.new()
 const SUBSTEP_HZ := 240.0
 const GRAVITY := Vector3(0.0,-9.81,0.0)
 const STEP := 1.0/SUBSTEP_HZ
@@ -189,7 +190,8 @@ func _limit_strain(floor_up: Vector3,floor_dist: float) -> bool:
 		if wsum<=0.0: continue
 		var d := pos[b]-pos[a]
 		var cur := d.length()
-		var lim := _edge_target[e]*(1.07 if edge_comp[e]<=0.0 else 1.18)
+		var warp_limit := 1.04 if group_tag[a]==7 else 1.07
+		var lim := _edge_target[e]*(warp_limit if edge_comp[e]<=0.0 else 1.18)
 		if cur>lim and cur>0.00001:
 			var corr := d*((cur-lim)/(cur*wsum))
 			if wa>0.0:
@@ -241,6 +243,7 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 	var count := pos.size()
 	if count==0: return
 	var dt := STEP
+	_transport.carry(self,body)
 
 	var local_target_vel := Basis(Vector3.UP,-yaw)*(velocity-world_wind)
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -450,7 +453,7 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 		var rel_spd := rel_v.length()
 		# Sheets blend lower isotropic skin-friction with face-normal pressure; strands use full drag
 		var gt := group_tag[i]
-		var iso_mul := 0.72 if (gt==2 or gt==3 or gt==4 or gt==6) else 1.0
+		var iso_mul := 0.72 if (gt==2 or gt==3 or gt==4 or gt==6 or gt==7) else 1.0
 		var aero := (rel_v*(drag_coef[i]*iso_mul*(0.52+0.085*minf(rel_spd,18.0)))).limit_length(44.0)+_aero_extra[i]
 		# 2-octave wind-aligned Strouhal vortex shedding with per-strand phase_seed -> independent silky hair locks!
 		if air_active>0.001:
@@ -545,7 +548,7 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 	if not sheets.is_empty():
 		# Long costumes may need additional contact projections during a roll.
 		# Stop as soon as every structural edge is within tolerance.
-		for sweep in 6:
+		for sweep in (12 if layout.slots.has("Sleeve") else 6):
 			_dirty.fill(0)
 			if not _limit_strain(floor_up,floor_dist): break
 			for i in count:
@@ -567,7 +570,9 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 		if _effective_inv_mass[i]<=0.0: continue
 		var gt := group_tag[i]
 		var tf := tip_factor[i]
-		var damp := lerpf(silk_damp_root, silk_damp_tip, tf) if (gt>=2 and gt<=6) else lerpf(hair_damp_root, hair_damp_tip, tf)
+		var damp := lerpf(silk_damp_root, silk_damp_tip, tf) if (gt>=2 and gt<=7) else lerpf(hair_damp_root, hair_damp_tip, tf)
+		if gt == 7:
+			damp *= exp(-12.0 * h * (1.0 - move_alive))
 		vel[i] = ((pos[i]-prev[i])*inv_h*damp).limit_length(10.5)
 	for se in _struct_edges:
 		var a := edge_a[se]

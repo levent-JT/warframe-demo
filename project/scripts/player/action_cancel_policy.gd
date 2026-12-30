@@ -27,7 +27,7 @@ static func cancel_for(
 		emit_cancel_cb.call("RELOAD", target_label)
 		cancelled = true
 	if is_roll and combat_sys.bow_drawing:
-		combat_sys.cancel_bow_draw()
+		combat_sys.bow_ctrl.interrupt()
 		emit_cancel_cb.call("BOW DRAW", target_label)
 		cancelled = true
 	if is_roll or is_bj:

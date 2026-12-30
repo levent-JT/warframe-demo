@@ -9,7 +9,29 @@ const Plan = preload("res://scripts/characters/body_plan.gd")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
 const Stride = preload("res://scripts/characters/ground_stride.gd")
 const Showcase = preload("res://scripts/characters/rig/runner_showcase.gd")
+const MeleePoses = preload("res://scripts/characters/rig/melee_pose_library.gd")
 const STANCES = Showcase.STANCES
+
+# Support the body on the shoulder, then back and feet (NEVER let a long sniper barrel levitate the body!).
+static func ground_roll(bones: Array[Transform3D], roll: float, side_roll: float, air: float, weight: float) -> Vector3:
+	var lowest := INF
+	const PADDING := [0.131,0.143,0.127,0.105,0.087,0.09,0.101,0.070,0.072]
+	for i in bones.size():
+		lowest = minf(lowest,bones[i].origin.y-PADDING[i if i<9 else i-6])
+	for foot in range(5,12,6):
+		var sole := bones[foot]
+		lowest = minf(lowest,(sole*Vector3(0,-0.073,-0.18)).y)
+	var amount := smoothstep(0.04,0.22,roll)*(1.0-smoothstep(0.78,0.96,roll))*weight
+	# Lead the elbow contact with the hips, roll across the shoulder,
+	# then sit close to the ground until the recovery foot takes weight.
+	var support := 0.46
+	if side_roll <= 0.0:
+		support = 0.54 + 0.20 * smoothstep(0.22,0.39,roll)
+		support -= 0.56 * smoothstep(0.40,0.64,roll)
+		support += 0.28 * smoothstep(0.69,0.89,roll)
+	var contact := bones[0].origin.y-support
+	lowest = minf(lowest,contact)-0.045*pow(maxf(0.0,1.-absf(contact-lowest)/0.18),2)
+	return Vector3.DOWN*lowest*amount*(1-air)
 
 
 static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity: Vector3) -> Dictionary:
@@ -103,11 +125,13 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	pivot.x -= lean * 0.073 + compression * 0.19 * m.landing_side
 	var sink := dive * (0.78 + 0.22 * dive)
 	sink -= 0.55 * dive * (1.0 - dive) * smoothstep(0.0, 3.0, m.slide.y) * (1.0 - air)
-	pivot = pivot.lerp(Vector3(0.045, 0.36, 0.03), sink)
 	var hover_float := sin(rig.clock * 3.1) * 0.028 * lift * (1.0 - dodge_w)
 	pivot = pivot.lerp(Vector3(0.0, 0.91 + 0.06 * m.ascent + hover_float, 0.0), air)
-	if _launch > 0.001:
-		pivot.y = lerpf(pivot.y, maxf(0.68, pivot.y), _launch)
+	# Releasing a slide already unfolds the hips. Preserve its spring on
+	# takeoff instead of adding flight height and a second launch boost.
+	var launch_blend := 1.0 - smoothstep(0.065, 0.16, m.launch_time)
+	var low_pose := Vector3(0.045, 0.36, 0.03)
+	pivot = pivot.lerp(low_pose, sink * (1.0 - air * (1.0 - launch_blend)))
 	pivot = pivot.lerp(Vector3(0.0, 0.64 + air * 0.24, 0.0), _tuck)
 	if _side_roll > 0.001:
 		pivot = pivot.lerp(Vector3(0.0, 0.72 + 0.16 * sin(PI * roll) + air * 0.14, 0.0), _side_roll)
@@ -123,12 +147,11 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		var rec_depth := 1.0 - smoothstep(0.52, 1.0, m.slam_recover_prog) * 0.72
 		pivot = pivot.lerp(Vector3(0.04, lerpf(0.76, 0.38, rec_depth), -0.04), slam_rec_w)
 
-	var mk := m.melee_kind
-	var mw := m.melee_weight.x * (1.0 - dodge_w) * (1.0 - _launch)
-	var mp_m := m.melee_phase
-	var m_arc := sin(PI * clampf(mp_m * 1.18, 0.0, 1.0))
-	if mw > 0.01 and mk == "MELEE_3" and not (air > 0.5):
-		pivot += Vector3(0.0, -0.08 * m_arc, -0.14 * m_arc) * mw
+	var turn := MeleePoses.body_turn(m.melee_kind, m.melee_phase, air) * m.melee_weight.x
+	if not rig.preview and not rig.enemy:
+		turn = rig.melee_blend.turn(turn, dt)
+	turn *= (1.0 - dodge_w) * (1.0 - _launch)
+	pivot += Vector3(0.0, -0.08, -0.14) * turn.w
 
 	var centre := Vector3(0.0, 0.08, -0.14) * _tuck + Vector3(0.0, 0.12, 0.04) * _backflip + Vector3(0.0, 0.08, 0.0) * _side_roll
 	pivot += centre - tumble * centre
@@ -167,13 +190,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * (1.0 - sprint_free) * (1.0 - jog_free)) * gait * support
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
 	var hip_yaw := 0.025 * shift + m.drift + stride_sys.twist + 0.58 * dive + 0.28 * m.kick.x * air + leap * 0.43 + reach * 0.26 + 0.28 * hl_w + 0.30 * slam_rec_w
-	if mw > 0.01:
-		if mk == "MELEE_1" or mk == "MELEE_AIR":
-			hip_yaw += lerpf(-0.24, 0.34, smoothstep(0.0, 0.65, mp_m)) * mw
-		elif mk == "MELEE_2" or mk == "MELEE_AIR_2":
-			hip_yaw += lerpf(0.32, -0.28, smoothstep(0.0, 0.65, mp_m)) * mw
-		elif mk == "MELEE_3":
-			hip_yaw += lerpf(-0.48, 0.42, smoothstep(0.0, 0.68, mp_m)) * mw
+	hip_yaw += turn.x
 	var hip_pitch := -0.13 * duck - 0.28 * _tuck + 0.34 * bf_arch - 0.38 * m.flip_tuck - 0.26 * hl_w - 0.28 * slam_rec_w + pelvis_run_lean + stride_sys.stride_pitch * support
 	if slam_dive_w > 0.001:
 		hip_pitch = lerpf(hip_pitch, lerpf(-0.34, 0.18, m.slam_windup), slam_dive_w)
@@ -220,20 +237,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	# Let the arms carry most of the swing instead of rotating the rib cage
 	# through the entire opposite hip arc, especially with a shouldered rifle.
 	var counter_rot := lerpf(lerpf(0.42, 0.52, jog_free), 0.63, sprint_free)
-	var melee_twist := 0.0
-	if mw > 0.01:
-		if mk == "MELEE_1" or mk == "MELEE_AIR":
-			melee_twist = lerpf(-0.72, 0.86, smoothstep(0.05, 0.62, mp_m)) * (1.0 - smoothstep(0.75, 1.0, mp_m) * 0.45)
-			nod -= 0.14 * m_arc * mw
-		elif mk == "MELEE_2" or mk == "MELEE_AIR_2":
-			melee_twist = lerpf(0.78, -0.74, smoothstep(0.05, 0.62, mp_m)) * (1.0 - smoothstep(0.75, 1.0, mp_m) * 0.45)
-			nod += 0.08 * m_arc * mw
-		elif mk == "MELEE_3":
-			melee_twist = lerpf(-0.98, 1.08, smoothstep(0.04, 0.58, mp_m)) * (1.0 - smoothstep(0.78, 1.0, mp_m) * 0.40)
-			nod -= 0.24 * m_arc * mw
-		elif mk == "MELEE_WALL":
-			melee_twist = -0.44
-	var twist := base_twist - counter_rot * stride_sys.drive + melee_twist * mw + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
+	nod += turn.z
+	var twist := base_twist - counter_rot * stride_sys.drive + turn.y + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
 	twist -= leap * 0.49 + reach * 0.34 + 0.42 * dive + 0.18 * m.kick.x * air + 0.24 * m.wall.x * m.torso_wall_side
 	if hl_w > 0.001:

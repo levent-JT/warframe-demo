@@ -29,6 +29,7 @@ var bindings := {}
 var rest_axis: Array[Basis] = []
 var lengths := Vector3.ZERO
 var arm_scale: float
+var arm_lengths: Vector2
 const COLUMNS := 16
 const ROWS := 4
 const RISE := 0.126
@@ -84,7 +85,8 @@ func _init(id: String) -> void:
 			axis = Basis.looking_at(fingers.normalized(),Vector3.FORWARD).inverse()
 		rest_axis.append(axis*TURN)
 	lengths = Vector3(pivots[3].distance_to(pivots[4]),pivots[4].distance_to(pivots[5]),pivots[5].y)*scale
-	arm_scale = (pivots[6].distance_to(pivots[7])+pivots[7].distance_to(pivots[8]))*scale/0.599
+	arm_lengths = Vector2(pivots[6].distance_to(pivots[7]), pivots[7].distance_to(pivots[8])) * scale
+	arm_scale = (arm_lengths.x + arm_lengths.y) / 0.599
 	if is_official:
 		Official.populate(self,id)
 	elif small:

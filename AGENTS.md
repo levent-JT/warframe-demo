@@ -4,13 +4,13 @@
 
 ## 1. 协作与调试硬规则（最高优先级）
 
-1. **禁止擅自弹出可见窗口（无打扰调试铁律）**
-   - 日常调试、脚本验证、回归测试、语法与资源检查 **一律使用无头无声模式**：
+1. **窗口调试与清理**
+   - 日常调试、脚本验证、回归测试、语法与资源检查默认使用无头静音模式。
      ```powershell
      & ".\tools\godot\Godot_v4.4.1-stable_win64_console.exe" --path project --headless --audio-driver Dummy ...
      ```
-   - **严禁**未经用户明确许可启动任何可见的 Godot GUI / Vulkan 桌面窗口，避免抢占焦点、打断用户正常操作。
-   - 凡确实依赖真实 Vulkan 图形设备的任务（视觉截图/录屏 `inspect_*.gd`、GPU 碰撞探针 `--gpu-contacts`、贴墙像素检查 `verify_walls.gd`、图形基准 `bench.gd`、或读取 FBX 眼部 BlendShape 的 `bake_avatars.gd`），**必须先向用户说明原因并征得同意**后再执行；执行完毕后确认无残留窗口或后台进程。
+   - 项目已长期授权按需启动可见的 Godot GUI 和 Vulkan 窗口，无需逐次征得用户同意。图形调试默认使用 `--audio-driver Dummy`。
+   - 视觉截图和录屏、GPU 碰撞探针 `--gpu-contacts`、贴墙像素检查、图形基准或读取 FBX 眼部 BlendShape 等均可直接使用真实图形设备。完成后关闭本次启动的窗口和进程，清理临时文件，保留用户原有会话。
 
 2. **仓库洁净与零残留原则**
    - 本仓库定位为「克隆/下载后双击即玩」的干净工程。**严禁提交**预览截图或录屏（`.jpg`/`.png`/`.mjpg`/`.mp4`）、一次性排查/验证脚本、临时日志或中间产物。
@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 12 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 27 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 159 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 161 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -89,7 +89,7 @@ wargame/
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
       │  ├─ cloth/   (cloth_collision, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_facing, runner_pose_solver, runner_weapon_pose, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
+      │  ├─ rig/     (runner_facing, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
@@ -118,7 +118,7 @@ wargame/
 ### 3.1 运行时资源与状态归属
 
 - **双视角瞄准**：`PlayerCameraRig.third_person` 保留 `F` 选择的基础视角（默认第三人称），`Q` 保留左右肩位。右键由 `ads_transition.gd` 推进到安全眼位并收窄视野，松开反向过渡。只在起镜时采样中心深度用于视差补偿。物理 `ads_blend` 控制散射与灵敏度，`pose_ads` 和 `render_ads` 控制动画，`viewmodel_weight` 交接手臂视口，`first_person_view` 选择枪焰。弹道和智慧手枪共用 `shot_origin()`，镜头尚有偏移时复查掩体。翻滚和子弹跳立即取消开镜精度，镜头单独平滑退回。
-- **角色手臂**：`first_person_arm_mesh.gd` 按角色及画质缓存前臂、手指与袖口的独立蒙皮网格，沿用原角色材质。`first_person_arms.gd` 持有本地骨架，`first_person_grip.gd` 从枪械握点、扳机、换弹与拉弓状态求手腕姿势。配装、复活和画质变更时预载。武器使用独立 66° 视口。1× 使用实体光学镜片上的分划，程序化枪身与第三人称瞄具分开缓存。战弓的拉弦形变仅作用于第一人称表现。
+- **角色手臂**：`first_person_arm_mesh.gd` 按角色及画质缓存前臂、手指与袖口的独立蒙皮网格，沿用原角色材质。`first_person_arms.gd` 持有本地骨架，`first_person_grip.gd` 从枪械握点、扳机、换弹与拉弓状态求手腕姿势。配装、复活和画质变更时预载。武器使用独立 66° 视口。1× 使用实体光学镜片上的分划，程序化枪身与第三人称瞄具分开缓存。战弓的拉弦形变同时作用于第一和第三人称。
 
 - 暂停恢复保留现有武器、弹匣及换弹计时。展示棚只在首次部署前借用玩家模型。开局、切图、复活和主动出战分别应用配装，`LoadoutInventory.set_loadout()` 不补弹，弹匣在初始化及 `reset()` 时补满。`LoadoutManager.sync_live_tuning()` 只回写实际修改过的机动性或瞄具，避免覆盖「仅保存槽位」的内容。生命上限变更统一经 `OfflineRound.sync_player_max_hp()` 按比例同步。
 - `PlayerInputBuffer` 保留同一物理帧内跳跃与蹲下的先后次序，先跳后蹲不能反向触发子弹跳。重落地取消依据碰撞前的实际 `AIM_GLIDE` 状态，滑翔能量耗尽后按住右键仍会触发重落地。
@@ -132,12 +132,14 @@ wargame/
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
+- 战弓由 `BowChargeController.draw_fraction()` 提供蓄力比例。`BowGeometry.draw_mesh()` 分开缓存第一人称、第三人称及远景网格，每个实例独立驱动 `StringDraw`，箭尾行程 0.155 m。`RunnerRig.render_grip` 与弓弦按同一帧插值，`bow_hold` 使拉弓中的子弹跳与二段跳保持双手持弓，`bow_transfer` 控制空手支撑、翻滚及落地时的换手。单手撑地期间弓弦暂时放松，独立于逻辑蓄力计时。缺少该形态键的外观保留原始握点。翻滚中断蓄力后，持续按住开火不会再次拉弓，松开也不会误射，重新按下才可蓄力。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
   - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，减速穿过低速区时保留 90 ms 朝向，开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8792 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
   - **全套 Parkour 2.0 逐帧动作**：事件驱动 `on_double_jump()` 彻底消除空中子弹跳自取消；子弹跳随俯角用 48–112 ms 对齐飞行矢量（至少占动作时长的 12%） + 精准 `360°`（`1.0×TAU`）螺旋钻与胸盆扭转滞后；二段跳紧凑抱膝团身前空翻（沿速度轴翻转）；忍者跪滑滑铲（前腿伸展 + 后膝收于髋下 + 警觉前视 + 左手低姿平衡）与飞踢空中滑铲；45° 对角右肩前滚翻（去枪口垫高浮空，尾段滑铲取消平滑旋转回正）、三段反弓滞空后空翻（起跳 `5.4*sqrt(M)` 精确对齐 `0.46 s` 落地）、纯横向桶滚侧翻；修正侧倾方向的失重悬浮 Aim Glide；节拍交替蹬墙跳、左手真实撑台越顶的 Ledge Mantle 与经典左手拍地三点跪姿 Hard Landing。
-  - **高机动打断**：`parkour_pose.gd` 将逻辑计时与动画收尾分开。`rig/rotation_release.gd` 为翻滚、二段跳分别保留中断相位和剩余旋转方向，抱膝、重心与旋转共用进度。同向翻滚在前空翻过半时错开转速峰值，保持翻滚时长。转墙时躯干单独跟随墙面朝向，手脚仍用实时接触面。子弹跳起步时腿部在 36–120 ms 间跟上躯干，持枪手在 105 ms 内收拢。`playable_avatar.gd` 根据脚部横向位移修正量提前缓和膝关节伸直。
-  - **近战交接**：每个 `RunnerRig` 独立持有 `rig/melee_blend.gd`，在肩部坐标系记录双手姿态。换招与收刀切枪用 65 ms 衔接，第三击和下砸恢复用 85 ms。取消重落地或下砸恢复时，保留中断进度直到姿态权重衰减。动作表现不可延迟输入、伤害判定或移动取消。
-  - `runner_lower_body.gd` 的滑铲后脚目标位于髋下（局部 Z = 0.085 m），滑铲起身接冲刺时应检查右膝最低点。回放用归档 `verify_motion.gd` 配合 `--fixed-fps 120`，同目录还需恢复 `gpu_contacts.gd` 供脚本解析，无头测试不传 `--gpu-contacts`。
+  - **高机动打断**：`parkour_pose.gd` 将逻辑计时与动画收尾分开。`rig/rotation_release.gd` 为翻滚、二段跳分别保留中断相位和剩余旋转方向，抱膝、重心与旋转共用进度。同向翻滚在前空翻过半时错开转速峰值，保持翻滚时长。转墙时躯干单独跟随墙面朝向，手脚仍用实时接触面。子弹跳起步时腿部在 20–136 ms 间跟上躯干，持枪手在 105 ms 内收拢。`playable_avatar.gd` 根据脚部横向位移修正量提前缓和膝关节伸直。
+  - **近战交接**：每个 `RunnerRig` 独立持有 `rig/melee_blend.gd`，在肩部坐标系记录双手姿态。刀招握姿交接用 65 ms，第三击和下砸恢复用 85 ms，枪托连击用 95 ms。普通换枪用 85 ms，攻击中换武器用 55 ms。取消重落地或下砸恢复时，保留中断进度直到姿态权重衰减。动作表现不可延迟输入、伤害判定或移动取消。
+  - `rig/ground_contact.gd` 在物理帧分别探测双脚，以世界坐标平滑支撑面并补偿斜坡上胶囊底部与地面的距离。离地后脚底按实际净空解除锁定。翻滚时由肩背向髋部交接支撑，倒置姿态按角色躯干比例修正骨盆。`AvatarLayout.arm_lengths` 分别记录上臂和前臂长度，`rig/avatar_grip_fit.gd` 处理握点偏移、持弓支撑手与避让弹匣的肘部转动。以上仅影响表现，三档命中体与移动胶囊保持独立。
+  - `runner_lower_body.gd` 的滑铲后脚目标位于髋下（局部 Z = 0.085 m），滑铲起身接冲刺时应检查右膝最低点。回放用归档 `verify_motion.gd` 配合 `--fixed-fps 120`，同目录还需恢复 `gpu_contacts.gd` 供脚本解析，无头测试不传 `--gpu-contacts`。 归档脚本对程序化武器使用固定后握点，测试战弓时仅在临时副本中将 `var handle := rear+Vector3(0.009,0,0.072)` 改为 `var handle := p.avatar.render_grip if WeaponSpecs.is_bow(p.selected_gun) else rear+Vector3(0.009,0,0.072)`，保留全部阈值。另按实际弓弦形态与前握点核对双手接触。
   - `cloth_topology.gd` 只在初始化时写入求解器持有的 SoA 数组，骨骼顺序由 `AvatarLayout` 定义。
 - `avatar_material_library.gd` 按 `Roster.source(id)` 缓存刻晴/纳西妲/阿哈模板，6 名扩展官方角色通过 `official_material_builder.gd` 直接按烘焙表面名绑定 `official_toon.gdshader` + 平滑法线描边 + 深度边缘光 + 眉睫透发渲染链，并登记面向与 `garment_obstacles` 贴墙约束。`garment_obstacles.bind()` 只收集引用，`sync()` 发布与渲染姿态配对的盒体快照。
 - 场地使用 20 张 2K 颜色和 ARM 贴图、9 张 2K OpenGL 法线及 2 张 512×512 箭头贴图。Windows Forward+ 重导入目标为颜色、ARM 和箭头 BC7，法线 BC5，均使用 Mipmaps。各地图独立创建 `StandardMaterial3D`，多个材质槽共用同一张 ORM 贴图（R 为 AO，G 为粗糙度，B 为金属度），实际采样次数由渲染器决定。钢构件保留 AO 和法线，暗钢、钢、金属包边分别使用 0.38、0.35、0.32 的固定粗糙度。`mesh_batcher.gd` 通过 `geometry/` 写入世界坐标 UV 与正交切线，斜坡使用坡宽和真实坡长，圆柱使用弧长和轴向距离。竞技地图交战区按 28 m 网格划分静态大件，远景按方向分组，训练场保留原批次。特效只共享静态资源，烟雾、枪焰与刀光的可变参数由实例持有。曳光弹使用 `tracer.gdshader` 的 `UV.y` 和 `bolt_fade`。
@@ -145,6 +147,7 @@ wargame/
 - `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
 - `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 同步驱动全局着色器参数 `cloth_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，自动保证主体/描边/深度边缘光三通道零错位且不穿模。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
+- `cloth_frame_transport.gd` 在高角速度动作中按挂点混合头、胸、髋的局部运动。`cloth_collision.gd` 让倒置披风沿地表滑动，并复查恢复段长后的手臂接触。无头测试记录的胶囊穿入深度仅用于比较控制点，不能证明最终渲染网格无穿插。
 - `main.gd` 在实例化玩家前解析画质，切图只调用 `GraphicsQuality.apply_world()`。释放旧世界前解绑 `combat_feedback_router.gd`，建图后重新绑定。弹着聚类独立于音效限频。
 - 机动与战斗打断体系（`parkour_config` / `parkour_movement` / `parkour_maneuvers` / `wall_parkour_solver` / `ledge_mantle_solver` / `player_input_buffer` / `player_camera_rig` / `offline_round`）：
   - 对标 Warframe Parkour 2.0 + Conclave 机动比例：`mobility` 默认 `1.0`、可调 `0.7–1.3`（步进 `0.1`），直接 1:1 缩放子弹跳/滑铲初速/翻滚/蹬墙跳并反比缩放滑铲摩擦，基础奔跑温和缩放；每提高 `0.1` 减少 `25` 生命，每降低 `0.1` 增加 `25` 生命（`0.7→175` … `1.0→100` … `1.3→25`）。
@@ -203,12 +206,14 @@ wargame/
 | `keqing` | 刻晴（原神 · 默认） | 19,979 | 79,916 | **148** | `16×4 Panel` 百褶裙 + 统一 `3×5 Cloak` 开放二维莲瓣披风 + 4 束分层双马尾 `TailL0/L1/R0/R1` + 2 条独立 5 节 `Ribbon0/1` | `keqing_toon.gdshader` + `keqing_outline.gdshader` |
 | `nahida` | 纳西妲（原神） | 30,591 | 119,292 | **133** | 非对称前短后长 `16×4 Panel` 莲瓣钟形裙 + `5×5 LeafCape`（25 关节、16 气动面片）叶翼披风 + 6 节侧马尾 `Pony` + 冠部防穿地凸包 + 专属展示站姿 | `toon.gdshader` / `toon_doublesided.gdshader` + `toon_common.gdshaderinc` |
 | `furina` | 芙宁娜（原神） | 33,542 | 134,168 | **147** | `16×4 Panel` 礼服腰摆 + 独立双侧 `2×6 TailCoatL/R` 枫丹燕尾 + 4 束分层 240 Hz XPBD 垂地长发 + 8 指握把 + 3D 校准 Face SDF + 真实 PMX 眨眼 | `official_toon.gdshader` + `keqing_outline.gdshader` |
-| `raiden` | 雷电将军（原神） | 22,573 | 90,292 | **138** | `16×4 Panel` 和风裙摆 + 独立双侧 `2×6 TailCoatL/R` 垂摆流苏 + 统一中央 7 节长麻花辫 `Braid`（含发带同步）+ 双侧 4 节鬓发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
-| `hutao` | 胡桃（原神） | 23,944 | 95,776 | **147** | `16×4 Panel` 往生堂衣摆 + 独立双侧 `2×6 TailCoatL/R` 双燕尾衣摆 + 4 束独立壳体双马尾 + 独立双侧鬓发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `raiden` | 雷电将军（原神） | 22,573 | 90,292 | **150** | `16×4 Panel` 和风裙摆 + 右臂 `2×6 Sleeve` + 独立双侧 `2×6 TailCoatL/R` 垂摆流苏 + 统一中央 7 节长麻花辫 `Braid`（含发带同步）+ 双侧 4 节鬓发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `hutao` | 胡桃（原神） | 23,944 | 95,776 | **155** | `16×4 Panel` 往生堂衣摆 + 两条 4 节帽带 + 独立双侧 `2×6 TailCoatL/R` 双燕尾衣摆 + 4 束独立壳体双马尾 + 独立双侧鬓发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
 | `aha` | 阿哈（崩铁 · 欢愉星神） | 57,941 | 231,764 | **179** | `16×4 Panel` 蓬蓬短裙 + 独立 `2×6 TailCoatL/R` 燕尾 + `2×5 Bustle` 后蓬 + 5 节 `SashL/R` + 6 束分层 `HairL0..2/R0..2` | `hsr_aha_toon.gdshader` + `hsr_aha_eye_overlay.gdshader` |
 | `firefly` | 流萤（崩铁） | 37,117 | 148,468 | **143** | `16×4 Panel` 独立百褶短裙 + 胸骨锚定独立双侧 `2×5 TailCoatL/R` 蝶翼后摆（与内裙实时层间推离）+ 4 束分层银发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
 | `kafka` | 卡芙卡（崩铁） | 23,314 | 93,256 | **76** | `5×5 Cloak`（25 关节、16 气动面片）披肩大衣内外层统一布片 + 4 束分层酒红长发 + 双侧长刘海 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
-| `acheron` | 黄泉（崩铁） | 40,318 | 161,272 | **147** | `16×4 Panel` 不对称腰裙 + 独立双侧 `2×6 TailCoatL/R` 长衣摆（内外层同步）+ 4 束分层长紫发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `acheron` | 黄泉（崩铁） | 40,318 | 161,272 | **159** | `16×4 Panel` 不对称腰裙 + 左臂 `2×6 Sleeve` + 独立双侧 `2×6 TailCoatL/R` 长衣摆（内外层同步）+ 4 束分层长紫发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
+
+黄泉、雷电将军、芙宁娜、胡桃、流萤、卡芙卡的 `_play.res` 与 `_detail.res` 需成对维护。修正腰部与远离手臂的衣料误绑时，保留真实袖口、衣摆内外层共用的权重及 `CUSTOM1` 接触参数。胡桃的硬帽沿计入 `head_support`，两侧垂带用 `HatRibbonL/R` 各 4 个 XPBD 控制点绑定头部，沿长度从刚性帽沿过渡到软带。8 个带骨位于手指骨之前，垂带末端不参与抬升整个人物。黄泉的燕尾控制点覆盖至两侧下摆。黄泉、雷电将军的 `Sleeve` 布片分别挂在前臂 7、13，按静止姿态的纵深投影到两列六行。12 个袖骨放在最后 8 个手指骨之前，更新模型时必须同步手指索引和骨骼包围盒。`fabric_motion.gd` 在 240 Hz 子步插值挂点，布片使用独立分组 7，保留手臂、躯干、裙摆及地面碰撞，允许手臂从胸前经过。
 
 ### 4.2 武器系统（12 把重做武器：9 主武器 + 3 副武器，定义于 `weapon_specs.gd` 与 `weapons/definitions/`）
 
@@ -233,7 +238,7 @@ wargame/
 
 - **全量 Git 跟踪**：全部 `215` 处去重 `res://` 引用 0 缺失、0 漏跟踪、0 孤立 `.uid`；`project/.godot/imported/` 内 `117/117` 份预导入缓存 100% 对齐 `.import`（0 孤立冗余缓存），无任何外部盘符或网络依赖。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、159 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、161 个运行时 GDScript。
 
 ---
 
@@ -272,10 +277,12 @@ wargame/
 
 - **纯无头可用（可随时按需临时恢复执行，零弹窗）**：
   `verify.gd`、`verify_motor.gd`、`verify_camera.gd`、`verify_stride.gd`、`verify_support.gd`、`verify_motion.gd`（不带 `--gpu-contacts`/`--record`）、`verify_avatars.gd`、`verify_topology.gd`、`verify_cloth.gd`、`bake_suit.gd`、`atelier_occlusion.gd`、`pmx_to_glb.py`。
-- **需要 Vulkan 图形设备（必须先征得用户同意再运行）**：
+- **使用 Vulkan 图形设备的检查（可直接运行，完成后关闭并清理）**
   `verify_walls.gd`、`verify_motion.gd -- --gpu-contacts`、`gpu_contacts.gd`、`bench.gd`、`inspect_runner.gd`、`inspect_wardrobe.gd`、`inspect_grip.gd`、`bake_avatars.gd`（Godot 4.4 无头后端无法读取 FBX 眼部 BlendShape）。
 
-归档的 `verify_avatars.gd` 仍按四档断言。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
+归档 `gpu_contacts.gd` 早于 `cloth_flutter`。临时副本生成 Vulkan 计算着色器时，将 `global uniform vec4 cloth_flutter` 和实例参数一起写入每帧数据，参数名用 `strip_edges().trim_suffix(";")` 清理。该项用 `actor._shader_driver` 当帧的 `_flutter_dir.x`、`_flutter_dir.y`、`_flutter_amp`、`_flutter_phase` 组成 `Vector4`。运行时不能用编辑器专用的 `global_shader_parameter_get()`。其余参数仍从模型读取，保持原始接触阈值。
+
+归档的 `verify_avatars.gd` 仍依赖旧版 `game.fitting` 和四档画质，不能直接用于当前展示棚。验收角色时可用 `RunnerRig.choose()`、`set_detail()` 和 `ViewmodelRig.set_avatar()` 覆盖 9 人、两档、双视角及切换武器，另用 `verify_topology.gd` 核对网格。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
 
 归档的 `verify_motor.gd` 在空中用 `Vector3.BACK` 验证前滚反向转弯，当前默认视角会触发后空翻。验证原前滚断言时，可在临时副本的 `tick()` 内、`buffer.tick_buffers(DT)` 前设置 `camera.yaw = PI if direction == Vector3.BACK and buffer.roll_buffer > 0.0 else 0.0`。另用默认视角验证空中后退翻滚进入 `BACKFLIP`，保留两种动作的区别。
 

@@ -107,8 +107,8 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 	# A first-person optic has a separate transparent lens. Never reuse its
 	# receiver for the world model, which includes an opaque distant sight.
 	var separate_optic := viewmodel and WeaponSpecs.uses_optic_1x(resolved_part)
-	var draw_bow := viewmodel and WeaponSpecs.is_bow(resolved_part)
-	if separate_optic or draw_bow:
+	var draw_bow := WeaponSpecs.is_bow(resolved_part)
+	if separate_optic or (viewmodel and draw_bow):
 		key += "|view"
 	if cache.has(key):
 		return cache[key]
@@ -134,7 +134,7 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 		mesh = commit_mesh()
 	if mesh == null and draw_bow:
 		# Apply the skin before building the string's blend shape.
-		mesh = BowGeometry.view_mesh(desc.get("palette", {}))
+		mesh = BowGeometry.draw_mesh(desc.get("palette", {}), viewmodel, distant)
 		cache[key] = mesh
 		return mesh
 	if mesh == null:

@@ -1,14 +1,25 @@
 class_name BowChargeController
 extends RefCounted
 
-# Reusable stepped charge-draw weapon state machine (default Bow: 2.5s draw, base 50 + 50 per 0.5s).
-# Decoupled from WeaponCombat so future charge weapons (railguns, plasma bows, etc.) plug in cleanly.
-
+# Default bow has five 0.5 s charge steps, each adding 50 damage.
 var drawing: bool = false
 var charge: float = 0.0
 var tier: int = 0
+var _await_release := false
+
+# A held trigger must not start a second draw on the same roll tick.
+func interrupt() -> void:
+	cancel()
+	_await_release = true
+
+func draw_fraction(gun_id: String) -> float:
+	if not drawing:
+		return 0.0
+	var stats: Dictionary = WeaponSpecs.STATS.get(gun_id, {})
+	return clampf(charge / maxf(0.01, float(stats.get("bow_max_charge", 2.5))), 0.0, 1.0)
 
 func cancel() -> void:
+	_await_release = false
 	drawing = false
 	charge = 0.0
 	tier = 0
@@ -37,6 +48,10 @@ func step(
 	on_empty: Callable
 ) -> float:
 	var stats: Dictionary = WeaponSpecs.STATS.get(gun_id, {})
+	if _await_release:
+		if held and not has_tap:
+			return -1.0
+		_await_release = false
 	var max_charge := float(stats.get("bow_max_charge", 2.5))
 
 	if drawing:

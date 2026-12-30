@@ -8,7 +8,7 @@ var pos := PackedVector3Array()
 var floor_clear := PackedFloat32Array() # Per-particle floor clearance (accounts for off-axis geometry!)
 var part_radius := PackedFloat32Array()
 var collide_mask := PackedInt32Array() # bit0=head, bit1=torso/arms, bit2=legs, bit3=floor
-var group_tag := PackedByteArray() # 0=other, 1=Hair, 2=TailCoatL, 3=TailCoatR, 4=Bustle, 5=Sash, 6=OuterSheet
+var group_tag := PackedByteArray() # 0=other, 1=Hair, 2=TailCoatL, 3=TailCoatR, 4=Bustle, 5=Sash, 6=OuterSheet, 7=Sleeve
 var _effective_inv_mass := PackedFloat32Array()
 var _contact := PackedVector3Array()
 var _pressure := PackedFloat32Array()
@@ -87,6 +87,27 @@ func _record_contact(i: int, correction: Vector3) -> void:
 	_contact[i] += correction
 	_pressure[i] += correction.length()
 
+# Restoring the exact length of a strand for skinning can pull a link back
+# through a bent elbow. Slide the link along its reach sphere, keeping the
+# floor constraint and the shared seam with the previous segment intact.
+func fit_strand_arm(i: int, anchor: Vector3, p: Vector3, up: Vector3, plane: float) -> Vector3:
+	if _pressure[i] <= 0.0: return p
+	var reach := anchor.distance_to(p)
+	if reach < 0.001: return p
+	for ci in range(1,5):
+		var q := _push_cached_capsule(p,ci,0.002,up,plane)
+		if q == p: continue
+		var normal := (q-p).normalized()
+		var tangent := (p-anchor).slide(normal)
+		if tangent.length_squared() < 0.000001: continue
+		var h := clampf((q-anchor).dot(normal),-reach,reach)
+		var span := sqrt(maxf(0.0,reach*reach-h*h))
+		var target := normal*h + tangent.normalized()*span
+		var shift := (target - (p-anchor)).limit_length(0.018)
+		var trial := anchor + (p-anchor+shift).normalized()*reach
+		if up.dot(trial) >= plane: p = trial
+	return p
+
 func _project_body(i: int,floor_up: Vector3,floor_dist: float,has_body: bool,
 		head_c: Vector3,head_r: float,chest_pos: Vector3,chest_fwd: Vector3,record := true) -> void:
 	var p := pos[i]
@@ -114,12 +135,29 @@ func _project_body(i: int,floor_up: Vector3,floor_dist: float,has_body: bool,
 		if group_tag[i]==6:
 			var fwd_d := (p-chest_pos).dot(chest_fwd)
 			if fwd_d>0.015:
-				var cand_bk := p-chest_fwd*(fwd_d-0.015)
-				if floor_up.dot(cand_bk)>=pl: p = cand_bk
+				p = _project_above_floor(p,-chest_fwd,fwd_d-0.015,floor_up,pl)
+			# The upper arm may push a shoulder panel back inside the spine
+			# after the first capsule pass. Preserve the solid torso surface
+			# before requesting any additional fabric thickness clearance.
+			if p != before_c:
+				p = _push_cached_capsule(p,0,0.0,floor_up,pl)
 	if (cm & 8)!=0: p += floor_up*maxf(0.0,pl-floor_up.dot(p))
 	if p != before_c:
 		if record: _record_contact(i,p-before_c)
 		pos[i] = p
+
+# The back of a rolling character can face the ground. Project onto the
+# intersection of both contact planes instead of dropping the back constraint
+# and snapping the cape across the torso when the shoulder lifts.
+static func _project_above_floor(p: Vector3, normal: Vector3, depth: float, up: Vector3, plane: float) -> Vector3:
+	var target := p + normal * depth
+	if up.dot(target) >= plane: return target
+	var on_floor := p + up * (plane - up.dot(p))
+	var tangent := normal.slide(up)
+	var remaining := depth - normal.dot(on_floor - p)
+	# Nearly parallel planes leave very little room to slide. Regularize
+	# the tangent solve so a small normal gap cannot drive a long sweep.
+	return on_floor + tangent * (maxf(0.0,remaining) / maxf(0.16,tangent.length_squared()))
 
 func _solve_skirt_separation(skirt_top: Vector3,skirt_axis: Vector3,skirt_len: float,hip_inv_basis: Basis,floor_up: Vector3,floor_dist: float,dirty_only := false) -> void:
 	# Keep outer capes (LeafCape, Cloak, Coat) & waist ribbons outside the live billowing 16x4 Panel skirt!

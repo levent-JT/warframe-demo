@@ -2,6 +2,8 @@ extends Node3D
 
 const Layout = preload("res://scripts/characters/avatar_layout.gd")
 const Fabric = preload("res://scripts/characters/fabric_motion.gd")
+const Stride = preload("res://scripts/characters/ground_stride.gd")
+const GripFit = preload("res://scripts/characters/rig/avatar_grip_fit.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
 const Materials = preload("res://scripts/characters/avatar_material_library.gd")
@@ -23,7 +25,9 @@ var focus_target := 0.0
 var _id := ""
 var _fine := false
 var _leg_scale := 1.0
+var _roll_balance := 0.0
 var _hand_scale := 1.0
+var _grip_fit := GripFit.new()
 var _flex := 1.0
 var reload_weight := 0.
 var wall_brace := 0.
@@ -46,6 +50,13 @@ func build(id: String,detail: bool) -> void:
 	cloth.setup(profile)
 	_leg_scale = (profile.lengths.x+profile.lengths.y)/(Plan.THIGH+Plan.CALF)
 	_hand_scale = profile.arm_scale
+	# The driver pivots around the feet when standing. During inversion,
+	# balance the rotation around the trunk so long legs and raised heels
+	# do not carry the whole silhouette off the shoulder arc.
+	var hip := (Stride.REST_HIPS.y - Plan.ANKLE) * _leg_scale + profile.lengths.z
+	var torso := (profile.pivots[2].y-profile.pivots[0].y)*profile.scale + 0.11
+	var share := 0.59 if profile.small else 0.61
+	_roll_balance = clampf(hip - share * (hip + torso), -0.032, 0.044)
 	add_child(skin_rig)
 	var bindings := Skin.new()
 	for i in profile.names.size():
@@ -92,12 +103,16 @@ func _shoe_lift(side: int,axis: Basis,foot: Vector3) -> Vector3:
 	var depth := 0.
 	for point in _soles[side]:
 		depth = maxf(depth,offset-up.dot(point))
-	return floor_up*minf(depth,.031)
+	# On a steep turn the outside edge of the sole can reach the plane
+	# before the ankle. Retain the flat-ground limit on level surfaces.
+	var lift_limit := minf(0.046, 0.031 + 0.08 * (1.0 - floor_up.y))
+	return floor_up * minf(depth, lift_limit)
 
 # The motion rig's stock anchor sits inside the grip. The skinned wrist
 # rests behind and to the right of it, with room for the palm and thumb.
 func grip_point(handle: Vector3,gun_id: String) -> Vector3:
 	if WeaponSpecs.is_melee(gun_id): return handle
+	if WeaponSpecs.is_bow(gun_id): return handle-Vector3(.009,0,.072)+GripFit.BOW_PALM/_hand_scale
 	var socket := Vector3(.025,-.002,.047) if profile.small else Vector3(.038,-.003,.063)
 	if gun_id not in WeaponSpecs.GUN_SPECS:
 		socket.z += .007
@@ -113,6 +128,9 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		_source[i] = driver.get_bone_global_pose(i)
 	var pelvis := _source[0].origin
 	pelvis = (pelvis-Vector3.UP*Plan.ANKLE)*_leg_scale+Vector3.UP*profile.lengths.z
+	var up := _source[1].basis.y
+	var inverted := smoothstep(-0.42,0.70,-up.y)
+	pelvis += (up - Vector3.UP) * (_roll_balance * inverted)
 	_joint(0,pelvis)
 	var spine_factor := (profile.pivots[1].y-profile.pivots[0].y)*profile.scale/Plan.SPINE
 	_joint(1,pelvis+(_source[1].origin-_source[0].origin)*spine_factor)
@@ -124,7 +142,12 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	var offset := Vector3(0.108,0.092,-0.060) if profile.small else Vector3(0.071,0.059,-0.042)
 	var carry := body[1].basis*offset*low
 	var socket := grip_point(handle,gun_id)
-	var wrist_offset := gun.basis.orthonormalized()*(socket-handle)*_hand_scale
+	var gun_axis := gun.basis.orthonormalized()
+	var wrist_offset := _grip_fit.wrist_offset((socket-handle)*_hand_scale,gun_axis,dt)
+	# During a handoff the bow moves past the released palm. Its origin
+	# no longer indicates which hand is holding the riser.
+	var bow := WeaponSpecs.is_bow(gun_id)
+	var support := 1.0 if bow else 1.0-smoothstep(0.23,0.53,_source[8].origin.distance_to(gun.position))
 	for side in 2:
 		var i := 3+side*6
 		var leg := skin_pose[0]*profile.pivots[i]
@@ -139,9 +162,16 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		# world metres. Simply scaling the stride causes skating on short legs.
 		var target := _source[i+2].origin
 		var stretch := Vector3(target.x-foot.x,0,target.z-foot.z)
-		var plant := 1.0-smoothstep(0.108,0.259,target.y)
+		# The ankle can pass below the capsule during a launch. Measure
+		# proximity to the actual support plane before locking the stride.
+		var sole_gap := floor_up.dot(target) - ground
+		# On inclines the trailing foot can stay at full reach as the
+		# pelvis descends. Start releasing long offsets after toe-off.
+		var extension := smoothstep(0.028, 0.092, stretch.length())
+		var plant := 1.0 - smoothstep(0.108, 0.259, sole_gap)
 		plant *= smoothstep(0.42,0.74,_source[0].origin.y)
-		foot += stretch.limit_length(0.116)*plant
+		var release := smoothstep(0.102, 0.196, sole_gap) * smoothstep(0.0, 0.055, 1.0 - floor_up.y)
+		foot += stretch.limit_length(0.116) * plant * (1.0 - 0.38 * extension * release)
 		foot += _shoe_lift(side,_source[i+2].basis,foot)
 		# Analytical 2-bone leg IK re-solve preserves exact femur & tibia lengths
 		# across floor lifts and stride anchoring (zero knee shear or bone stretch!).
@@ -152,7 +182,7 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		var leg_limit := leg_a + leg_b - 0.001
 		# Matching a full-size planted step on shorter legs can straighten
 		# the knee abruptly. Start easing earlier as the stride is extended.
-		var leg_soften := 0.014 * _leg_scale + 0.038 * plant * smoothstep(0.028,0.092,stretch.length())
+		var leg_soften := 0.014 * _leg_scale + 0.038 * plant * extension
 		var leg_len := maxf(absf(leg_a - leg_b) + 0.02, leg.distance_to(foot))
 		if leg_len > leg_limit - leg_soften:
 			leg_len = leg_limit - leg_soften * exp((leg_limit - leg_soften - leg_len) / leg_soften)
@@ -176,11 +206,20 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		# Translate both grip targets relative to the dominant shoulder.
 		var anchor := skin_pose[1]*profile.pivots[12]
 		var wrist := anchor+(_source[i+5].origin-_source[12].origin)*_hand_scale
-		var elbow := arm+(_source[i+4].origin-_source[i+3].origin)*_hand_scale
-		var hold := 1.0 if side==1 else (1.0-smoothstep(0.23,0.53,_source[8].origin.distance_to(gun.position)))*(1.0-wall_brace)*(1.0-free_arm)
-		var relaxed := arm+(_source[i+5].origin-_source[i+3].origin)*_hand_scale
+		# Only the total reach sets the weapon scale. Keep the actual elbow
+		# split even for a released hand so the two skin segments meet.
+		var a := profile.arm_lengths.x
+		var b := profile.arm_lengths.y
+		var elbow := arm - _source[i+3].basis.y * a
+		var hold := 1.0 if side==1 else support*(1.0-wall_brace)*(1.0-free_arm)
+		var relaxed := elbow - _source[i+4].basis.y * b
 		wrist = relaxed.lerp(wrist+carry,hold)
-		if side==1: wrist += wrist_offset
+		if side==1:
+			wrist += wrist_offset
+		else:
+			var right := anchor + (_source[14].origin-_source[12].origin)*_hand_scale + carry + wrist_offset
+			var origin := right - gun_axis * (socket * _hand_scale)
+			wrist += _grip_fit.support_offset(gun_id,gun_axis,wrist,_source[8].basis,origin,_hand_scale,hold,dt)
 		if side==0 and listen>0.:
 			# Touch the earpiece in head space. The palm arcs outside the
 			# rifle as the forearm folds and the wrist turns in.
@@ -192,28 +231,21 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		if hold>0.0 or (side==0 and listen>0.):
 			var reach := arm.distance_to(wrist)
 			var dir := arm.direction_to(wrist)
-			var a := Plan.ARM*_hand_scale
-			var b := Plan.FOREARM*_hand_scale
+			if dir.is_zero_approx():
+				dir = -_source[i+3].basis.y
 			var limit := a+b-0.001
 			var soften := 0.029*maxf(hold,listen)
-			var length := maxf(0.05,reach)
+			var length := maxf(maxf(0.05,absf(a-b)+0.005),reach)
 			if length>limit-soften:
 				length = limit-soften*exp((limit-soften-length)/soften)
 			# Parallel-transport the driver's elbow plane to the new target.
 			var incoming := _source[i+3].origin.direction_to(_source[i+5].origin)
-			var axis := (elbow-arm).slide(incoming).normalized()
+			var axis := (_source[i+4].origin-_source[i+3].origin).slide(incoming).normalized()
 			if axis.is_zero_approx(): axis = _source[i+3].basis.z.slide(incoming).normalized()
 			axis = Quaternion(incoming,dir)*axis
-			if side==0 and not WeaponSpecs.is_melee(gun_id):
-				# Narrower character shoulders pull the left elbow closer to the magwell.
-				# Bias the elbow plane gently outward-left and downward without moving the wrist.
-				var gun_frame := gun.basis.orthonormalized()
-				var clear_dir := (-gun_frame.x*0.80-gun_frame.y*0.60-gun_frame.z*0.10).slide(dir)
-				if clear_dir.length_squared()>0.02:
-					var clear_unit := clear_dir.normalized()
-					if axis.dot(clear_unit)>-0.7:
-						var clear_w := 0.44*hold*(1.0-listen)*(1.0-reload_weight)*smoothstep(0.15,0.45,clear_dir.length())
-						axis = axis.lerp(clear_unit,clear_w).normalized()
+			if side==0:
+				var weight := 0.0 if bow or WeaponSpecs.is_melee(gun_id) else hold*(1.0-listen)*(1.0-reload_weight)
+				axis = _grip_fit.elbow_plane(axis,dir,gun_axis,weight,dt)
 			if side==0 and listen>0.:
 				var hint := Vector3(-.47,-.75,-.38).slide(dir).normalized()
 				axis = axis.slerp(hint,listen).normalized()
@@ -222,12 +254,14 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 			wrist = arm+dir*length
 			_align(i+3,arm,elbow)
 			_align(i+4,elbow,wrist)
+		else:
+			_grip_fit.release_elbow()
 		_joint(i+3,arm)
 		_joint(i+4,elbow)
 		_joint(i+5,wrist)
 	gun.basis = gun.basis.orthonormalized().scaled(Vector3.ONE*_hand_scale)
 	gun.position = body[14].origin-gun.basis*socket
-	var release := smoothstep(0.15,0.36,body[8].origin.distance_to(gun.position))
+	var release := free_arm if bow else smoothstep(0.15,0.36,body[8].origin.distance_to(gun.position))
 	# The support hand opens while leaving the foregrip, then closes
 	# around the magazine. Repeated shots hold the trigger under load.
 	var transfer := 4.*reload_weight*(1.-reload_weight)
@@ -285,6 +319,7 @@ func reset_motion() -> void:
 	_support = 0.0
 	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4.ZERO)
 	_flex = 1.0
+	_grip_fit.reset()
 
 # The motion driver's head pivot sits inside its helmet, while a skinned
 # head pivots at the neck. Resolve the crown after retargeting a ground roll.

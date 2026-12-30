@@ -1,5 +1,6 @@
 extends RefCounted
 
+const GroundContact = preload("res://scripts/characters/rig/ground_contact.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
 const IK = preload("res://scripts/characters/runner_ik.gd")
@@ -25,8 +26,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var _stride: Stride = rig._stride
 	var _ik: IK = rig._ik
 	var _bones: Array[Transform3D] = rig._bones
-	var _slope: Array = rig._slope
-	var _ground_offset: Array = rig._ground_offset
+	var ground: GroundContact = rig.ground_contact
 	var preview: bool = rig.preview
 	var hero: String = rig.hero
 	var enemy: bool = rig.enemy
@@ -40,6 +40,12 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var air: float = rig.air
 	var lift: float = rig.lift
 	var roll_p: float = rig.roll
+	# Leave knee travel for the downhill foot. Both hips and the upper
+	# body descend together, without moving the physical capsule.
+	var grounded := (1.0 - air) * (1.0 - dodge_w) * (1.0 - dive) * (1.0 - _motion.mantle.x)
+	var lower := ground.hip_drop() * grounded * (1.0 - duck)
+	for joint in 3:
+		_bones[joint].origin.y -= lower
 	var pivot := _bones[0].origin
 	var hips := _bones[0].basis
 	var m := _motion
@@ -52,7 +58,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var slide_reach := dive*(1.22-0.22*dive)
 	# The torso rolls first. Release the feet into the corkscrew over the
 	# next fraction of a stride, yielding immediately to a new tuck.
-	var trail_delay := _launch * (1.0 - smoothstep(0.036, 0.120, m.launch_time))
+	var trail_delay := smoothstep(0.0, 0.075, _launch) * (1.0 - smoothstep(0.020, 0.136, m.launch_time))
 	trail_delay *= (1.0 - dodge_w) * (1.0 - m.flip_tuck)
 	var side_sign := 1.0 if m.roll_kind == "SIDE_R" else -1.0
 	for i in 2:
@@ -127,7 +133,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		var foot := pivot+root*(ankle-pivot)
 		if trail_delay > 0.0:
 			var radius := (ankle - pivot).length()
-			foot = foot.lerp(ankle, trail_delay * 0.82)
+			foot = foot.lerp(ankle, trail_delay * 0.85)
 			foot = foot.lerp(slide_ankle, trail_delay * dive * 0.45)
 			# Retain some arc length as the ankle crosses under the pelvis.
 			# A straight chord alone would snap the knee into deep flexion.
@@ -154,9 +160,9 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			var release := smoothstep(.08,.20,m.hop_time)
 			contact += n*(.14*m.wall_dash*release+.145*m.wall_climb*(.5+.5*s*m.wall_step))
 			foot = foot.lerp(contact,plant)
-		if not enemy and rig.is_inside_tree():
-			_floor(rig, i,foot,dt)
-			foot.y += _ground_offset[i]*(1.0-air)*(1.0-dodge_w)*(1.0-vault_w)
+		if not enemy and not preview and rig.is_inside_tree():
+			var offset := ground.sample_foot(rig, i, foot, dt, air < 0.3 and roll_p <= 0.0)
+			foot += offset * (1.0 - air) * (1.0 - dodge_w) * (1.0 - vault_w)
 		var knee_splay := lerpf(0.12, 0.045, rig.gait)
 		var pole := Vector3(s*(knee_splay+duck*0.22),0,-1)
 		# Slide knee poles: lead leg (left) points forward-up; trailing leg (right) points forward-outward-down near floor!
@@ -184,34 +190,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			sole = sole.slerp(Basis.from_euler(Vector3(-0.68, -s * 0.12, 0.0)), _side_roll)
 		if _backflip > 0.001:
 			sole = sole.slerp(Basis.from_euler(Vector3(-0.96, -s * 0.10, 0.0)), _backflip)
-		_bones[index+2].basis = _slope[i]*root*sole
+		_bones[index+2].basis = ground.slope[i]*root*sole
 		if plant>.001:
 			var planted := Basis.looking_at(Vector3.UP.slide(n).normalized(),n)
 			_bones[index+2].basis = _bones[index+2].basis.slerp(planted,plant)
-
-static func _floor(rig, i: int,foot: Vector3,dt: float) -> void:
-	var _slope: Array = rig._slope
-	var _ground_offset: Array = rig._ground_offset
-	var _ground_probe: PhysicsRayQueryParameters3D = rig._ground_probe
-	var _cycle: bool = rig._cycle
-	var air: float = rig.air
-	var roll: float = rig.roll
-	var node: Node3D = rig
-	var basis := node.basis
-	var level := 0.0
-	var slope := Basis.IDENTITY
-	if air<0.3 and roll<=0.0:
-		var spot := node.get_parent_node_3d().global_position+basis*foot if _cycle else node.to_global(foot)
-		_ground_probe.from = spot+Vector3.UP*0.32
-		_ground_probe.to = spot-Vector3.UP*0.6
-		var ground := node.get_world_3d().direct_space_state.intersect_ray(_ground_probe)
-		if not ground.is_empty() and ground.normal.y>0.62:
-			var base := node.get_parent_node_3d().global_position.y if _cycle else node.global_position.y
-			level = clampf(ground.position.y-base,-0.18,0.23)
-			slope = Basis(Quaternion(Vector3.UP,basis.inverse()*ground.normal))
-	var follow := 1.0-exp(-32*dt)
-	_ground_offset[i] = lerpf(_ground_offset[i],level,follow)
-	_slope[i] = _slope[i].slerp(slope,follow)
 
 # After damping, a rapidly descending pelvis can pull the boot through the
 # floor. Re-solve the remaining heel / toe error without stretching the legs
@@ -222,27 +204,20 @@ static func _support_sole(rig, side: int) -> void:
 	var _ik: IK = rig._ik
 	var _poses: Buffer = rig._poses
 	var _bones: Array[Transform3D] = rig._bones
-	var _slope: Array = rig._slope
-	var _ground_offset: Array = rig._ground_offset
-	var gait: float = rig.gait
+	var ground: GroundContact = rig.ground_contact
 	var i := 3+6*side
 	var thigh := _poses.current[0]*_poses.current[i]
 	var calf := thigh*_poses.current[i+1]
 	var shoe := calf*_poses.current[i+2]
-	var normal: Vector3 = _slope[side].y
-	var plane := Vector3(0,_ground_offset[side],0)
+	var normal := ground.slope[side].y
+	var plane := ground.support_point(side)
 	var heel := normal.dot(shoe*Vector3(0,-0.088,0.056)-plane)
 	var toe := normal.dot(shoe*Vector3(0,-0.079,-0.175)-plane)
 	var gap := minf(heel,toe)-0.043*absf(normal.dot(shoe.basis.x))
 
-	# Recover the horizontal plant lost to local joint damping. Blend in
-	# just before contact and release before the heel starts rising.
-	var phase := fposmod(_stride.phase+.5*side+.042,1.0)-.042
-	var strike := smoothstep(-.042,.015*_stride._rapid,phase)
-	var release := smoothstep(.43+.22*_stride._rapid,1.,phase/_stride.contact)
-	var lock := strike*(1.-release)*smoothstep(.9,.99,gait)*(1.-_motion.recovery)*_stride.grip
-	if gap>=0. and lock<=0.:
+	var drift := (_bones[i+2].origin - shoe.origin).slide(normal)
+	var travel := _stride.support_shift(side, drift, _motion.recovery)
+	if gap >= 0.0 and travel.is_zero_approx():
 		return
-	var travel := (_bones[i+2].origin-shoe.origin).slide(normal)*lock
-	var to_foot := shoe.origin-thigh.origin-normal*minf(0.,gap)+travel.limit_length(lerpf(.013,.042,_stride._rapid))
+	var to_foot := shoe.origin - thigh.origin - normal * minf(0.0, gap) + travel
 	_ik.contact(_poses.current,i,_poses.current[0],thigh,shoe.basis,to_foot,Plan.THIGH,Plan.CALF,1.)
