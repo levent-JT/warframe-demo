@@ -1,0 +1,11 @@
+{
+	"id": "walnut",
+	"weapon": "awp",
+	"name": "胡桃木",
+	"author": "Stein Games (CC0) / WARGAME",
+	"description": "M700 风格木托、旋转后拉式枪栓和带遮光罩的高倍镜。",
+	"sort_order": 30,
+	"glb": "walnut.glb",
+	"use_glb_materials": true,
+	"mount_optic": true
+}

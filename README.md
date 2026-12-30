@@ -160,6 +160,16 @@ M4 换装沙色开槽护木、伸缩托和分件机匣。WSP 增加导套和贴�
 
 M4 和制式黑钢分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 与 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。两者已按项目握点、枪口和瞄线重新适配，模型与贴图随仓库提供。
 
+在 **配装** 中选好主武器，点击 **主武器皮肤** 即可切换以下模型。每款都沿用该枪的弹道、伤害、倍率和武器时钟。
+
+| 武器 | 可选外观 | 第一人称细节 |
+| --- | --- | --- |
+| AK | 玄铁伸缩托、赤木经典 | 两种枪托和护木，右手拉动枪机 |
+| WSP | 夜巡 | 环形准星、伸缩枪托和左侧拉机柄 |
+| AWP | 胡桃木 | 木质枪身、高倍镜和旋转后拉式枪栓 |
+
+这四款外观改自 Stein Games 的 [Free Classic Weapons Pack v1.6](https://stein-indie.itch.io/classic-weapons-pack)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）。模型已重新分件、调整比例并适配游戏瞄线，内嵌 2K 材质贴图。
+
 ### 开放式武器皮肤协作（零冲突 MR）
 
 项目内置目录即插件（Drop-In）武器皮肤机制，覆盖全部 12 把枪械与近战武器，支持 **L1 纯 JSON 换色与枪焰/曳光/刀光配色**、**L2 自定义着色器与贴图**、**L3 自定义程序化网格或外部 GLB 模型**。新增皮肤只需在 `project/skins/weapons/<weapon_id>/<skin_id>/` 放入 `skin.json`（及可选资源），**不修改任何公共代码文件**即可自动出现在配装菜单并同步 1P/3P/展示棚。详细字段、坐标系规范、三档复制即用模板与无头自检命令见 **[project/skins/weapons/README.md](project/skins/weapons/README.md)**。
@@ -201,7 +211,7 @@ project/
 仓库包含试玩资产、预导入缓存和便携版引擎，离线即可运行。
 - **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
-- **武器与第一人称装备**：12 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、格洛克制式黑钢 GLB 和 AWP M200-幻影专属模型与着色器。
+- **武器与第一人称装备**：12 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、5 套可选 GLB 外观 和 AWP M200-幻影专属模型与着色器。
 - **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、28 个 Forward+ 着色器与 10 个公共着色器头文件。
 
 ### 近期演进

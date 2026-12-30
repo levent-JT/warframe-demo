@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 167 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 168 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -98,7 +98,7 @@ wargame/
       │  ├─ definitions/ (standard_weapons, special_weapons, melee_weapons, weapon_skins)
       │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
-      │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, carbine_fittings, wsp_fittings)
+      │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
       ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
@@ -135,6 +135,8 @@ wargame/
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
 - `standard_weapons.gd` 的 `atlas` 与 `fittings` 分别声明枪身贴图和附加网格。第一人称保留枪机、扳机、弹匣和拉机柄节点，世界模型合批时先写入枪身 UV 与切线，再给无贴图配件写入负 U。图集枪在远近切换时复用同一模型。`weapon_finish.gdshader` 接管枪械表面，保留顶点色透明通道的材质编号。角色、弓与刀沿用原材质。
 - `rifle_profiles.gd`、`pistol_parts.gd` 和 `precision_fittings.gd` 共用 `weapon_mesh_builder.gd` 的几何接口。全息镜补件只随外壳移动，瞄准镜片由独立视差材质控制。手枪原生 GLB 皮肤可提供 `Slide`、`Magazine` 和 `Trigger`，切回原厂时恢复原动画节点。
+- AK 的 `carbon` 和 `classic_wood`、WSP 的 `nightshift`、AWP 的 `walnut` 来自 Stein Games 的 [Free Classic Weapons Pack v1.6](https://stein-indie.itch.io/classic-weapons-pack)（CC0 1.0）。四款 GLB 保留 2K 底色、法线、遮蔽/粗糙度/金属度贴图。只在配装选择后使用新模型。原生皮肤按路径缓存最近四个 PackedScene，活动节点与姿态仍由实例持有。
+- `mount_optic` 为原生 GLB 加装现有瞄具。`optic_mount.gd` 负责桥座和高倍镜。1× 仅世界模型合入外壳，第一人称沿用独立视差镜片。`WeaponAnimator.set_skin_model()` 切换活动件，`FirstPersonGrip` 跟随枪机或拉柄外端。栓动枪的旋转与后拉使用已有射击周期。切回原厂时还原初始节点引用，皮肤不参与射击结算。
 - 战弓由 `BowChargeController.draw_fraction()` 提供蓄力比例。`BowGeometry.draw_mesh()` 分开缓存第一人称、第三人称及远景网格，每个实例独立驱动 `StringDraw`，箭尾行程 0.155 m。`RunnerRig.render_grip` 与弓弦按同一帧插值，`bow_hold` 使拉弓中的子弹跳与二段跳保持双手持弓，`bow_transfer` 控制空手支撑、翻滚及落地时的换手。单手撑地期间弓弦暂时放松，独立于逻辑蓄力计时。缺少该形态键的外观保留原始握点。翻滚中断蓄力后，持续按住开火不会再次拉弓，松开也不会误射，重新按下才可蓄力。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
   - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，减速穿过低速区时保留 90 ms 朝向，开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8792 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
@@ -240,7 +242,7 @@ wargame/
 
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
-- **离线资源**：`project/.godot/imported/` 随仓分发，当前 169 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
+- **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
 - **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、161 个运行时 GDScript。
 

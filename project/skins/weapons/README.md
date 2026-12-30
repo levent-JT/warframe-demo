@@ -144,6 +144,8 @@ project/skins/weapons/<weapon_id>/<skin_id>/
    ```
    - `use_glb_materials` 默认 `true`，直接保留 GLB 内部 PBR 材质与贴图；若设为 `false` 或同时提供 `shader`，则合批为单网格并用 Shader/调色板渲染。
    - 手枪皮肤可参考 [制式黑钢](glock/service/skin.json)。把尺寸、方向与位置烘焙到模型，根节点变换保持单位矩阵。根下同时提供名为 `Slide` 和 `Magazine` 的直接网格子节点，第一人称就能驱动滑套后坐和换弹。可选的 `Trigger` 网格以扳机轴为原点。缺少上述活动件时继续按静态外观显示。
+   - 长枪可参考 [AK](ak/classic_wood/skin.json)、[WSP](wsp/nightshift/skin.json) 和 [AWP](awp/walnut/skin.json)。原生 GLB 采用单位根变换，直接子网格使用 `Magazine` 和 `BoltCarrier`，栓动枪把后者改名为 `BoltAction`，局部原点放在旋转轴上。扳机使用 `Trigger`，左侧独立拉机柄使用 `ChargingHandle`。缺少左柄时，右侧超出局部 X 轴 25 mm 的枪机可由右手操作。
+   - 可选字段 `"mount_optic": true` 用于未自带瞄具的原生长枪 GLB，默认关闭。1× 枪身保留导轨和镜座空间，第一人称沿用独立镜片，第三人称补装对应瞄具和已启用的激光模块。高倍镜使用原武器瞄线，皮肤不设置倍率。
 
 2. **程序化几何脚本（`geometry.gd`）**：
    - 继承 `res://scripts/weapons/weapon_mesh_builder.gd`，实现 `func generate() -> void:`，参考 [phantom_geometry.gd](../../scripts/weapons/phantom_geometry.gd) 或 [long_dagger_geometry.gd](../../scripts/weapons/geometry/long_dagger_geometry.gd)；
@@ -161,7 +163,7 @@ project/skins/weapons/<weapon_id>/<skin_id>/
 
 ## 3. 允许字段与纯外观红线
 
-- **全部允许的 `skin.json` 顶层字段**：`id`、`weapon`、`name`、`author`、`description`、`sort_order`、`title_override`、`enamel`、`light_color`、`palette`、`shader`、`shader_params`、`mesh_script`、`glb`、`glb_scale`、`glb_offset`、`glb_rot_deg`、`use_glb_materials`、`scope_style`、`fx`（`muzzle_color`、`tracer_color`、`slash_color`、`heavy_color`）。
+- **全部允许的 `skin.json` 顶层字段**：`id`、`weapon`、`name`、`author`、`description`、`sort_order`、`title_override`、`enamel`、`light_color`、`palette`、`shader`、`shader_params`、`mesh_script`、`glb`、`glb_scale`、`glb_offset`、`glb_rot_deg`、`use_glb_materials`、`mount_optic`、`scope_style`、`fx`（`muzzle_color`、`tracer_color`、`slash_color`、`heavy_color`）。
 - **严格纯外观**：严禁在皮肤中尝试修改伤害、射速、弹匣、换弹、散射、开镜倍率、近战射程或机动性（契合未来 32-tick 权威云服架构，联机只同步 `(weapon_id, skin_id)` 字符串）。
 - **资源轻量建议**：单款 GLB 建议 `<= 30,000` 三角面，单张贴图建议 `<= 1024×1024`（最多 `2048`），不要提交无用的 `.blend`/`.psd`/预览截图。
 
