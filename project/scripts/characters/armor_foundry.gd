@@ -6,6 +6,7 @@ extends "res://scripts/weapons/weapon_mesh_builder.gd"
 
 const ALLOY = preload("res://shaders/runner_alloy.gdshader")
 const Geometry = preload("res://scripts/weapons/weapon_geometry.gd")
+const BowGeometry = preload("res://scripts/weapons/geometry/bow_geometry.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 
 static var cache := {}
@@ -91,7 +92,7 @@ static func clear_caches() -> void:
 	cache.clear()
 	mat_cache.clear()
 
-func build(part: String, distant := false, variant := "") -> ArrayMesh:
+func build(part: String, distant := false, variant := "", viewmodel := false) -> ArrayMesh:
 	var resolved_part := WeaponSpecs.resolve_melee_id(part) if WeaponSpecs.is_melee(part) else part
 	var supports_skin := WeaponSpecs.STATS.has(resolved_part) or WeaponSpecs.is_melee_weapon(resolved_part)
 	var resolved_variant := variant
@@ -103,6 +104,12 @@ func build(part: String, distant := false, variant := "") -> ArrayMesh:
 	var is_default := desc.is_empty() or bool(desc.get("is_default", true))
 	var sid := String(desc.get("id", "")) if not is_default else ""
 	var key := resolved_part + ("_" + sid if sid != "" else "") + ("_lod" if distant else "")
+	# A first-person optic has a separate transparent lens. Never reuse its
+	# receiver for the world model, which includes an opaque distant sight.
+	var separate_optic := viewmodel and WeaponSpecs.uses_optic_1x(resolved_part)
+	var draw_bow := viewmodel and WeaponSpecs.is_bow(resolved_part)
+	if separate_optic or draw_bow:
+		key += "|view"
 	if cache.has(key):
 		return cache[key]
 	low = distant
@@ -125,6 +132,11 @@ func build(part: String, distant := false, variant := "") -> ArrayMesh:
 			desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
 		)
 		mesh = commit_mesh()
+	if mesh == null and draw_bow:
+		# Apply the skin before building the string's blend shape.
+		mesh = BowGeometry.view_mesh(desc.get("palette", {}))
+		cache[key] = mesh
+		return mesh
 	if mesh == null:
 		if not distant and WeaponSpecs.GUN_SPECS.has(resolved_part):
 			var spec: Dictionary = WeaponSpecs.GUN_SPECS[resolved_part]
@@ -137,6 +149,7 @@ func build(part: String, distant := false, variant := "") -> ArrayMesh:
 		else:
 			var geometry := Geometry.new()
 			geometry.low = distant
+			geometry.separate_optic = separate_optic
 			if WeaponSpecs.is_melee(resolved_part):
 				geometry.blade(WeaponSpecs.resolve_melee_id(resolved_part))
 			else:

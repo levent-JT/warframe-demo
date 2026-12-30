@@ -6,6 +6,7 @@ extends Node3D
 # and dynamic L1/L2/L3 drop-in skins for ALL firearms (GLB & procedural) + melee weapons.
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const Arms = preload("res://scripts/characters/first_person_arms.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const VIEW_FOV := WeaponSpecs.VIEW_FOV
 
@@ -14,6 +15,9 @@ var blade_root: Node3D
 
 var _spring: ViewmodelRecoilSpring
 var _animator: WeaponAnimator
+var _arms: Arms
+var _hero := ""
+var _detail := false
 var _vfx: ViewmodelVfx
 var _laser_beams: Array[MeshInstance3D] = []
 var _holo_mats: Array[ShaderMaterial] = []
@@ -58,6 +62,18 @@ func setup() -> void:
 	var default_mskin := WeaponSpecs.get_weapon_skin(WeaponSpecs.DEFAULT_MELEE)
 	if default_mskin != WeaponSpecs.Skins.default_skin_for_weapon(WeaponSpecs.DEFAULT_MELEE):
 		set_melee_weapon(WeaponSpecs.DEFAULT_MELEE, default_mskin)
+
+
+func set_avatar(hero: String, detail: bool) -> void:
+	if hero == _hero and detail == _detail:
+		return
+	_hero = hero
+	_detail = detail
+	if not _arms:
+		_arms = Arms.new()
+		add_child(_arms)
+	_arms.visible = _arms.setup(hero, detail)
+	_animator.set_arms(_arms if _arms.visible else null)
 
 
 func _clear_skin_node(gun_id: String) -> void:
@@ -113,7 +129,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				_skin_nodes[gun_id] = glb_node
 				return
 		mi.visible = true
-		mi.mesh = Foundry.new().build(gun_id, false, normalized)
+		mi.mesh = Foundry.new().build(gun_id, false, normalized, true)
 		mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
 
 
@@ -209,12 +225,13 @@ func world_muzzle(gun_id: String, camera: Camera3D) -> Vector3:
 
 
 func update_rig(player: PlayerController, dt: float) -> void:
+	set_avatar(player.avatar.hero, player.avatar.detail)
 	var impact := player.cam_rig.visual_impact
 	position = Vector3(impact.x, -impact.y, 0.0) * 0.036
 	_spring.step(player, dt)
 
 	var gun_id: String = player.selected_gun
-	var ads: float = player.ads_blend
+	var ads: float = player.cam_rig.render_ads
 	var show_guns: bool = _spring.swap_blend < 0.96
 
 	var active_gun := _animator.step_firearm(player, _spring, _vfx, dt, show_guns)

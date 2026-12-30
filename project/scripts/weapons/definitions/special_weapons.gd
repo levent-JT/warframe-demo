@@ -40,6 +40,7 @@ const AWP := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "awp",
+	"vm_sight": Vector3(0.0, 0.169, 0.208),
 	"default_skin": Skins.DEFAULT_LANCE,
 }
 
@@ -76,6 +77,7 @@ const BARRETT := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "barrett",
+	"vm_sight": Vector3(0.0, 0.177, 0.208),
 	"default_skin": "",
 }
 
@@ -111,6 +113,7 @@ const AK := {
 	"falloff_end": 200.0,
 	"falloff_min": 0.5,
 	"geometry": "ak",
+	"vm_sight": Vector3(0.0, 0.186, 0.028),
 	"default_skin": "",
 }
 
@@ -152,6 +155,7 @@ const KNELL := {
 	"falloff_end": 200.0,
 	"falloff_min": 0.5,
 	"geometry": "knell",
+	"vm_sight": Vector3(0.0, 0.136, 0.074),
 	"default_skin": "",
 }
 
@@ -184,6 +188,7 @@ const LATRON := {
 	"falloff_end": 200.0,
 	"falloff_min": 0.5,
 	"geometry": "latron",
+	"vm_sight": Vector3(0.0, 0.190, 0.020),
 	"default_skin": "",
 }
 
@@ -223,6 +228,7 @@ const BOW := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "bow",
+	"vm_sight": preload("res://scripts/weapons/geometry/bow_geometry.gd").VIEW_SIGHT,
 	"default_skin": "",
 }
 
@@ -296,6 +302,7 @@ const DEAGLE := {
 	"falloff_end": 100.0,
 	"falloff_min": 0.75,
 	"geometry": "deagle",
+	"vm_sight": Vector3(0.0, 0.141, -0.192),
 	"default_skin": "",
 }
 
@@ -328,6 +335,7 @@ const FURIS := {
 	"falloff_end": 80.0,
 	"falloff_min": 0.25,
 	"geometry": "furis",
+	"vm_sight": Vector3(0.0, 0.125, -0.198),
 	"default_skin": "",
 }
 
@@ -367,5 +375,6 @@ const GLOCK := {
 	"falloff_end": 80.0,
 	"falloff_min": 0.25,
 	"geometry": "glock",
+	"vm_sight": Vector3(0.0, 0.120, -0.142),
 	"default_skin": "",
 }

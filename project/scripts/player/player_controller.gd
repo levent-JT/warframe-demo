@@ -241,9 +241,9 @@ func set_perspective(third: bool) -> void:
 		avatar.reanchor_view()
 		viewmodel.reset_visual_state()
 	cam_rig.third_person = third
-	viewmodel.visible = not third
-	avatar.visible = third
 	snap_camera()
+	viewmodel.visible = cam_rig.viewmodel_weight > 0.0 and not scoped()
+	avatar.visible = not cam_rig.first_person_view and cam_rig.boom_length > 0.72
 	perspective_changed.emit(third)
 
 func reset_position() -> void:
@@ -404,7 +404,7 @@ func _physics_process(dt: float) -> void:
 	audio.update_continuous(is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)
 
 func scoped() -> bool:
-	return active_weapon == "rifle" and combat == "NONE" and WeaponSpecs.is_scoped(selected_gun) and ads_blend > 0.78
+	return active_weapon == "rifle" and combat == "NONE" and WeaponSpecs.is_scoped(selected_gun) and cam_rig.render_ads >= 0.95
 
 func _process(dt: float) -> void:
 	if camera == null:
@@ -422,7 +422,7 @@ func _process(dt: float) -> void:
 
 func _present_shot() -> void:
 	input_buf.consume_melee()
-	if not cam_rig.third_person: viewmodel.ready_firearm()
+	viewmodel.ready_firearm()
 	_present_pose()
 
 func _present_pose() -> void:
@@ -431,10 +431,15 @@ func _present_pose() -> void:
 	var dt := _render_dt
 	cam_rig.update_render_pose(global_position, combat_sys.recoil_offset, combat_sys.recoil_roll, dt)
 	combat_sys.refresh_smart_lock()
+	# Keep the full body in motion behind the lens so a reversal can resume
+	# its current pose without snapping the cloth or resetting action clocks.
 	if cam_rig.third_person:
-		avatar.visible = cam_rig.boom_length > 0.72 and not scoped()
+		avatar.visible = not cam_rig.first_person_view and cam_rig.boom_length > 0.72
 		avatar.position = cam_rig.render_body_position - global_position
 		avatar.update_player(self,dt)
-	else:
+	if cam_rig.viewmodel_weight > 0.0:
 		viewmodel.visible = not scoped()
 		viewmodel.update_rig(self, dt)
+	elif viewmodel.visible:
+		viewmodel.visible = false
+		viewmodel.reset_visual_state()

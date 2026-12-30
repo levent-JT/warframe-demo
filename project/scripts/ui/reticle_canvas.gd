@@ -12,7 +12,6 @@ const DIAGONALS: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 
 const CARDINALS: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
 const ClassicScope = preload("res://scripts/ui/scopes/classic_scope.gd")
 const PhantomScope = preload("res://scripts/ui/scopes/phantom_scope.gd")
-const DeltaOptics = preload("res://scripts/ui/scopes/delta_optics.gd")
 const SPEED_LINE_THRESHOLD := 0.05
 
 var _player: PlayerController
@@ -107,20 +106,15 @@ func _draw_speed_lines(c: Vector2) -> void:
 func _draw_crosshair(c: Vector2, pulse: float) -> void:
 	var gun_id := _player.selected_gun
 	var uses_1x := _player.active_weapon == "rifle" and WeaponSpecs.uses_optic_1x(gun_id)
-	var show_delta_1x := uses_1x and _player.ads_blend > 0.30 and (_player.cam_rig.third_person or not WeaponSpecs.GUN_SPECS.has(gun_id))
-	var ch_alpha: float = 0.96 * (1.0 - smoothstep(0.35, 0.90, _player.ads_blend)) if _player.active_weapon == "rifle" else 0.94
-	if not show_delta_1x and (_player.cam_rig.third_person or not WeaponSpecs.GUN_SPECS.has(gun_id)):
-		ch_alpha = 0.97
+	var ads := _player.cam_rig.render_ads
+	# 1x optics project the selected reticle directly onto the weapon's glass.
+	var ch_alpha := 0.96 * (1.0 - smoothstep(0.65, 0.97, ads)) if uses_1x else 0.94
 	if _player.scoped():
 		if WeaponSpecs.scope_style(gun_id) == "phantom":
 			var flare := clampf(maxf(_hitmarker_timer * 4.6, _kill_time * 1.5), 0.0, 1.0)
 			PhantomScope.draw(self, c, pulse, _player, _ui_font, _scope_time, flare)
 		else:
 			ClassicScope.draw(self, c, _player, _ui_font)
-		return
-	if show_delta_1x:
-		var optic_alpha := smoothstep(0.30, 0.88, _player.ads_blend)
-		DeltaOptics.draw(self, c, WeaponSpecs.optic_1x, optic_alpha, _player.recoil_kick, _player.cam_rig.visual_impact)
 		return
 	if ch_alpha <= 0.02:
 		return

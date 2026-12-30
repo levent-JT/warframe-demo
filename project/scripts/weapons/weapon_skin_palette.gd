@@ -84,17 +84,22 @@ static func remap_vertex_colors(src_mesh: ArrayMesh, palette: Dictionary) -> Arr
 		var arr := src_mesh.surface_get_arrays(s_idx)
 		var cols_v: Variant = arr[Mesh.ARRAY_COLOR]
 		if cols_v is PackedColorArray:
-			var src_cols := cols_v as PackedColorArray
-			var dst_cols := PackedColorArray()
-			dst_cols.resize(src_cols.size())
-			for i: int in src_cols.size():
-				dst_cols[i] = _remap_vertex_color(src_cols[i], palette)
-			arr[Mesh.ARRAY_COLOR] = dst_cols
+			arr[Mesh.ARRAY_COLOR] = remap_colors(cols_v, palette)
 		out.add_surface_from_arrays(src_mesh.surface_get_primitive_type(s_idx), arr)
 		var sname := src_mesh.surface_get_name(s_idx)
 		if sname != "":
 			out.surface_set_name(s_idx, sname)
 	return out
+
+# Also usable before a mesh with blend shapes is uploaded to the renderer.
+static func remap_colors(src: PackedColorArray, palette: Dictionary) -> PackedColorArray:
+	if palette.is_empty():
+		return src
+	var result := PackedColorArray()
+	result.resize(src.size())
+	for i in src.size():
+		result[i] = _remap_vertex_color(src[i], palette)
+	return result
 
 # Builds per-surface StandardMaterial3D overrides for 1P articulated GLB firearms (m4 / wsp).
 static func build_glb_material_overrides(base_mats: Dictionary, desc: Dictionary) -> Dictionary:

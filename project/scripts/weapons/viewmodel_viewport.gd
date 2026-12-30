@@ -2,6 +2,18 @@ extends CanvasLayer
 
 var camera: Camera3D
 var viewport_3d: SubViewport
+var _surface: SubViewportContainer
+
+func present(player: PlayerController, hide_weapon: bool) -> void:
+	var enabled := player.viewmodel.visible and not hide_weapon
+	if visible != enabled:
+		visible = enabled
+		viewport_3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
+	if enabled:
+		camera.global_transform = player.camera.global_transform
+		# Warm the weapon pass during the push, but never composite a second
+		# gun over the one still carried by the visible full-body character.
+		_surface.modulate.a = 0.0 if player.avatar.visible else smoothstep(0.18, 0.78, player.cam_rig.viewmodel_weight)
 
 func setup(player: PlayerController) -> void:
 	# Keep the gun pass independent of arena geometry and cascaded world shadows,
@@ -9,6 +21,7 @@ func setup(player: PlayerController) -> void:
 	layer = 1
 
 	var svc := SubViewportContainer.new()
+	_surface = svc
 	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	svc.stretch = true
 	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,6 +39,7 @@ func setup(player: PlayerController) -> void:
 	camera.far = 8.0
 	viewport_3d.add_child(camera)
 	player.viewmodel.reparent(camera,false)
+	present(player, true)
 
 	var vm_sky := Sky.new()
 	var vm_sky_mat := ProceduralSkyMaterial.new()

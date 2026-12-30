@@ -9,6 +9,9 @@ extends RefCounted
 # - Shotgun forend + chrome breech bolt 1:1 pump sync + shell eject trigger
 # - Firearm ADS optical-axis pinning & Katana combo poses + glowing cutting edge
 
+const Grip = preload("res://scripts/weapons/first_person_grip.gd")
+const Arms = preload("res://scripts/characters/first_person_arms.gd")
+var _arms: Arms
 var _parts: Dictionary = {}
 var _blade_root: Node3D
 var _katana_edge_mat: StandardMaterial3D
@@ -22,6 +25,14 @@ func setup(parts: Dictionary, blade_root: Node3D, katana_edge_mat: StandardMater
 	_parts = parts
 	_blade_root = blade_root
 	_katana_edge_mat = katana_edge_mat
+
+
+func set_arms(arms: Arms) -> void:
+	_arms = arms
+	for parts: Dictionary in _parts.values():
+		parts.forehand.visible = arms == null
+		if parts.rearhand:
+			parts.rearhand.visible = arms == null
 
 
 func reset_visual_state() -> void:
@@ -57,6 +68,10 @@ func step_firearm(
 
 	_animate_articulated_parts(player, gun_id, spec, gun_parts, rp)
 	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
+	if _arms:
+		_arms.visible = show_guns
+	if show_guns:
+		Grip.pose(_arms, player, gun_parts, spec, rp, _trigger_pull)
 	return active_gun
 
 
@@ -149,7 +164,6 @@ func _animate_articulated_parts(
 	var ch: Node3D = gp["charging_handle"] as Node3D
 	var mag: Node3D = gp["magazine"] as Node3D
 	var trig: Node3D = gp["trigger"] as Node3D
-	var forehand: Node3D = gp["forehand"] as Node3D
 
 	var bolt_travel: float = float(spec["bolt_travel"])
 	var ch_travel: float = float(spec["ch_travel"])
@@ -187,16 +201,6 @@ func _animate_articulated_parts(
 		mag.rotation = Vector3(m_rest_rot.x - out_blend * 0.24, m_rest_rot.y, m_rest_rot.z + out_blend * 0.14)
 		mag.visible = not (reloading and rp > 0.31 and rp < 0.39)
 
-	# 5. Support Left Hand tracking
-	var f_rest: Vector3 = gp["forehand_rest"]
-	var hand_pos: Vector3 = f_rest
-	if reloading:
-		var mag_reach: float = smoothstep(0.04, 0.28, rp) - smoothstep(0.40, 0.58, rp)
-		var ch_reach: float = smoothstep(0.64, 0.76, rp) - smoothstep(0.86, 0.96, rp)
-		hand_pos.y = f_rest.y - 0.20 * mag_reach + (0.025 if ch_is_side else 0.045) * ch_reach
-		hand_pos.z = f_rest.z + (0.04 * ch_reach if ch_is_side else 0.18 * ch_reach) + 0.06 * rack
-	forehand.position = hand_pos
-
 
 func _apply_firearm_pose(
 	player: PlayerController, spring: ViewmodelRecoilSpring, spec: Dictionary,
@@ -204,20 +208,24 @@ func _apply_firearm_pose(
 ) -> void:
 	var gun_id: String = player.selected_gun
 	var in_gun_butt: bool = player.active_weapon == "rifle" and player.combat != "NONE"
-	var ads: float = 0.0 if in_gun_butt else player.ads_blend
+	var ads: float = 0.0 if in_gun_butt else player.cam_rig.render_ads
 	var sight: Vector3 = spec["sight"]
 	var depth: float = float(spec["ads_depth"])
 	var hip_pos: Vector3 = spec["hip_pos"]
 
-	var ads_pos := Vector3(0.0, -sight.y, -depth)
+	var ads_pos := Vector3(-sight.x, -sight.y, -depth)
 	var motion := Vector3(spring.sway.x + spring.bob_x, spring.sway.y - spring.bob_y + spring.air_y_lag, 0.0) + spring.lag
 	var pos: Vector3 = hip_pos.lerp(ads_pos, ads) + motion * (1.0 - ads)
 	pos.y += spring.breath_y - spring.gun_draw_kick * 0.24
 	var rot := Vector3(-spring.gun_draw_kick * 0.48 - bolt_cycle * 0.055, -spring.sway.x * 0.85, -spring.lag.x * 1.4 - bolt_cycle * 0.16) + spring.rec_rot
-	if WeaponSpecs.is_bow(gun_id) and player.combat_sys.bow_drawing:
-		var draw_frac := clampf(player.combat_sys.bow_charge / 2.5, 0.0, 1.0)
-		pos.z += 0.052 * draw_frac
-		rot.z -= 0.12 * draw_frac
+	# Camera and gun share a reversible ADS curve. Let the stock rise first,
+	# then unwind the slight cant as the optic settles on the aim ray.
+	var lift := 4.0 * ads * (1.0 - ads)
+	var enter := 1.0 - player.cam_rig.viewmodel_weight
+	pos += Vector3(0.0, 0.010 * lift - 0.046 * enter, -0.023 * lift)
+	rot += Vector3(-0.033 * lift, 0.024 * lift, 0.105 * lift + 0.12 * enter)
+	if WeaponSpecs.is_bow(gun_id):
+		rot.z -= 0.085 * Grip.draw_fraction(player)
 
 	if rp >= 0.0:
 		var tilt: float = smoothstep(0.0, 0.25, rp) - smoothstep(0.62, 1.0, rp)
@@ -281,9 +289,9 @@ func _apply_firearm_pose(
 	var frame := Basis.from_euler(rot)
 	pos += spring.rec_pos + pivot - frame * pivot
 
-	# Pin optical axis dead-center at full ADS with sub-pixel breathing and firing impulse.
+	# Keep sight center on the aim ray even under recoil, breathing or hand sway.
 	var offset: Vector3 = pos + frame * sight
-	var lock: float = 0.0 if in_gun_butt else ads * (1.0 - spring.swap_blend) * (1.0 - spring.gun_draw_kick)
-	pos.x = lerpf(pos.x, pos.x - offset.x, lock)
-	pos.y = lerpf(pos.y, pos.y - offset.y + spring.breath_y * 0.36 + spring.rec_rot.x * 0.012, lock)
+	var lock := smoothstep(0.62, 1.0, ads) * (1.0 - spring.swap_blend)
+	pos.x -= offset.x * lock
+	pos.y -= offset.y * lock
 	active_gun.transform = Transform3D(frame, pos)

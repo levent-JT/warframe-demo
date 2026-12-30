@@ -137,7 +137,7 @@ func fire_discharge(
 		pitch_val = lerpf(0.94, 1.22, clampf((override_damage - base_d) / 250.0, 0.0, 1.0))
 	_audio.play(String(stats.report), -3.8, pitch_val)
 
-	if not _cam_rig.third_person:
+	if _cam_rig.first_person_view:
 		_viewmodel.trigger_shot_fx(selected_gun, ads_blend)
 	else:
 		(_cam_rig.camera.get_parent() as PlayerController).avatar.fired(selected_gun)
@@ -168,10 +168,10 @@ func _resolve_raycast_pattern(
 	var up: Vector3 = aim_basis.y
 	var player := cam.get_parent() as PlayerController
 	var muzzle: Vector3
-	if _cam_rig.third_person:
-		muzzle = player.avatar.weapon.to_global(WeaponSpecs.get_gun_spec(selected_gun).muzzle_offset)
-	else:
+	if _cam_rig.first_person_view:
 		muzzle = _viewmodel.world_muzzle(selected_gun, cam)
+	else:
+		muzzle = player.avatar.weapon.to_global(WeaponSpecs.get_gun_spec(selected_gun).muzzle_offset)
 
 	var pellets: int = WeaponSpecs.pellet_count(selected_gun)
 	var bloom: float = smoothstep(0.0, 10.0, float(_spray_count))
@@ -184,10 +184,13 @@ func _resolve_raycast_pattern(
 	var phase: float = randf() * TAU
 	var victim_count: int = 0
 	feedback.begin()
-	var start := _cam_rig.eye_origin - Vector3.UP * 0.14
+	var start := _cam_rig.shot_origin()
+	# During the push the viewmodel can already be visible while the camera
+	# is still behind the eye. Never fire a shot from the shoulder boom.
+	var offset_view := origin.distance_squared_to(start) > 0.000001
 	var space := cam.get_world_3d().direct_space_state
 	var barrel_hit: Dictionary
-	if _cam_rig.third_person:
+	if offset_view:
 		_cover.from = start
 		_cover.to = muzzle
 		barrel_hit = space.intersect_ray(_cover)
@@ -199,8 +202,7 @@ func _resolve_raycast_pattern(
 	for i: int in pellets:
 		var dir: Vector3 = fwd
 		if has_smart_lock:
-			var lock_from := start if _cam_rig.third_person else origin
-			dir = lock_from.direction_to(smart_point)
+			dir = start.direction_to(smart_point)
 		elif spread_angle > 0.00005:
 			# Hipfire & partial-ADS incur real angular spread; full ADS has spread_angle == 0.0 (100% pinpoint!).
 			var a: float = phase + float(i) * 2.399963
@@ -208,20 +210,19 @@ func _resolve_raycast_pattern(
 			dir = (fwd + right * (cos(a) * r) + up * (sin(a) * r)).normalized()
 
 		if has_smart_lock:
-			var lock_from := start if _cam_rig.third_person else origin
-			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, lock_from)
+			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, start)
 			_shot_ray.target_position = dir * WeaponSpecs.smart_range(selected_gun)
 			_shot_ray.force_raycast_update()
 		else:
 			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, origin)
 			_shot_ray.target_position = dir * 260.0
-			if _cam_rig.third_person:
+			if offset_view:
 				_shot_ray.force_raycast_update()
 				var aim := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else origin + dir * 260.0
 				_shot_ray.global_position = start
 				_shot_ray.target_position = start.direction_to(aim) * 260.0
 			_shot_ray.force_raycast_update()
-			if _cam_rig.third_person:
+			if offset_view:
 				var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
 				if not barrel_hit.is_empty():
 					if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):

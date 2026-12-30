@@ -282,25 +282,27 @@ static func get_gun_spec(gun_id: String) -> Dictionary:
 		var stats: Dictionary = STATS.get(gun_id, Standard.M4)
 		var spec: Dictionary = GUN_SPECS[DEFAULT_GUN].duplicate()
 		spec.peq_enabled = false
-		spec.optic_type = "integral"
+		if not uses_optic_1x(gun_id):
+			spec.optic_type = "integral"
 		var pistol := bool(stats.get("pistol", false))
 		var bow := bool(stats.get("bow", false))
 		if pistol:
 			spec.front_grip = Vector3(-0.032, -0.026, 0.11)
 			spec.hip_pos = Vector3(0.142, -0.206, -0.405)
 			spec.sight = Vector3(0.0, 0.146, 0.042)
-			spec.ads_depth = 0.295
+			spec.ads_depth = 0.464
 			spec.muzzle_scale = 0.56
 			spec.muzzle_light_energy = 0.62
 		elif bow:
-			spec.front_grip = Vector3(-0.010, 0.052, -0.175)
+			spec.front_grip = Vector3(-0.012, 0.058, -0.202)
+			spec.rear_grip = Vector3(0.0, 0.086, 0.065)
 			spec.hip_pos = Vector3(0.156, -0.228, -0.460)
-			spec.sight = Vector3(0.0, 0.168, 0.020)
-			spec.ads_depth = 0.310
+			spec.ads_depth = 0.456
 			spec.muzzle_scale = 0.0
 			spec.muzzle_light_energy = 0.0
 		else:
 			spec.front_grip = Vector3(0.0, 0.054, -0.185)
+		spec.sight = stats.get("vm_sight", spec.sight)
 		spec.muzzle_offset = Vector3(0.0, 0.086, -float(stats.get("length", 0.45)))
 		var kick_scale := clampf(float(stats.get("kick", 0.002)) / 0.0024, 0.55, 2.8)
 		spec.kick_rot = (spec.kick_rot as Vector3) * kick_scale

@@ -78,7 +78,7 @@ func apply_shot_impulse(gun_id: String, ads_blend: float) -> void:
 
 func step(player: PlayerController, dt: float) -> void:
 	var safe_dt := maxf(dt, 0.0)
-	var ads := clampf(player.ads_blend, 0.0, 1.0)
+	var ads := player.cam_rig.render_ads
 	_ads_cached = ads
 	breath_time += safe_dt
 

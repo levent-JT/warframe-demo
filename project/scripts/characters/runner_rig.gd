@@ -83,6 +83,7 @@ var swing := 0.0
 var spin := 0.0
 var slam := 0.0
 var ads := 0.0
+var stock_contact := 0.0
 var lean := 0.0
 var swap := 0.0
 var compression := 0.0
@@ -303,7 +304,8 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	spin = _motion.spin_angle
 	slam = lerpf(slam, float(p.combat == "MELEE_SLAM_DIVE"), blend)
 	compression = clampf(_motion.landing.x,0.0,0.157)*(1.0-dive)*(1.0-air)
-	ads = p.ads_blend
+	# Sample the same visual clock as the camera, before either interpolates.
+	ads = _raise_weight(p.cam_rig.pose_ads)
 	var displayed := weapon.transform
 	var active_id := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
@@ -313,7 +315,12 @@ func sample_player(p: PlayerController, dt: float) -> void:
 		p.audio.play("footstep",-10.5 if sprint else -15.5,1.08 if sprint else 0.95,0.09)
 	_cycle = false
 
+static func _raise_weight(progress: float) -> float:
+	# Finish mounting the weapon before the first-person arms take over.
+	return smoothstep(0.0, 0.60, progress)
+
 func update_player(p: PlayerController, dt: float) -> void:
+	ads = 0.0 if preview else _raise_weight(p.cam_rig.render_ads)
 	var gun := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	if grip != gun and not preview and _sampled:
 		# A render-clock trigger can interrupt a sampled blade pose between ticks.
@@ -388,6 +395,12 @@ func pose(dt: float, yaw: float, pitch: float, velocity: Vector3, gun: String, k
 		grip = gun
 		_apply_weapon_mesh()
 	swap = maxf(0.0,swap-5.8*dt)
+	# The stock follows the shoulder, then the cheek settles against it.
+	# A camera shoulder swap never changes the character's dominant hand.
+	stock_contact = 0.0
+	if ads > 0.0 and not preview and not WeaponSpecs.is_melee(gun) and not WeaponSpecs.is_pistol(gun) and not WeaponSpecs.is_bow(gun):
+		stock_contact = smoothstep(0.24, 1.0, ads) * (1.0 - reload) * (1.0 - swap)
+		stock_contact *= (1.0 - _launch) * (1.0 - _motion.melee_weight.x) * (1.0 - _motion.mantle.x)
 	clock += dt
 	_bow = Showcase.gesture(costume, preview, hero)
 	basis = Basis(Vector3.UP, yaw)

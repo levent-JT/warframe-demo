@@ -1,0 +1,81 @@
+extends RefCounted
+
+# All contacts are calculated in weapon space and transformed together with
+# recoil, tilt and swap motion. An arm pose never feeds back into the shot ray.
+const Arms = preload("res://scripts/characters/first_person_arms.gd")
+const Bow = preload("res://scripts/weapons/geometry/bow_geometry.gd")
+const SUPPORT := Vector3(-0.035, 0.0, 0.073)
+const TRIGGER := Vector3(0.038, -0.003, 0.073)
+
+static func draw_fraction(player: PlayerController) -> float:
+	if not player.combat_sys.bow_drawing:
+		return 0.0
+	var stats := WeaponSpecs.get_gun_stats(player.selected_gun)
+	return clampf(player.combat_sys.bow_charge / maxf(0.01, float(stats.bow_max_charge)), 0.0, 1.0)
+
+static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: Dictionary, reload_phase: float, trigger: float) -> void:
+	var id := player.selected_gun
+	var pistol := WeaponSpecs.is_pistol(id)
+	var bow := WeaponSpecs.is_bow(id)
+	var front: Vector3 = spec.front_grip
+	var rear: Vector3 = spec.rear_grip
+	var twist := 0.18 if pistol else 1.04
+	var relax := 0.0
+	var roll := 0.0
+	if bow:
+		var draw := draw_fraction(player)
+		var mesh := parts.body as MeshInstance3D
+		if mesh and mesh.mesh and mesh.get_blend_shape_count() > 0:
+			var shape := mesh.find_blend_shape_by_name(Bow.DRAW_SHAPE)
+			if shape >= 0:
+				mesh.set_blend_shape_value(shape, draw)
+		rear.z += Bow.STRING_TRAVEL * draw
+		twist = -0.62
+		roll = -0.24
+		# Release the bowstring, then sweep out to fetch a fresh arrow.
+		rear += Vector3(0.055, -0.025, 0.023) * trigger
+		rear += Vector3(0.15, -0.28, 0.09) * sin(PI * maxf(0.0, reload_phase))
+	else:
+		# Rear grip anchors are at palm center. Raise the index to the trigger.
+		rear.y += 0.017
+		if reload_phase >= 0.0:
+			var t := reload_phase
+			var reach := smoothstep(0.0, 0.12, t) - smoothstep(0.57, 0.68, t)
+			var rack := smoothstep(0.60, 0.70, t) - smoothstep(0.91, 1.0, t)
+			front = front.lerp(_magazine(parts, pistol, t), reach)
+			front = front.lerp(_charging_handle(parts, pistol), rack)
+			# Let the palm clear the mag well and the receiver while crossing.
+			var clear := sin(PI * reach) + sin(PI * rack)
+			front.x -= 0.054 * clear
+			twist = lerpf(lerpf(twist, 0.08, reach), -0.54, rack)
+			relax = minf(1.0, clear + 0.42 * rack)
+
+	var left_axis := Basis(Vector3.BACK, twist)
+	var right_axis := Basis(Vector3.BACK, roll)
+	if arms:
+		var frame: Transform3D = parts.root.transform
+		var left := Transform3D(left_axis, front + left_axis * SUPPORT)
+		var right := Transform3D(right_axis, rear + right_axis * TRIGGER)
+		arms.pose(frame * left, frame * right, trigger, relax)
+	else:
+		parts.forehand.position = front
+		if parts.rearhand and bow:
+			parts.rearhand.position = rear
+
+# The GLB root pivots sit at the origin. Track the actual moving part centers.
+static func _magazine(parts: Dictionary, pistol: bool, t: float) -> Vector3:
+	var mag := parts.magazine as MeshInstance3D
+	if mag:
+		return mag.transform * mag.get_aabb().get_center()
+	var socket := Vector3(0, -0.098, 0.17) if pistol else Vector3(0, -0.056, -0.022)
+	var out := smoothstep(0.12, 0.32, t) - smoothstep(0.38, 0.58, t)
+	return socket + Vector3(-0.024, -0.162, 0.035) * out
+
+static func _charging_handle(parts: Dictionary, pistol: bool) -> Vector3:
+	var handle := parts.charging_handle as MeshInstance3D
+	if handle:
+		var contact := handle.get_aabb().get_center()
+		if contact.z > 0.0:
+			contact += Vector3(-0.023, 0, 0.035)
+		return handle.transform * contact
+	return Vector3(-0.022, 0.091, 0.095) if pistol else Vector3(-0.028, 0.092, -0.04)

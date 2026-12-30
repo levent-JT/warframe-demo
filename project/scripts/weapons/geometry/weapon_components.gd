@@ -1,7 +1,11 @@
 extends "res://scripts/weapons/weapon_mesh_builder.gd"
 
+var separate_optic := false
+
 # Sleek tactical hooded reflex optic (coated lens + tiny internal tritium dot, no glowing hood).
 func _reflex_optic(z: float, y_base: float, accent: Color, winged := false) -> void:
+	if separate_optic:
+		return
 	_prism(Vector3(0,y_base+0.008,z),Vector3(0.028,0.014,0.068),ANODIZED,Vector3.ZERO,0.18)
 	_prism(Vector3(0,y_base+0.019,z-0.002),Vector3(0.032,0.010,0.062),BLACK,Vector3.ZERO,0.16)
 	# Armored open hood framing the coated glass window.

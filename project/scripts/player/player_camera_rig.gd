@@ -11,8 +11,18 @@ const THIRD_PERSON_CROUCH_EYE := 1.08
 const LAUNCH_BANK := 0.024
 const LAUNCH_RATE := 18.0
 const WALL_CLEARANCE := 0.30
+const AdsTransition = preload("res://scripts/player/ads_transition.gd")
 
 var third_person := true
+var _ads := AdsTransition.new()
+var pose_ads: float:
+	get: return _ads.visual
+var render_ads: float:
+	get: return _ads.rendered
+var viewmodel_weight: float:
+	get: return _ads.handoff
+var first_person_view: bool:
+	get: return viewmodel_weight >= 0.5
 var shoulder := 1.0
 var side := 1.0
 var eye_origin := Vector3.ZERO
@@ -35,7 +45,7 @@ var _previous_body := Vector3.ZERO
 var _vertical_lag := 0.0
 var _travel := Vector3.ZERO
 var _sample_dt := 0.0
-var _previous_ads := 0.0
+var _hip_fov := 74.0
 var _eye_velocity := 0.0
 var _bank := Vector2.ZERO
 var _launch := Vector2.ZERO
@@ -81,6 +91,7 @@ func setup(cfg: ParkourConfig, cam: Camera3D, body_pos: Vector3) -> void:
 	config = cfg
 	camera = cam
 	current_fov = config.base_fov
+	_hip_fov = current_fov
 	_reset_samples(body_pos)
 
 func reset(body_pos: Vector3) -> void:
@@ -89,6 +100,7 @@ func reset(body_pos: Vector3) -> void:
 	set_ads_blend_direct(0.0)
 	_ads_repress_required = false
 	current_fov = config.base_fov
+	_hip_fov = current_fov
 	cam_dip = 0
 	_cam_dip_vel = 0
 	cam_roll = 0
@@ -109,6 +121,8 @@ func reset(body_pos: Vector3) -> void:
 	_reset_samples(body_pos)
 
 func _reset_samples(body_pos: Vector3) -> void:
+	_ads.reset_focus()
+	_ads.sample(1.0, third_person)
 	_reach = 1.0
 	_reach_velocity = 0.0
 	_release_delay = 0.0
@@ -133,18 +147,20 @@ func snap_to(body_pos: Vector3) -> void:
 		camera.global_position = _previous_eye
 		camera.fov = current_fov
 		camera.rotation = Vector3(clampf(pitch + cam_pitch_offset, -1.53, 1.53), yaw, cam_roll)
-		_apply_boom(1.0,0.0,ads_blend)
+		_apply_boom(1.0)
+
+func shot_origin() -> Vector3:
+	return eye_origin - Vector3.UP * (0.14 * (1.0 - viewmodel_weight))
 
 func set_ads_blend_direct(value: float) -> void:
 	ads_blend = value
 	_ads_progress = value
-	_previous_ads = value
+	_ads.snap(value, third_person)
 
 func interrupt_ads(aim_held: bool) -> bool:
 	var was_ads := ads_blend > 0.05 or _ads_progress > 0.05
 	_ads_progress = 0.0
 	ads_blend = 0.0
-	_previous_ads = 0.0
 	if aim_held:
 		_ads_repress_required = true
 	return was_ads
@@ -158,7 +174,7 @@ func save_sample(body_pos: Vector3) -> void:
 	_vertical_lag = _follow_vertical(body_pos.y-_previous_body.y,_sample_dt)
 	_sample_dt = 1.0 / Engine.physics_ticks_per_second
 	_previous_body = body_pos
-	_previous_ads = ads_blend
+	_ads.save_sample()
 	_previous_wall_shift = _wall_shift
 	_previous_boom_pull = _boom_pull.x
 	_previous_eye = body_pos + Vector3.UP * (eye_height + cam_dip)
@@ -364,11 +380,11 @@ func update_physics_feel(
 	var mid_ads := smoothstep(0.0,1.0,(start_ads+_ads_progress)*0.5)
 	var spd := Vector2(velocity.x,velocity.z).length()
 	var spd_ratio := clampf((spd - config.walk_speed) / 19.5, 0.0, 1.0)
-	var target_fov := lerpf(config.base_fov,ads_target_fov(selected_gun,locomotion),mid_ads)
-	target_fov = clampf(target_fov + (spd_ratio*config.max_speed_fov_bonus + mid_kick)*(1.0-mid_ads), 18.0, 134.0)
-	var lens := _spring(current_fov,_fov_velocity,target_fov,29.0,dt)
-	current_fov = clampf(lens.x, 18.0, 136.0)
+	var hip := clampf(config.base_fov + spd_ratio*config.max_speed_fov_bonus + mid_kick, 18.0, 134.0)
+	var lens := _spring(_hip_fov,_fov_velocity,hip,29.0,dt)
+	_hip_fov = clampf(lens.x, 18.0, 136.0)
 	_fov_velocity = lens.y
+	current_fov = _ads.tick(dt, _ads_progress, _hip_fov, ads_target_fov(selected_gun, locomotion))
 
 	# Warframe signature 3P dynamic speed boom pullback (critically damped, framerate-invariant, zero aim-sens impact)
 	var speed_pull := clampf((spd - config.sprint_speed * 0.96) / 18.0, 0.0, 1.0) * 0.34
@@ -403,7 +419,8 @@ func _render_sample(body_pos: Vector3,recoil_offset: Vector2,recoil_roll: float,
 		tilt.y + recoil_roll
 	)
 	var lag := _follow_vertical((body_pos.y-_previous_body.y)*alpha,_sample_dt*alpha) if alpha>0.0 else _vertical_lag
-	_apply_boom(dt,lag,lerpf(_previous_ads,ads_blend,alpha),alpha)
+	_ads.sample(alpha, third_person)
+	_apply_boom(dt,lag,alpha)
 
 # Sweep from inside the short capsule, even if the old standing eye is already
 # above the lintel. Apply the safety correction before choosing a perspective.
@@ -426,7 +443,7 @@ func _safe_eye(dt: float, extra: float) -> float:
 	return top
 
 # Sweep the entire shoulder offset, retract immediately and damp only the return.
-func _apply_boom(dt: float, lag := 0.0, ads := 0.0, alpha := 1.0) -> void:
+func _apply_boom(dt: float, lag := 0.0, alpha := 1.0) -> void:
 	eye_origin = camera.global_position
 	boom_length = 0.0
 	if not third_person:
@@ -436,10 +453,16 @@ func _apply_boom(dt: float, lag := 0.0, ads := 0.0, alpha := 1.0) -> void:
 	var change := _spring(side,_side_velocity,shoulder,34.0,dt)
 	side = change.x
 	_side_velocity = change.y
+	if render_ads >= 1.0:
+		_safe_eye(dt,0.0)
+		camera.global_position = eye_origin
+		_ads.converge(camera, Vector3.ZERO)
+		return
 	var pull := lerpf(_previous_boom_pull, _boom_pull.x, alpha)
-	var offset := camera.global_basis * Vector3(side*lerpf(0.73,0.49,ads),lerpf(0.17,0.12,ads),lerpf(2.78,1.5,ads)+pull)
+	var offset := camera.global_basis * Vector3(side * 0.73, 0.17, 2.78 + pull)
 	offset += _previous_wall_shift.lerp(_wall_shift,alpha)
 	offset.y += lag
+	offset *= 1.0 - _ads.travel()
 	var space := camera.get_world_3d().direct_space_state
 	var top := _safe_eye(dt,offset.y)
 	offset.y = minf(offset.y,top-eye_origin.y)
@@ -472,3 +495,4 @@ func _apply_boom(dt: float, lag := 0.0, ads := 0.0, alpha := 1.0) -> void:
 		_reach_velocity = maxf(response.y,-limit) if _reach<safe else 0.0
 	camera.global_position = eye_origin+offset*_reach
 	boom_length = offset.length()*_reach
+	_ads.converge(camera, offset * _reach)

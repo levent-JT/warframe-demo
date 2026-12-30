@@ -18,7 +18,7 @@ var world: WorldBuilder
 var player: PlayerController
 var hud: TacticalHud
 var vm_camera: Camera3D
-var vm_layer: CanvasLayer
+var vm_layer: GunViewport
 var svp: SubViewport
 var quality := Quality.MAXED
 var session: Round
@@ -91,6 +91,7 @@ func _apply_loadout(slot_idx: int, restrict_loadout: bool, equip_primary: bool =
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
 	player.avatar.choose(String(slot.hero))
+	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail)
 	player.viewmodel.set_weapon_skin(pri, String(slot.primary_skin))
 	if WeaponSpecs.is_melee_weapon(sec):
 		player.viewmodel.set_melee_weapon(sec, String(slot.secondary_skin))
@@ -165,13 +166,7 @@ func _build_viewmodel_viewport() -> void:
 	vm_layer = studio
 	vm_camera = studio.camera
 	svp = studio.viewport_3d
-	player.perspective_changed.connect(_set_viewport)
-	_set_viewport(player.cam_rig.third_person)
 	Quality.apply_viewport(quality, get_viewport(), svp)
-
-func _set_viewport(third: bool) -> void:
-	vm_layer.visible = not third
-	svp.render_target_update_mode = SubViewport.UPDATE_DISABLED if third else SubViewport.UPDATE_ALWAYS
 
 func set_quality(level: int) -> void:
 	var lvl := Quality.clamp_level(level)
@@ -179,6 +174,7 @@ func set_quality(level: int) -> void:
 		return
 	quality = lvl
 	player.avatar.set_detail(lvl >= Quality.MAXED)
+	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail)
 	Quality.apply(lvl, get_viewport(), svp, world)
 	_showcase.apply_quality(lvl)
 
@@ -362,10 +358,9 @@ func _process(dt: float) -> void:
 		hud.is_showcase_spinning(), hud.is_studio_backdrop(),
 		player, get_viewport().get_visible_rect().size.y, world
 	)
-	if not player.cam_rig.third_person:
-		vm_camera.global_transform = player.camera.global_transform
+	var dead_now := session != null and (session.respawn > 0.0 or session.awaiting_respawn_confirm)
+	vm_layer.present(player, dead_now or player.avatar.preview or _capture.hide_weapon)
 	if session:
-		var dead_now := session.respawn > 0.0 or session.awaiting_respawn_confirm
 		player.avatar.visible = player.avatar.visible and not dead_now
 		if hud.respawn_open:
 			hud.update_respawn_cooldown(session.respawn)

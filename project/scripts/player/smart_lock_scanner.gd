@@ -39,14 +39,13 @@ func scan(
 		return
 
 	var max_range := WeaponSpecs.smart_range(gun_id)
-	var cam_pos: Vector3 = cam.global_position
 	var cam_inv: Transform3D = cam.global_transform.affine_inverse()
 	var tan_v: float = tan(deg_to_rad(cam.fov * 0.5))
 	var vp := cam.get_viewport()
 	var vp_size := vp.get_visible_rect().size if vp != null else Vector2(1920.0, 1080.0)
 	var aspect: float = (vp_size.x / vp_size.y) if vp_size.y > 1.0 else (16.0 / 9.0)
 	var tan_h: float = tan_v * aspect
-	var los_origin: Vector3 = (cam_rig.eye_origin - Vector3.UP * 0.14) if cam_rig.third_person else cam_pos
+	var los_origin := cam_rig.shot_origin()
 
 	var best: TargetBot = null
 	var best_pt := Vector3.ZERO

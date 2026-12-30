@@ -38,7 +38,7 @@ func build_all(rig: Node3D) -> Dictionary:
 			var custom := MeshInstance3D.new()
 			var skin_id := WeaponSpecs.get_weapon_skin(gun_id)
 			custom.name = gun_id.capitalize() + "Mesh"
-			custom.mesh = Foundry.new().build(gun_id, false, skin_id)
+			custom.mesh = Foundry.new().build(gun_id, false, skin_id, true)
 			custom.material_override = Foundry.material_for_skin(gun_id, skin_id, false)
 			root.add_child(custom)
 			custom_meshes[gun_id] = custom
@@ -125,6 +125,7 @@ func _collect_articulated_parts(
 
 	return {
 		"root": root,
+		"body": gun_inst,
 		"bolt": bolt,
 		"bolt_rest": bolt.position if bolt != null else Vector3.ZERO,
 		"charging_handle": ch,
@@ -136,6 +137,7 @@ func _collect_articulated_parts(
 		"trigger": trig,
 		"trig_rest_rot": trig.rotation if trig != null else Vector3.ZERO,
 		"forehand": forehand,
+		"rearhand": grip_res["rearhand"],
 		"forehand_rest": front_grip,
 		"pump": pump,
 		"pump_rest": front_grip,
@@ -242,7 +244,7 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 	if right_hand != null:
 		apply_material_map(right_hand, {"hands_pbr": _mats.hands_mat})
 
-	return {"forehand": hand_pivot, "pump": pump_node}
+	return {"forehand": hand_pivot, "rearhand": right_hand, "pump": pump_node}
 
 
 static func apply_material_map(node: Node, mat_by_name: Dictionary) -> void:

@@ -84,14 +84,16 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var pulse: float = rig._stride.pulse
 	# The tuck is applied once, after computing the free wrist trajectory.
 	# Fading it through the gun first produces an elbow reversal in mid-roll.
-	var free := pace*(1.0-lift)*(1.0-reload)*(1.-m.wall_latch)
-	var sight := pitch+kick*0.115+reload*0.58-swap*0.64+0.022*step
+	var free := pace*(1.0-lift)*(1.0-reload)*(1.-m.wall_latch)*(1.0-ads)
+	var sight := pitch+kick*0.115+reload*0.58-swap*0.64+0.022*step*(1.0-ads)
 	var aim := root*Basis.from_euler(Vector3(sight,-reload*0.46,-reload*0.89))
 	var lock := maxf(lift,m.wall_latch)*(1.-reload)*(1.-swap)*(1.-dodge_w)
 	if lock>.001:
 		aim = aim.slerp(Basis(Vector3.RIGHT,pitch+kick*.115),lock)
 	var stock := shoulders+torso.x*(0.186-0.014*ads)+root.x*(.021*ads)
-	stock += root*Vector3(0.018*step,0.003+ads*0.047-0.129*reload,-0.086+0.049*kick)
+	stock += root*Vector3(0.018*step*(1.0-ads),0.003+ads*0.047-0.129*reload,-0.086+0.049*kick)
+	# Pull the raised stock into the shoulder pocket without moving the ray.
+	stock += root*Vector3(-0.056,0.009,0.025)*rig.stock_contact*(1.0-dodge_w)
 	if preview:
 		var pose_angle := Vector3(-.45,.65,-.14)
 		var butt := Vector3(-.018,-.089,-.043)

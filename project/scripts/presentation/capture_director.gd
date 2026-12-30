@@ -5,6 +5,7 @@ const Round = preload("res://scripts/world/offline_round.gd")
 var _capture_path: String = ""
 var _capture_view: String = "spawn"
 var _capture_frames: int = 0
+var hide_weapon := false
 
 func parse(game) -> void:
 	var player: PlayerController = game.player
@@ -32,6 +33,7 @@ func parse(game) -> void:
 			apply_view(game,_capture_view)
 
 func apply_view(game,view_name: String) -> void:
+	hide_weapon = view_name == "arena"
 	var player: PlayerController = game.player
 	var config: ParkourConfig = game.config
 	var vm_camera: Camera3D = game.vm_camera
@@ -86,8 +88,6 @@ func apply_view(game,view_name: String) -> void:
 				player.yaw = 0.0
 				player.pitch = deg_to_rad(-47.0)
 				player.set_perspective(false)
-				game._set_viewport(true)
-				player.viewmodel.visible = false
 			_:
 				pass
 

@@ -243,7 +243,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 
 	var shoulder_sway := (-1.25 * stride_sys.bank - (0.024 + 0.022 * sprint_free) * stride_sys.arm_pump) * support
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
-	var sighted := ads * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w)
+	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)
 	bank *= 1.0 - 0.58 * sighted
 
@@ -276,7 +276,9 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		head_angles = Showcase.head_angles(costume, rig.clock, shift, _breath, rig._bow, stance, heading, tilt)
 	var head := unwind * root * Basis.from_euler(head_angles)
 	head = head.slerp(away * head, 0.58 * maxf(dash, climb))
-	rig._bones[2] = Transform3D(head, neck + head * Vector3(0.015 * ads, 0.105, -0.036))
+	var cheek: float = rig.stock_contact * brace
+	var head_offset := Vector3(0.015 * ads, 0.105, -0.036) + Vector3(0.024, -0.014, -0.018) * cheek
+	rig._bones[2] = Transform3D(head, neck + head * head_offset)
 
 	return {
 		"root": root,
