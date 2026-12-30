@@ -112,7 +112,7 @@ const AK := {
 	"hip_bloom": 0.028,
 	"falloff_start": 100.0,
 	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_min": 0.5,
 	"geometry": "ak",
 	"default_skin": "",
 }
@@ -156,7 +156,7 @@ const KNELL := {
 	"hip_bloom": 0.018,
 	"falloff_start": 100.0,
 	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_min": 0.5,
 	"geometry": "knell",
 	"default_skin": "",
 }
@@ -189,7 +189,7 @@ const LATRON := {
 	"hip_bloom": 0.020,
 	"falloff_start": 100.0,
 	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_min": 0.5,
 	"geometry": "latron",
 	"default_skin": "",
 }

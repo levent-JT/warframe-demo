@@ -119,7 +119,7 @@ const M4 := {
 	"hip_bloom": 0.026,
 	"falloff_start": 100.0,
 	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_min": 0.5,
 	"geometry": "glb",
 	"stock_style": 2,
 	"default_skin": "",
