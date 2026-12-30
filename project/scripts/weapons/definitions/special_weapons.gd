@@ -276,13 +276,13 @@ const SMART_PISTOL := {
 # Secondary Weapons (Deagle / Furis / Glock 3-Round Burst WITH Recoil)
 # ==============================================================================
 
-# 10. Desert Eagle: Semi, 260 RPM, 75 dmg, 7 mag, 2.5s reload, OW low recoil
+# 10. Desert Eagle: Semi, 260 RPM, 80–60 dmg, 7 mag, 2.5s reload, OW low recoil
 const DEAGLE := {
 	"title": "沙漠之鹰  副武器",
 	"slot_type": "secondary",
 	"mag": 7,
 	"reload": 2.5,
-	"damage": 75.0,
+	"damage": 80.0,
 	"hs_mult": 2.0,
 	"rpm": 260.0,
 	"semi": true,
@@ -304,7 +304,7 @@ const DEAGLE := {
 	"hip_bloom": 0.018,
 	"falloff_start": 50.0,
 	"falloff_end": 100.0,
-	"falloff_min": 0.5,
+	"falloff_min": 0.75,
 	"geometry": "deagle",
 	"default_skin": "",
 }
