@@ -149,6 +149,7 @@ wargame/
   - 远程伤害统一经 `WeaponSpecs.damage_at(id, distance_m, override_damage)` 结算。玩家和 AI 取最终射线起点到实际命中点的三维距离。蓄力值只替换基础伤害，距离系数只乘一次，之后再应用爆头或 AI 倍率。生命与护盾按 1:1 承伤。零伤害不触发命中、爆头增益或回盾延迟。
   - 逐把调节时只改 `weapons/definitions/standard_weapons.gd`（M4、WSP）或 `special_weapons.gd`（其余远程武器）中的 `falloff_start`、`falloff_end`（米，起点非负、终点大于起点）和 `falloff_min`（远端保留比例，0–1）。`1.0` 关闭衰减。缺失或无效区间按全距离满伤处理。配装页与射击共用 `WeaponSpecs.get_gun_stats()` 和 `falloff_multiplier()`。近战、枪托和皮肤不参与数值配置。
   - 步枪（`m4`、`ak`、`knell`、`latron`）统一使用 `falloff_start = 100.0`、`falloff_end = 200.0`、`falloff_min = 0.5`。100 米内满伤，150 米保留 75%，200 米起保留 50%，区间内线性插值。狙击枪和微冲单独分类。
+  - 微冲（`wsp`）使用 `falloff_start = 50.0`、`falloff_end = 100.0`、`falloff_min = 0.25`。50 米内满伤，此后每 10 米线性减少基础伤害的 15%，100 米起保留 25%。
   - 武器数值与弹道平衡：**12 把远程武器（9 主 + 3 副）**，全默认武器参考 OW 极低后坐力（仅格洛克三连发具备真实上跳后坐力）；全武器实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），**开镜必定精准（`0.0 rad` 零散射）**；AWP 与巴雷特实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
 
 ---
