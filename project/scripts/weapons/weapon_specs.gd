@@ -5,6 +5,7 @@ extends RefCounted
 # Single source of truth for weapon attributes, capabilities, optical zoom math, and per-weapon active skins.
 
 const VIEW_FOV := 66.0
+const HEADSHOT_MULT := 1.5
 
 const Standard = preload("res://scripts/weapons/definitions/standard_weapons.gd")
 const Special = preload("res://scripts/weapons/definitions/special_weapons.gd")
@@ -203,14 +204,14 @@ static func falloff_multiplier(stats: Dictionary, distance_m: float) -> float:
 	return lerpf(1.0, retained, (distance_m - start_m) / (end_m - start_m))
 
 # Charge replaces only the base damage. Headshot and AI modifiers apply after distance.
-static func damage_at(id: String, distance_m: float, override_damage: float = -1.0) -> float:
+static func damage_at(id: String, distance_m: float, override_damage: float = -1.0, is_head: bool = false) -> float:
 	var stats := get_gun_stats(id)
 	var base := override_damage if override_damage >= 0.0 else float(stats.damage)
-	return base * falloff_multiplier(stats, distance_m)
+	var damage := base * falloff_multiplier(stats, distance_m)
+	return damage * headshot_mult(id) if is_head else damage
 
-static func headshot_mult(id: String) -> float:
-	var stats := get_gun_stats(id)
-	return float(stats.get("hs_mult", 2.0))
+static func headshot_mult(_id: String) -> float:
+	return HEADSHOT_MULT
 
 static func uses_optic_1x(id: String) -> bool:
 	return Skins.uses_optic_1x(id)

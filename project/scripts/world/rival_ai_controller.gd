@@ -195,7 +195,8 @@ func _fire(
 			audio_bus.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
 		return
 	# Another combatant can intercept a shot aimed at a more distant target.
-	var amount := WeaponSpecs.damage_at(bot.weapon_id, from.distance_to(end)) * (0.68 if heavy else 0.78)
+	var is_head := bool(obj.get_meta("is_head", false))
+	var amount := WeaponSpecs.damage_at(bot.weapon_id, from.distance_to(end), -1.0, is_head) * (0.68 if heavy else 0.78)
 	if amount <= 0.0:
 		return
 	if obj == player and bool(is_alive_cb.call(0)):
@@ -203,4 +204,4 @@ func _fire(
 	elif obj.has_meta("bot"):
 		var victim := obj.get_meta("bot") as Rival
 		if victim:
-			victim.take_damage(amount, aim, 4.0, false, end, bot.slot)
+			victim.take_damage(amount, aim, 4.0, is_head, end, bot.slot)

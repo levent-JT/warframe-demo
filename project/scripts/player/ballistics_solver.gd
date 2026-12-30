@@ -3,7 +3,7 @@ extends RefCounted
 
 # Overwatch-grade ultra-low default recoil (with explicit real recoil for Glock 3-round burst),
 # hipfire dynamic cone spread + 100% pinpoint ADS (0.0 rad spread),
-# Smart Pistol FOV auto-aim steering, Bow variable charge damage, Knell Prime crit stacking,
+# Smart Pistol FOV auto-aim steering, Bow variable charge damage, headshot detection,
 # victim deduplication, and shot_fired / hit_confirmed dispatch.
 
 const Feedback = preload("res://scripts/player/combat_feedback.gd")
@@ -98,7 +98,6 @@ func update_recoil_render(dt: float, held: bool, selected_gun: String) -> void:
 func fire_discharge(
 	selected_gun: String,
 	override_damage: float = -1.0,
-	bonus_hs_mult: float = 0.0,
 	smart_target: TargetBot = null,
 	smart_point: Vector3 = Vector3.ZERO
 ) -> float:
@@ -111,7 +110,7 @@ func fire_discharge(
 	var ads_blend: float = _cam_rig.ads_blend
 	var weave: float = sin(float(_spray_count) * 0.95)
 	discharge_started.emit()
-	_resolve_raycast_pattern(selected_gun, ads_blend, override_damage, bonus_hs_mult, smart_target, smart_point)
+	_resolve_raycast_pattern(selected_gun, ads_blend, override_damage, smart_target, smart_point)
 
 	var cadence: float = float(stats.get("bow_nock_cd", 60.0 / maxf(1.0, float(stats.get("rpm", 600.0)))))
 	var impulse := float(stats.get("kick", 0.0018))
@@ -158,7 +157,6 @@ func _resolve_raycast_pattern(
 	selected_gun: String,
 	ads_blend: float,
 	override_damage: float,
-	bonus_hs_mult: float,
 	smart_target: TargetBot,
 	smart_point: Vector3
 ) -> void:
@@ -249,12 +247,10 @@ func _resolve_raycast_pattern(
 				var is_head: bool = bool(col_obj.get_meta("is_head"))
 				# Use the final hit ray, excluding the third-person camera boom.
 				var dist_m := _shot_ray.global_position.distance_to(pt)
-				var base_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage)
-				if base_dmg <= 0.0:
+				var final_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage, is_head)
+				if final_dmg <= 0.0:
 					shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
-				var hs_mult: float = WeaponSpecs.headshot_mult(selected_gun) + bonus_hs_mult
-				var final_dmg: float = base_dmg * (hs_mult if is_head else 1.0)
 				var idx: int = 0
 				while idx < victim_count and _victims[idx] != bot:
 					idx += 1

@@ -3,7 +3,6 @@ extends RefCounted
 var _weapon := ""
 var _secondary := ""
 var _boost := -1
-var _stacks := -1
 var _extra_tag := ""
 var _ammo := -1
 var _reload := -1
@@ -26,21 +25,19 @@ func refresh_keybinds(keybinds: KeybindManager) -> void:
 func update(player: PlayerController) -> void:
 	var cs := player.combat_sys
 	var boost := roundi(cs.overdrive * 10.0) if cs.overdrive > 0.0 else -1
-	var stacks := cs.knell_stacks
 	var extra_tag := ""
 	if WeaponSpecs.is_bow(player.selected_gun) and cs.bow_drawing:
 		extra_tag = "蓄力 %d 伤" % int(roundf(cs.get_bow_damage()))
 	elif WeaponSpecs.is_smart_aim(player.selected_gun) and cs.smart_lock_target != null:
 		extra_tag = "锁定 %.0fm" % cs.smart_lock_dist
 
-	if _weapon != player.selected_gun or _secondary != cs.secondary_gun or _boost != boost or _stacks != stacks or _extra_tag != extra_tag:
+	if _weapon != player.selected_gun or _secondary != cs.secondary_gun or _boost != boost or _extra_tag != extra_tag:
 		_weapon = player.selected_gun
 		_secondary = cs.secondary_gun
 		_boost = boost
-		_stacks = stacks
 		_extra_tag = extra_tag
 		if boost >= 0 and WeaponSpecs.has_death_knell(_weapon):
-			_lbl_gun_name.text = "圣装丧钟 · 丧钟×%d  %.1fs" % [maxi(1, stacks), boost * 0.1]
+			_lbl_gun_name.text = "%s · 全自动  %.1fs" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), boost * 0.1]
 		elif extra_tag != "":
 			_lbl_gun_name.text = "%s  ·  %s" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), extra_tag]
 		elif cs.restrict_loadout:

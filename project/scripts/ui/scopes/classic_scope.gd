@@ -38,15 +38,16 @@ static func draw(canvas: Control, c: Vector2, player: PlayerController = null, f
 		canvas.draw_string_outline(font, tag_pos, mag_txt, HORIZONTAL_ALIGNMENT_LEFT, 72, 12, 3, dark)
 		canvas.draw_string(font, tag_pos, mag_txt, HORIZONTAL_ALIGNMENT_LEFT, 72, 12, Color(0.88, 0.94, 1.0, 0.86))
 
-		# Knell Prime Death Knell 3-stack indicator & timer arc
+		# The three diamonds and arc show remaining full-auto time.
 		if is_knell:
-			var stacks := player.combat_sys.knell_stacks
 			var od := player.combat_sys.overdrive
+			var duration := float(WeaponSpecs.get_gun_stats(gun_id).get("death_knell_duration", 2.0))
+			var frac := clampf(od / maxf(duration, 0.001), 0.0, 1.0)
 			var base_y := c.y + 44.0
 			for k: int in 3:
 				var dx := (float(k) - 1.0) * 18.0
 				var center := Vector2(c.x + dx, base_y)
-				var active := k < stacks and od > 0.0
+				var active := k < frac * 3.0
 				var col := Color(0.98, 0.80, 0.22, 0.96) if active else Color(0.35, 0.42, 0.50, 0.45)
 				var pts := PackedVector2Array([
 					center + Vector2(0, -5.5),
@@ -56,8 +57,7 @@ static func draw(canvas: Control, c: Vector2, player: PlayerController = null, f
 				])
 				canvas.draw_colored_polygon(pts, col)
 			if od > 0.0:
-				var frac := clampf(od / 2.0, 0.0, 1.0)
 				canvas.draw_arc(c, 24.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 32, Color(0.98, 0.80, 0.22, 0.92), 2.4, true)
-				var buff_txt := "丧钟 ×%d  %.1fs" % [stacks, od]
+				var buff_txt := "全自动  %.1fs" % od
 				canvas.draw_string_outline(font, Vector2(c.x - 64.0, base_y + 22.0), buff_txt, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, 3, dark)
 				canvas.draw_string(font, Vector2(c.x - 64.0, base_y + 22.0), buff_txt, HORIZONTAL_ALIGNMENT_CENTER, 128, 12, Color(0.98, 0.82, 0.26, 0.96))

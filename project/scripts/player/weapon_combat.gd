@@ -2,7 +2,7 @@ class_name WeaponCombat
 extends RefCounted
 
 # Weapon state, loadout primary/secondary slot management, reload & reload cancel,
-# sub-tick fire cadence, bolt-action audio & Death Knell stacking, delegating
+# sub-tick fire cadence, bolt-action audio & Death Knell timer, delegating
 # charge-draw weapons to BowChargeController, auto-aim locking to SmartLockScanner,
 # hitscan/recoil to BallisticsSolver, and melee combos to MeleeCombat.
 
@@ -22,7 +22,6 @@ var inventory := Inventory.new()
 var ammo: Dictionary:
 	get: return inventory.ammo
 var overdrive: float = 0.0
-var knell_stacks: int = 0
 
 var bow_ctrl := BowCharge.new()
 var smart_scanner := SmartScanner.new()
@@ -139,7 +138,6 @@ func setup(
 func reset() -> void:
 	reload_timer = 0.0
 	overdrive = 0.0
-	knell_stacks = 0
 	_bolt_audio_timer = -1.0
 	cancel_bow_draw()
 	clear_smart_lock()
@@ -198,7 +196,6 @@ func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary
 			melee.cancel_combat_state()
 		reload_timer = 0.0
 		overdrive = 0.0
-		knell_stacks = 0
 		_bolt_audio_timer = -1.0
 		clear_trigger_queue()
 		clear_smart_lock()
@@ -248,7 +245,6 @@ func switch_gun(target_gun: String) -> void:
 		clear_smart_lock()
 		if changed_gun:
 			overdrive = 0.0
-			knell_stacks = 0
 			_bolt_audio_timer = -1.0
 			ballistics.reset_spray()
 		shoot_cooldown = 0.18 if changed_gun else 0.08
@@ -272,8 +268,6 @@ func try_start_reload() -> void:
 func tick_timers(dt: float) -> void:
 	if overdrive > 0.0:
 		overdrive = maxf(0.0, overdrive - dt)
-		if overdrive <= 0.0:
-			knell_stacks = 0
 	if _bolt_audio_timer > 0.0:
 		_bolt_audio_timer -= dt
 		if _bolt_audio_timer <= 0.0:
@@ -394,17 +388,12 @@ func _perform_shoot(override_damage: float = -1.0) -> void:
 	if overdrive <= 0.0:
 		ammo[selected_gun] = int(ammo[selected_gun]) - 1
 
-	var bonus_hs: float = 0.0
-	if WeaponSpecs.has_death_knell(selected_gun) and overdrive > 0.0 and knell_stacks > 0:
-		bonus_hs = float(knell_stacks) * float(stats.get("death_knell_crit_bonus", 0.5))
-
 	var lock_bot: TargetBot = smart_scanner.target if is_smart else null
 	var lock_pt: Vector3 = smart_scanner.point if lock_bot != null else Vector3.ZERO
-	var cadence := ballistics.fire_discharge(selected_gun, override_damage, bonus_hs, lock_bot, lock_pt)
+	var cadence := ballistics.fire_discharge(selected_gun, override_damage, lock_bot, lock_pt)
 
 	if WeaponSpecs.has_death_knell(selected_gun) and ballistics.headshot:
 		overdrive = float(stats.get("death_knell_duration", 2.0))
-		knell_stacks = mini(int(stats.get("death_knell_max_stacks", 3)), knell_stacks + 1)
 		ammo[selected_gun] = int(stats.mag)
 
 	if WeaponSpecs.is_bolt_action(selected_gun) and get_current_ammo() > 0:

@@ -13,7 +13,6 @@ const AWP := {
 	"mag": 5,
 	"reload": 3.0,
 	"damage": 175.0,
-	"hs_mult": 2.0,
 	"rpm": 120.0,
 	"semi": true,
 	"bolt_action": true,
@@ -51,7 +50,6 @@ const BARRETT := {
 	"mag": 8,
 	"reload": 4.0,
 	"damage": 125.0,
-	"hs_mult": 2.0,
 	"rpm": 210.0,
 	"semi": true,
 	"bolt_action": false,
@@ -92,7 +90,6 @@ const AK := {
 	"mag": 30,
 	"reload": 2.0,
 	"damage": 45.0,
-	"hs_mult": 2.0,
 	"rpm": 450.0,
 	"semi": false,
 	"zoom_mult": 1.30,
@@ -122,14 +119,13 @@ const AK := {
 # ==============================================================================
 
 # 6. Knell Prime (圣装丧钟): 45 dmg; WF exact: 5.00 rps (300 RPM), 1 mag, 2.0s reload,
-#    2.0x base crit (+0.5x per Death Knell stack up to 3 = 3.5x), 2.0s headshot buff -> full-auto + infinite ammo, 2x scope
+#    Headshots refresh 2.0s of full-auto and infinite ammo, 2x scope
 const KNELL := {
 	"title": "圣装丧钟  特殊步枪",
 	"slot_type": "primary",
 	"mag": 1,
 	"reload": 2.0,
 	"damage": 45.0,
-	"hs_mult": 2.0,
 	"rpm": 300.0,
 	"semi": true,
 	"pistol": true,
@@ -137,8 +133,6 @@ const KNELL := {
 	"scope_style": "orokin",
 	"death_knell": true,
 	"death_knell_duration": 2.0,
-	"death_knell_max_stacks": 3,
-	"death_knell_crit_bonus": 0.5,
 	"zoom_mult": 2.0,
 	"ads_time": 0.150,
 	"kick": 0.0028,
@@ -161,14 +155,13 @@ const KNELL := {
 	"default_skin": "",
 }
 
-# 7. Latron (拉特龙): 70 dmg; WF exact: Semi, 4.17 rps (250.2 RPM), 15 mag, 2.4s reload, 2.0x crit, 1.5x zoom
+# 7. Latron (拉特龙): 70 dmg, Semi, 4.17 rps (250.2 RPM), 15 mag, 2.4s reload, 1.5x zoom
 const LATRON := {
 	"title": "拉特龙  精确步枪",
 	"slot_type": "primary",
 	"mag": 15,
 	"reload": 2.4,
 	"damage": 70.0,
-	"hs_mult": 2.0,
 	"rpm": 250.2,
 	"semi": true,
 	"ai_heavy": true,
@@ -204,7 +197,6 @@ const BOW := {
 	"mag": 10,
 	"reload": 1.5,
 	"damage": 50.0,
-	"hs_mult": 2.0,
 	"rpm": 200.0,
 	"semi": true,
 	"bow": true,
@@ -244,7 +236,6 @@ const SMART_PISTOL := {
 	"mag": 25,
 	"reload": 3.0,
 	"damage": 15.0,
-	"hs_mult": 1.5,
 	"rpm": 300.0,
 	"semi": true,
 	"pistol": true,
@@ -283,7 +274,6 @@ const DEAGLE := {
 	"mag": 7,
 	"reload": 2.5,
 	"damage": 80.0,
-	"hs_mult": 2.0,
 	"rpm": 260.0,
 	"semi": true,
 	"pistol": true,
@@ -316,7 +306,6 @@ const FURIS := {
 	"mag": 50,
 	"reload": 2.0,
 	"damage": 20.0,
-	"hs_mult": 1.75,
 	"rpm": 600.0,
 	"semi": false,
 	"pistol": true,
@@ -350,7 +339,6 @@ const GLOCK := {
 	"mag": 24,
 	"reload": 3.0,
 	"damage": 35.0,
-	"hs_mult": 1.85,
 	"rpm": 900.0,
 	"effective_rpm": 540.0,
 	"burst": 3,
