@@ -21,7 +21,7 @@ signal slide_fx(pos: Vector3, dir: Vector3)
 signal mantle_fx(point: Vector3, normal: Vector3)
 signal slam_shockwave_fx(pos: Vector3)
 signal slam_preview_updated(visible: bool, world_pos: Vector3)
-signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color)
+signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float, slash_alpha: float)
 signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
 const PLAYER_RADIUS := ParkourMovement.PLAYER_RADIUS
@@ -37,6 +37,7 @@ var camera: Camera3D
 
 signal perspective_changed(third: bool)
 const Runner = preload("res://scripts/characters/runner_rig.gd")
+const CancelPolicy = preload("res://scripts/player/action_cancel_policy.gd")
 var avatar := Runner.new()
 var input_buf := PlayerInputBuffer.new()
 var cam_rig := PlayerCameraRig.new()
@@ -232,7 +233,7 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	combat_sys.shot_fired.connect(func(a: Vector3, b: Vector3, n: Vector3, hw: bool, s: String): shot_fired.emit(a, b, n, hw, s))
 	combat_sys.slam_shockwave_fx.connect(func(pos: Vector3): slam_shockwave_fx.emit(pos))
 	combat_sys.slam_preview_updated.connect(func(vis: bool, wp: Vector3): slam_preview_updated.emit(vis, wp))
-	combat_sys.melee_slash_fx.connect(func(p: Vector3, b: Basis, k: String, c: Color): melee_slash_fx.emit(p, b, k, c))
+	combat_sys.melee_slash_fx.connect(func(p: Vector3, b: Basis, k: String, c: Color, sc: float, al: float): melee_slash_fx.emit(p, b, k, c, sc, al))
 	combat_sys.wall_attack_fx.connect(func(p: Vector3, d: Vector3): wall_attack_fx.emit(p, d))
 
 func set_perspective(third: bool) -> void:
@@ -310,48 +311,11 @@ func emit_cancel(from_label: String, to_label: String) -> void:
 	audio.play("cancel_click", -8.0, 1.0, 0.03)
 	cancel_triggered.emit(from_label, to_label, velocity.length())
 
-const ROLL_CANCEL_LABELS := ["ROLL", "AIR ROLL", "GLIDE ROLL", "BACKFLIP", "SIDE ROLL"]
-
 func cancel_active_action_for(target_label: String) -> bool:
-	var cancelled := false
-	if combat_sys.combat != "NONE":
-		emit_cancel(combat_sys.cancel_combat_state(), target_label)
-		cancelled = true
-	var is_roll := target_label in ROLL_CANCEL_LABELS
-	var is_bj := target_label == "BULLET JUMP"
-	# Roll interrupts Reload & ADS; Bullet Jump preserves Reload and interrupts ADS.
-	if combat_sys.reload_timer > 0.0 and (is_roll or target_label in ["MELEE", "WALL HOP", "SWAP"]):
-		combat_sys.reload_timer = 0.0
-		emit_cancel("RELOAD", target_label)
-		cancelled = true
-	if is_roll and combat_sys.bow_drawing:
-		combat_sys.cancel_bow_draw()
-		emit_cancel("BOW DRAW", target_label)
-		cancelled = true
-	if is_roll or is_bj:
-		if cam_rig.interrupt_ads(input_buf.is_aim_held()):
-			emit_cancel("ADS", target_label)
-			cancelled = true
-	if movement.locomotion == "HARD_LAND" and movement.hard_land_timer > 0.0:
-		movement.hard_land_timer = 0.0
-		emit_cancel("HARD LAND", target_label)
-		cancelled = true
-	if movement.locomotion == "ROLL" and movement.roll_timer > 0.0:
-		movement.roll_timer = 0.0
-		emit_cancel("ROLL", target_label)
-		cancelled = true
-	if movement.locomotion == "WALL_LATCH":
-		emit_cancel("WALL LATCH", target_label)
-		cancelled = true
-	return cancelled
+	return CancelPolicy.cancel_for(target_label, combat_sys, movement, cam_rig, input_buf, emit_cancel)
 
 func _clear_move_for_melee() -> void:
-	if movement.locomotion == "HARD_LAND":
-		movement.hard_land_timer = 0.0
-		emit_cancel("HARD LAND", "MELEE")
-	if movement.locomotion == "WALL_LATCH":
-		movement.locomotion = "AIR"
-		emit_cancel("WALL LATCH", "MELEE")
+	CancelPolicy.clear_move_for_melee(movement, emit_cancel)
 
 func _on_bullet_jump_fx(pos: Vector3, dir: Vector3) -> void:
 	# Warframe signature: 3m blast pulse on bullet-jump takeoff knocks back nearby targets!

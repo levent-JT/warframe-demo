@@ -59,8 +59,7 @@ static func secondary_short_name(id: String) -> String:
 	return String(WeaponSpecs.STATS.get(id, WeaponSpecs.Special.DEAGLE).title).get_slice(" ", 0)
 
 static func health_for_mobility(mob: float) -> int:
-	var snapped_mob := clampf(snappedf(mob, 0.1), 0.7, 1.3)
-	return int(clampf(roundf(ParkourConfig.BASE_HEALTH - (snapped_mob - 1.0) * 10.0 * ParkourConfig.HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0))
+	return int(ParkourConfig.health_for_mobility(mob))
 
 static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	var base: Dictionary = DEFAULT_PRESETS[clampi(slot_idx, 0, MAX_SLOTS - 1)]
@@ -140,6 +139,15 @@ func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)
 		WeaponSpecs.optic_1x = config.optic_1x
 	return slot
+
+func sync_live_tuning(config: ParkourConfig) -> void:
+	if slots.is_empty():
+		return
+	var ci := clampi(active_index, 0, MAX_SLOTS - 1)
+	var cur: Dictionary = slots[ci]
+	cur["mobility"] = ParkourConfig.snap_mobility(config.mobility)
+	cur["optic_1x"] = Skins.validate_optic_1x(config.optic_1x)
+	slots[ci] = cur
 
 func to_dict() -> Dictionary:
 	var out_slots: Array = []

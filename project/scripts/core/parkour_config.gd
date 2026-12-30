@@ -28,12 +28,19 @@ const HEALTH_PER_TENTH_MOBILITY := 25.0
 const SHIELD_REGEN_DELAY := 5.0
 const SHIELD_REGEN_RATE := 30.0
 
+static func snap_mobility(value: float) -> float:
+	return clampf(snappedf(value, 0.1), 0.7, 1.3)
+
+static func health_for_mobility(mob: float) -> float:
+	var m := snap_mobility(mob)
+	return clampf(roundf(BASE_HEALTH - (m - 1.0) * 10.0 * HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0)
+
 var mobility := 1.0:
 	set(value):
-		mobility = clampf(snappedf(value,0.1),0.7,1.3)
+		mobility = snap_mobility(value)
 
 func get_max_health() -> float:
-	return clampf(roundf(BASE_HEALTH - (mobility - 1.0) * 10.0 * HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0)
+	return health_for_mobility(mobility)
 
 var gravity: float = 23.0
 # Warframe Aim Glide: exact 3.0s base duration (6.0s Wall Latch on shared hangtime pool).

@@ -8,15 +8,7 @@ var layout: Layout
 func build(solver, plan: Layout) -> void:
 	pool = solver
 	layout = plan
-	pool.pos.clear(); pool.prev.clear(); pool.vel.clear(); pool.rest_local.clear()
-	pool.inv_mass.clear(); pool.bone_idx.clear(); pool.anchor_bone.clear(); pool.anchor_pin.clear()
-	pool.pin_floor_clamp.clear(); pool.floor_clear.clear()
-	pool.shape_stiff.clear(); pool.part_radius.clear(); pool.drag_coef.clear(); pool.collide_mask.clear(); pool.group_tag.clear()
-	pool.tip_factor.clear(); pool.phase_seed.clear()
-	pool.edge_a.clear(); pool.edge_b.clear(); pool.edge_len.clear(); pool.edge_comp.clear(); pool.edge_base.clear(); pool.edge_lambda.clear(); pool._struct_edges.clear()
-	pool.strands.clear(); pool.sheets.clear()
-	pool.strand_prev_rot.clear(); pool.sheet_prev_rot.clear()
-	pool._hair_free_idx.clear(); pool._coat_l_free_idx.clear(); pool._coat_r_free_idx.clear(); pool._back_sheet_free_idx.clear(); pool._outer_skirt_clear_idx.clear()
+	pool.clear_topology()
 
 	for link in plan.chains:
 		var kind: int = link.kind
@@ -30,27 +22,7 @@ func build(solver, plan: Layout) -> void:
 	for sh in plan.xpbd_sheets:
 		_add_sheet(sh.first,sh.cols,sh.rows,sh.base,sh.get("pin_bones",[]),sh.kind,sh.get("drag_mul",1.0))
 
-	var n: int = pool.pos.size()
-	pool._goals.resize(n)
-	pool._aero_extra.resize(n)
-	pool.edge_lambda.resize(pool.edge_a.size())
-	pool._edge_target.resize(pool.edge_a.size())
-	pool._edge_alpha.resize(pool.edge_a.size())
-	pool.strand_prev_rot.resize(n)
-	pool.sheet_prev_rot.resize(n)
-
-	var longest := 0
-	pool._hair_roots.clear()
-	pool._hair_bases.clear()
-	pool._hair_rest.clear()
-	for strand in pool.strands:
-		longest = maxi(longest,strand.count)
-		if strand.kind == Layout.HAIR:
-			pool._hair_roots.append(strand.first_p)
-			pool._hair_bases.append(strand.base_bone)
-			pool._hair_rest.append(strand.rest_dirs[0])
-	pool._hair_dirs.resize(pool._hair_roots.size())
-	pool._wp.resize(longest)
+	pool.finalize_topology()
 
 func _add_particle(b_idx: int,rest_p: Vector3,im: float,anch: int,a_pin: Vector3,p_clamp: int,f_clr: float,stiff: float,rad: float,drg: float,cmask: int,gtag: int,tip_f := 0.0,p_seed := 0.0) -> int:
 	var idx: int = pool.pos.size()
@@ -83,7 +55,7 @@ func _add_edge(a: int,b: int,comp: float,base_b: int) -> void:
 	pool.edge_comp.append(comp)
 	pool.edge_base.append(base_b)
 	if comp<0.0001:
-		pool._struct_edges.append(ei)
+		pool.register_struct_edge(ei)
 
 func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b: int,drag_mul: float) -> void:
 	if count<2: return
@@ -122,9 +94,9 @@ func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b
 		var f_clr := (0.042 if (kind==Layout.SASH and layout.wide_drape) else 0.024)
 		var pid := _add_particle(bi,rp,im,goal_anch,rp,p_clamp,f_clr,stiff,rad,base_drag*s_drag_var*(0.76+0.68*f),p_mask,gtag,f,s_phase)
 		if kind==Layout.HAIR and j>=2:
-			pool._hair_free_idx.append(pid)
+			pool.register_hair_free(pid)
 		elif j>=1 and (kind==Layout.MANTLE or (kind==Layout.SASH and goal_anch<=2)) and layout.grid>=0:
-			pool._outer_skirt_clear_idx.append(pid)
+			pool.register_outer_skirt_clear(pid)
 		var next_rp := layout.pivots[bi+1] if j<count-1 else (rp+(rp-layout.pivots[bi-1]))
 		var delta := next_rp-rp
 		var dir := delta.normalized()
@@ -172,11 +144,7 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 			var f_clr := (0.048 if (is_bustle and r>=2) else (0.036 if r>=rows-2 else 0.026))
 			var pid := _add_particle(bi,rp,im,anch,rp,1,f_clr,stiff,0.018,1.42*drag_mul*(0.72+0.82*f),cmask,gtag,f,col_phase)
 			if r>=1:
-				if gtag==2: pool._coat_l_free_idx.append(pid)
-				elif gtag==3: pool._coat_r_free_idx.append(pid)
-				pool._back_sheet_free_idx.append(pid)
-				if (is_outer or base_b==1) and layout.grid>=0:
-					pool._outer_skirt_clear_idx.append(pid)
+				pool.register_sheet_free(gtag, pid, (is_outer or base_b==1) and layout.grid>=0)
 	# True XPBD compliance: firm weft width (0.000035), crisp shear (0.00018), vertical & horizontal bend!
 	for r in rows:
 		for c in cols:

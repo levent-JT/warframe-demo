@@ -180,21 +180,19 @@ func _advance_bullet_jump(index: int, dt: float) -> void:
 	streaks.set_instance_shader_parameter("fx_gold_mix", 0.30)
 
 
-func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float = 1.0, slash_alpha: float = 0.92) -> void:
 	if _slash_pool.is_empty():
 		return
 	var index := _slashes_active.acquire()
 	var slot := _slash_pool[index]
 	var node: MeshInstance3D = slot["node"]
 	var mat: ShaderMaterial = slot["mat"]
-	var is_butt := kind.begins_with("BUTT_")
-	var base_kind := kind.substr(5) if is_butt else kind
 	var tilt := Basis.IDENTITY
 	var flip := 1.0
 	var sc := Vector3(1.12, 1.0, 1.12)
 	var dur := 0.22
 	var spin_r := 0.0
-	match base_kind:
+	match kind:
 		"MELEE_1":
 			tilt = Basis.from_euler(Vector3(0.18, 0.0, -0.48))
 		"MELEE_2":
@@ -220,8 +218,9 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -
 			tilt = Basis.from_euler(Vector3(0.0, 0.0, 0.22))
 			sc = Vector3(1.32, 1.0, 1.85)
 			dur = 0.28
-	if is_butt:
-		sc *= Vector3(0.52, 0.72, 0.52)
+	var s_xz := maxf(0.2, slash_scale)
+	sc *= Vector3(s_xz, lerpf(0.72, 1.0, clampf(s_xz, 0.0, 1.0)), s_xz)
+	if s_xz < 0.75:
 		dur *= 1.15
 	node.transform = Transform3D(basis * tilt, pos)
 	node.scale = sc * 0.85
@@ -229,12 +228,12 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -
 	mat.set_shader_parameter("slash_color", Color(color.r, color.g, color.b, 1.0))
 	mat.set_shader_parameter("flip_dir", flip)
 	mat.set_shader_parameter("slash_progress", 0.0)
-	mat.set_shader_parameter("slash_alpha", 0.58 if is_butt else 0.92)
+	mat.set_shader_parameter("slash_alpha", slash_alpha)
 	_slashes_active.life[index] = dur
 	_slashes_active.duration[index] = dur
 	slot["base_scale"] = sc
 	slot["spin_rate"] = spin_r
-	slot["peak_alpha"] = 0.62 if is_butt else 0.95
+	slot["peak_alpha"] = slash_alpha
 
 func spawn_ring(pos: Vector3, axis: Vector3, is_crimson: bool, duration: float, max_scale: float) -> void:
 	var index := _rings_active.acquire()

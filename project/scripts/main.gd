@@ -137,8 +137,8 @@ func load_arena(id: int) -> void:
 	_feedback.bind_world(world)
 	Quality.apply_world(quality, world)
 	_showcase.sync_arena_sun(world)
-	_apply_loadout(loadouts.active_index, id > 0, true)
-	if id > 0:
+	_apply_loadout(loadouts.active_index, Maps.restricts_loadout(id), true)
+	if Maps.is_arena(id):
 		session = Round.new()
 		world.add_child(session)
 		session.setup(world, player, world.arena.grid, sys_font)
@@ -147,9 +147,10 @@ func load_arena(id: int) -> void:
 		session.player_respawned.connect(_on_player_respawned)
 	var large_map := world.arena != null and world.arena.is_large_world
 	player.camera.far = 1400.0 if large_map else 360.0
-	player.spawn_pos = world.arena.spawns[0] if (id > 0 and world.arena and not world.arena.spawns.is_empty()) else Vector3(0, 0.08, 16)
+	var default_sp: Vector3 = Maps.get_spec(id).get("default_spawn", Vector3(0, 0.08, 16)) as Vector3
+	player.spawn_pos = world.arena.spawns[0] if (Maps.is_arena(id) and world.arena and not world.arena.spawns.is_empty()) else default_sp
 	player.reset_position()
-	if id > 0 and world.arena:
+	if Maps.is_arena(id) and world.arena:
 		player.yaw = world.arena.spawn_yaw
 	player.pitch = -0.11
 	player.snap_camera()
@@ -209,7 +210,14 @@ func _connect_signals() -> void:
 		_enter_menu_mode(true)
 	)
 	hud.close_settings_requested.connect(_close_settings)
-	hud.settings_changed.connect(_queue_save)
+	hud.settings_changed.connect(func():
+		loadouts.sync_live_tuning(config)
+		if session:
+			var next_max := config.get_max_health()
+			session.max_hp = next_max
+			session.hp = minf(session.hp, next_max)
+		_queue_save()
+	)
 	hud.audio_changed.connect(func():
 		audio.apply_volumes(config.master_volume, config.sfx_volume, config.muted)
 	)
@@ -219,6 +227,9 @@ func _connect_signals() -> void:
 	)
 	hud.optic_1x_changed.connect(func(optic_id: String):
 		config.optic_1x = optic_id
+		WeaponSpecs.optic_1x = WeaponSpecs.Skins.validate_optic_1x(optic_id)
+		loadouts.sync_live_tuning(config)
+		player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
 		keybinds.save_all(config, loadouts)
 	)
 	hud.loadout_preview.connect(_preview_loadout)
@@ -226,7 +237,7 @@ func _connect_signals() -> void:
 		keybinds.save_all(config, loadouts)
 	)
 	hud.loadout_equipped.connect(func(slot_idx: int, _data: Dictionary):
-		var in_arena := world != null and world.map_id > 0
+		var in_arena := world != null and Maps.restricts_loadout(world.map_id)
 		_apply_loadout(slot_idx, in_arena, true)
 		keybinds.save_all(config, loadouts)
 	)
@@ -270,7 +281,7 @@ func _enter_play_mode() -> void:
 	if session and session.winner >= 0:
 		load_arena(world.map_id)
 	var fresh_start := session == null or session.seconds <= 0.0
-	_apply_loadout(loadouts.active_index, world != null and world.map_id > 0, fresh_start)
+	_apply_loadout(loadouts.active_index, world != null and Maps.restricts_loadout(world.map_id), fresh_start)
 	if session and fresh_start:
 		session.max_hp = config.get_max_health()
 		session.hp = session.max_hp
@@ -351,7 +362,8 @@ func _process(dt: float) -> void:
 		hud.is_showcase_spinning(), hud.is_studio_backdrop(),
 		player, get_viewport().get_visible_rect().size.y, world
 	)
-	vm_camera.global_transform = player.camera.global_transform
+	if not player.cam_rig.third_person:
+		vm_camera.global_transform = player.camera.global_transform
 	if session:
 		var dead_now := session.respawn > 0.0 or session.awaiting_respawn_confirm
 		player.avatar.visible = player.avatar.visible and not dead_now

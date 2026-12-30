@@ -83,8 +83,8 @@ func _slam(point: Vector3) -> void:
 func _preview(visible: bool,point: Vector3) -> void:
 	if world: world.set_slam_preview(visible,point)
 
-func _melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
-	if world: world.spawn_melee_slash(pos, basis, kind, color)
+func _melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float = 1.0, slash_alpha: float = 0.92) -> void:
+	if world: world.spawn_melee_slash(pos, basis, kind, color, slash_scale, slash_alpha)
 
 func _wall_attack(pos: Vector3, dir: Vector3) -> void:
 	if world: world.spawn_wall_attack_burst(pos, dir)

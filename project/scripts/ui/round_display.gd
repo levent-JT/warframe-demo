@@ -28,23 +28,27 @@ func _draw() -> void:
 	if overlay:
 		if not has_session or session.seconds<=0:
 			return
+		var count: int = session.scores.size()
+		var order: Array[int] = []
+		order.resize(count)
+		for idx: int in count:
+			order[idx] = idx
+		order.sort_custom(func(a: int, b: int) -> bool: return session.scores[a] > session.scores[b])
 		var x := size.x-390
-		draw_rect(Rect2(x,92,348,365),ink)
-		_text("本局得分",x,138,21,cyan,348)
-		var order := [0,1,2,3,4,5]
-		order.sort_custom(func(a,b):return session.scores[a]>session.scores[b])
-		for i in 6:
+		draw_rect(Rect2(x, 92, 348, 95 + count * 45), ink)
+		_text("本局得分", x, 138, 21, cyan, 348)
+		for i: int in count:
 			var slot: int = order[i]
 			var tint := Color.WHITE if slot else cyan
-			_text("%02d     %s" % [i+1,session.NAMES[slot]],x,190+i*45,18,tint,186)
-			_text(str(session.scores[slot]),x+210,190+i*45,19,tint,112)
+			_text("%02d     %s" % [i + 1, session.NAMES[slot]], x, 190 + i * 45, 18, tint, 186)
+			_text(str(session.scores[slot]), x + 210, 190 + i * 45, 19, tint, 112)
 		return
 
 	if has_session:
 		draw_rect(Rect2(mid-175,18,350,42),ink)
 		var lead: int = session.scores.max()
 		_text("你    %02d" % session.scores[0],mid-175,45,17,cyan,105)
-		_text("目标   15",mid-65,45,15,Color.WHITE,130)
+		_text("目标   %d" % session.GOAL,mid-65,45,15,Color.WHITE,130)
 		_text("领先   %02d" % lead,mid+65,45,16,pink,105)
 		if session.feed_time>0:
 			draw_rect(Rect2(mid-100,65,200,32),ink)

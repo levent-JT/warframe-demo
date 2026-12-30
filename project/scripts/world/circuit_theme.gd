@@ -6,13 +6,14 @@ const ZENITHS := ["2b7ae4", "1a74ea"]
 const SKIES := ["79c0ff", "6cc6ff"]
 const HORIZONS := ["eaf5ff", "eaf9ff"]
 
-static func apply(index: int, parent: Node3D, mats: Dictionary) -> void:
+static func apply(index: int, parent: Node3D, mats: Dictionary, theme_key: String = "") -> void:
 	var idx := clampi(index, 0, COLORS.size() - 1)
 	var accent := Color(COLORS[idx])
 	var zenith := Color(ZENITHS[idx])
 	var mid_sky := Color(SKIES[idx])
 	var horizon := Color(HORIZONS[idx])
-	var mondstadt := idx == 1
+	var resolved_theme := theme_key if theme_key != "" else ("mondstadt" if idx == 1 else "range")
+	var mondstadt := resolved_theme == "mondstadt"
 
 	# Hide practice-range lane bounce lights on Mondstadt so walls have no stray hot spots
 	for lane_name: String in ["SlideTunnelBounce", "WallRunBounce"]:

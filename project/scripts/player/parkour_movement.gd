@@ -19,10 +19,14 @@ const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.06
 
 const LedgeMantle = preload("res://scripts/player/ledge_mantle_solver.gd")
+const GroundSolver = preload("res://scripts/player/ground_slide_solver.gd")
+const AirSolver = preload("res://scripts/player/air_control_solver.gd")
 
 var wall := WallParkourSolver.new()
 var maneuvers := ParkourManeuvers.new()
 var mantle := LedgeMantle.new()
+var ground_solver := GroundSolver.new()
+var air_solver := AirSolver.new()
 
 var _body: CharacterBody3D
 var _stand := PhysicsShapeQueryParameters3D.new()
@@ -50,10 +54,6 @@ var air_roll_available: bool = true
 var air_slide_boost_available: bool = true
 var aim_glide_energy: float = 1.0
 
-var _jump_kick_cooldown: float = 0.0
-var _slide_elapsed: float = 0.0
-var _slide_exhausted: bool = false
-var _step_accum: float = 0.0
 var _was_grounded: bool = false
 var _settle := 0.0
 var _pre_land_vy: float = 0.0
@@ -152,10 +152,8 @@ func setup(
 
 func reset() -> void:
 	_settle = 0.0
-	_jump_kick_cooldown = 0.0
-	_slide_elapsed = 0.0
-	_slide_exhausted = false
-	_step_accum = 0.0
+	ground_solver.reset()
+	air_solver.reset()
 	locomotion = "IDLE"
 	bullet_jump_available = true
 	double_jump_available = true
@@ -174,8 +172,8 @@ func get_horizontal_speed() -> float:
 	return Vector2(_body.velocity.x, _body.velocity.z).length()
 
 func tick_cooldowns(dt: float) -> void:
-	_settle = maxf(0.0,_settle-dt)
-	_jump_kick_cooldown = maxf(0.0, _jump_kick_cooldown - dt)
+	_settle = maxf(0.0, _settle - dt)
+	air_solver.tick_cooldown(dt)
 	wall.tick_cooldowns(dt)
 	maneuvers.tick_cooldowns(dt)
 	mantle.tick_cooldowns(dt)
@@ -212,16 +210,18 @@ func update_capsule_stance(crouch_held: bool) -> void:
 	var low_roll := roll_timer > 0.0 and maneuvers.roll_kind != "BACKFLIP"
 	if crouch_held:
 		crouching = true
-	elif crouching and _can_stand_up():
+		_set_capsule_height(CROUCH_HEIGHT)
+		return
+	var needs_stand_check := crouching or current_height < STAND_HEIGHT - 0.005
+	var can_stand := (not needs_stand_check) or _can_stand_up()
+	if crouching and can_stand:
 		crouching = false
-	var wants_low := crouching or low_roll
-	if wants_low:
+	if crouching or low_roll or not can_stand:
+		if not can_stand and not low_roll:
+			crouching = true
 		_set_capsule_height(CROUCH_HEIGHT)
-	elif _can_stand_up():
-		_set_capsule_height(STAND_HEIGHT)
 	else:
-		crouching = true
-		_set_capsule_height(CROUCH_HEIGHT)
+		_set_capsule_height(STAND_HEIGHT)
 
 func _set_capsule_height(h: float) -> void:
 	if absf(current_height - h) < 0.005:
@@ -414,7 +414,7 @@ func execute_locomotion(
 				maneuvers.roll_gliding = true
 				aim_glide_energy = maxf(0.0, aim_glide_energy - dt / _config.aim_glide_duration)
 				wall.wall_latch_energy = aim_glide_energy
-				_apply_aim_glide_vertical(dt)
+				AirSolver.apply_aim_glide_vertical(dt, _body, _config)
 			else:
 				maneuvers.roll_gliding = false
 				var grav_mult := 1.0 if maneuvers.roll_started_grounded else (0.84 if maneuvers.roll_kind == "BACKFLIP" else 0.86)
@@ -464,199 +464,22 @@ func execute_locomotion(
 		locomotion = "MANTLE"
 		mantle.step(dt, wish_dir, crouch_held)
 	elif grounded:
-		_tick_ground_locomotion(dt, wish_dir, crouch_held, aim_held, combat_state)
+		locomotion = ground_solver.tick(
+			dt, _body, _config, _input, maneuvers, _cam_rig, _audio,
+			wish_dir, crouch_held, aim_held, combat_state, locomotion, crouching, _settle
+		)
 	else:
-		_tick_air_locomotion(dt, wish_dir, crouch_held, aim_held, combat_state, jump_kick_cb)
+		ground_solver.clear_slide_exhaustion()
+		var air_res := air_solver.tick(
+			dt, _body, _config, _input, wall, maneuvers, _cam_rig, _cancel_cb,
+			wish_dir, crouch_held, aim_held, combat_state, locomotion,
+			aim_glide_energy, air_slide_boost_available, jump_kick_cb
+		)
+		locomotion = String(air_res["locomotion"])
+		aim_glide_energy = float(air_res["aim_glide_energy"])
+		air_slide_boost_available = bool(air_res["air_slide_boost_available"])
 	if wall.wall_action != "NONE" and locomotion not in ["WALL_HOP", "WALL_LATCH"]:
 		wall.clear_contact()
-
-func _tick_ground_locomotion(dt: float, wish_dir: Vector3, crouch_held: bool, aim_held: bool, combat_state: String) -> void:
-	if not crouch_held:
-		_slide_exhausted = false
-	var h_speed: float = get_horizontal_speed()
-	var sprinting: bool = _input.wants_sprint() and wish_dir.length_squared() > 0.0 and not aim_held
-	var melee_slide_cancel: bool = crouch_held and _input.crouch_tap_timer > 0.0 and combat_state != "NONE" and combat_state != "MELEE_SPIN"
-	# Warframe rule: crouch while walking/sprinting (>= slide_min_speed) slides; once a slide decelerates
-	# below slide_min_speed it settles cleanly into CROUCH until Crouch is released and pressed again!
-	var tap_start_slide: bool = wish_dir.length_squared() > 0.0 and h_speed >= _config.slide_min_speed * 0.85 and _input.crouch_edge_timer > 0.0 and maneuvers.slide_boost_cooldown <= 0.0
-	var slide_eligible: bool = false
-	if locomotion == "SLIDE":
-		if h_speed > _config.slide_min_speed * 0.88:
-			slide_eligible = true
-		else:
-			_slide_exhausted = true
-	elif not _slide_exhausted:
-		slide_eligible = h_speed >= _config.slide_min_speed or (sprinting and h_speed > _config.crouch_speed * 0.95) or tap_start_slide
-
-	if crouch_held and (melee_slide_cancel or slide_eligible):
-		if locomotion != "SLIDE":
-			maneuvers.enter_slide(wish_dir, h_speed, combat_state)
-			_input.consume_crouch_edge()
-			_slide_elapsed = 0.0
-		_slide_elapsed += dt
-		locomotion = "SLIDE"
-		var fn: Vector3 = _body.get_floor_normal()
-		if fn.y < 0.995:
-			var slope_down := Vector3(fn.x, 0.0, fn.z)
-			if slope_down.length_squared() > 0.0001:
-				slope_down = slope_down.normalized()
-				var steep: float = sqrt(maxf(0.0, 1.0 - fn.y * fn.y))
-				_body.velocity.x += slope_down.x * _config.slide_slope_accel * steep * dt
-				_body.velocity.z += slope_down.z * _config.slide_slope_accel * steep * dt
-
-		# Two-phase Warframe slide friction: silky glide burst (0..0.22s), then progressive decay to crouch-walk (~1.2s).
-		var phase_mult := 0.48 if _slide_elapsed < 0.22 else 1.0
-		var flat_s := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
-		var cur_s := flat_s.length()
-		var max_slope_cap := maxf(_config.slide_boost_speed * 1.48, 22.0 * _config.mobility)
-		if cur_s > 0.01:
-			var next_s := maxf(0.0, cur_s * exp(-_config.slide_friction * phase_mult * dt) - _config.slide_floor_drag * phase_mult * dt)
-			next_s = minf(next_s, max_slope_cap)
-			var heading := flat_s / cur_s
-			# Slide WASD input curves trajectory cleanly (and brakes if pulling backward) WITHOUT adding free flat thrust!
-			if wish_dir.length_squared() > 0.0:
-				var align := heading.dot(wish_dir)
-				if align < -0.25:
-					next_s = maxf(0.0, next_s - 10.5 * (-align) * dt)
-				var turn_rate := 2.4 * dt
-				var angle := heading.signed_angle_to(wish_dir, Vector3.UP)
-				heading = heading.rotated(Vector3.UP, clampf(angle, -turn_rate, turn_rate))
-			_body.velocity.x = heading.x * next_s
-			_body.velocity.z = heading.z * next_s
-	else:
-		_slide_elapsed = 0.0
-		var target_speed: float = 0.0
-		if crouching:
-			target_speed = _config.crouch_speed
-			locomotion = "CROUCH"
-		elif sprinting:
-			target_speed = _config.sprint_speed
-			locomotion = "SPRINT"
-		elif wish_dir.length_squared() > 0.0:
-			target_speed = _config.walk_speed * (0.76 if aim_held else 1.0)
-			locomotion = "RUN"
-		else:
-			locomotion = "IDLE"
-
-		_ground_response(dt, wish_dir, target_speed, h_speed)
-
-		# In third person the foot contacts of the rendered gait own this sound.
-		if not _cam_rig.third_person and h_speed > 2.0 and not crouching:
-			_step_accum += h_speed * dt
-			var stride: float = 2.75 if sprinting else 2.25
-			if _step_accum >= stride:
-				_step_accum = 0.0
-				_audio.play("footstep", -10.5 if sprinting else -15.5, 1.08 if sprinting else 0.95, 0.09)
-		else:
-			_step_accum = 1.6
-
-# Separate sideways input from braking. On contact the player can turn at
-# full responsiveness while still carrying momentum along the old heading.
-func _ground_response(dt: float, direction: Vector3, target_speed: float, speed: float) -> void:
-	var flat := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
-	var heading := flat.normalized()
-	var desired := direction * target_speed
-	var alignment := heading.dot(direction)
-	var response := _config.ground_friction if direction.is_zero_approx() else _config.ground_accel
-	var coast := lerpf(response, 4.2, smoothstep(0.0, 0.65, alignment))
-	coast = lerpf(coast, 2.3, smoothstep(0.0, 0.24, _settle))
-	var excess := smoothstep(0.45, 2.5, speed - target_speed)
-	var carry := excess * smoothstep(-0.6, 0.0, alignment)
-	var brake := lerpf(response, coast, carry)
-	var blend := 1.0 - exp(-brake * dt)
-	var next := flat.lerp(desired, blend)
-	if brake < response:
-		var sideways := desired - heading * desired.dot(heading)
-		next += sideways * (1.0 - exp(-response * dt) - blend)
-		next = next.limit_length(maxf(speed, target_speed))
-	_body.velocity.x = next.x
-	_body.velocity.z = next.z
-
-func _apply_aim_glide_vertical(dt: float) -> void:
-	# Warframe signature Aim Glide hover/glide vertical physics:
-	# 1. Excess upward velocity (> 2.6 m/s) damps smoothly into horizontal hover-glide (tap-aim flattens BJ arc!).
-	# 2. Fast falls arrest quickly to controlled slow hover-descent (-1.25 m/s).
-	# 3. Gentle reduced gravity (0.14x) maintains poised hover feel until the 3.0s pool expires.
-	var terminal := -_config.aim_glide_max_fall_speed
-	if _body.velocity.y > _config.aim_glide_upward_soft_cap:
-		_body.velocity.y = lerpf(_body.velocity.y, _config.aim_glide_upward_soft_cap, 1.0 - exp(-_config.aim_glide_upward_damp * dt))
-	elif _body.velocity.y < terminal:
-		_body.velocity.y = lerpf(_body.velocity.y, terminal, 1.0 - exp(-22.0 * dt))
-	else:
-		_body.velocity.y = maxf(terminal, _body.velocity.y - _config.gravity * _config.aim_glide_gravity_scale * dt)
-
-func _tick_air_locomotion(dt: float, wish_dir: Vector3, crouch_held: bool, aim_held: bool, combat_state: String, jump_kick_cb: Callable) -> void:
-	_slide_exhausted = false
-	# Publish takeoff impulse briefly (~0.045s) before Aim Glide or Air Slide blends in seamlessly.
-	var launching_bj := locomotion == "BULLET_JUMP" and maneuvers.bullet_jump_timer > 0.195
-	var pushed_off := (locomotion == "WALL_HOP" and wall.wall_hold_hop_timer == _config.wall_hop_interval) or launching_bj
-	var aim_gliding: bool = aim_held and aim_glide_energy > 0.0 and not pushed_off
-	var in_bj_launch := locomotion == "BULLET_JUMP" and maneuvers.bullet_jump_timer > 0.0
-	var air_sliding: bool = crouch_held and not in_bj_launch and not pushed_off
-	if aim_gliding:
-		maneuvers.bullet_jump_timer = 0.0
-		# Warframe Aim Glide Melee Synergy: aerial melee swings (Air Slash / Spin / Wall Attack)
-		# execute seamlessly WHILE hovering in Aim Glide — never force-cancel aerial melee!
-		if combat_state != "NONE" and combat_state not in ["MELEE_AIR", "MELEE_AIR_2", "MELEE_SPIN", "MELEE_WALL"]:
-			_cancel_cb.call("AIM GLIDE")
-		# Warframe Glide-Slide: tapping Crouch during Aim Glide fires the forward Air-Slide burst!
-		if crouch_held and _input.crouch_edge_timer > 0.0 and air_slide_boost_available:
-			if maneuvers.enter_air_slide(wish_dir, get_horizontal_speed(), combat_state, true):
-				air_slide_boost_available = false
-			_input.consume_crouch_edge()
-		locomotion = "AIM_GLIDE"
-		aim_glide_energy = maxf(0.0, aim_glide_energy - dt / _config.aim_glide_duration)
-		wall.wall_latch_energy = aim_glide_energy
-		_apply_aim_glide_vertical(dt)
-	else:
-		_body.velocity.y -= _config.gravity * dt
-		if locomotion == "AIM_GLIDE" or locomotion == "WALL_LATCH":
-			locomotion = "AIR"
-		if locomotion == "BULLET_JUMP" and bullet_jump_timer <= 0.0:
-			locomotion = "AIR"
-		if locomotion == "WALL_HOP":
-			if wall.wall_action == "NONE":
-				locomotion = "AIR"
-			else:
-				wish_dir = wall.guide_dash(dt, wish_dir)
-		if air_sliding:
-			if locomotion != "AIR_SLIDE":
-				if maneuvers.enter_air_slide(wish_dir, get_horizontal_speed(), combat_state, air_slide_boost_available):
-					air_slide_boost_available = false
-				_input.consume_crouch_edge()
-			locomotion = "AIR_SLIDE"
-		elif locomotion not in ["BULLET_JUMP", "DOUBLE_JUMP", "WALL_HOP"]:
-			locomotion = "AIR"
-
-	# Warframe Air Slide / Jump-Kick hitbox check (flying kick knocks back bots in your path!)
-	if crouch_held and get_horizontal_speed() > 7.0 and _jump_kick_cooldown <= 0.0 and jump_kick_cb.is_valid():
-		if int(jump_kick_cb.call(_body.global_position + Vector3(0.0, 0.7, 0.0), _cam_rig.get_horizontal_forward())) > 0:
-			_jump_kick_cooldown = 0.40
-
-	var drag: float = _config.air_drag * (0.24 if aim_gliding else (0.55 if locomotion == "AIR_SLIDE" else 1.0))
-	var df: float = maxf(0.0, 1.0 - drag * dt)
-	_body.velocity.x *= df
-	_body.velocity.z *= df
-
-	if wish_dir.length_squared() > 0.0:
-		var flat := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
-		var cur_h: float = flat.length()
-		var braking_in_glide := aim_gliding and cur_h > 2.5 and flat.normalized().dot(wish_dir) < 0.35
-		# Warframe Aim Glide allows crisp air-braking and sharp corner corrections when pulling against momentum!
-		var steer: float = _config.air_control_accel * (2.35 if braking_in_glide else (1.55 if aim_gliding else 1.0))
-		var nx: float = _body.velocity.x + wish_dir.x * steer * dt
-		var nz: float = _body.velocity.z + wish_dir.z * steer * dt
-		var nh: float = Vector2(nx, nz).length()
-		var cap: float = maxf(cur_h, _config.sprint_speed * 0.96)
-		# Directional control stays live even while a boost is rotating, except during intentional aim-glide air braking.
-		var floor_speed := cur_h if (maneuvers.steering() and not braking_in_glide) else 0.0
-		if (nh > cap or nh < floor_speed) and nh > 0.0001:
-			var s: float = clampf(nh, floor_speed, cap) / nh
-			_body.velocity.x = nx * s
-			_body.velocity.z = nz * s
-		else:
-			_body.velocity.x = nx
-			_body.velocity.z = nz
 
 func begin_move_and_slide() -> void:
 	_was_grounded = _body.is_on_floor()

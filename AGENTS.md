@@ -31,7 +31,9 @@
 
 ## 2. 项目定位、运行环境与核心手感基准
 
-- **目标定位**：Warframe Parkour 2.0 机动体系（滑铲、子弹跳、二段跳、空中翻滚、空中瞄准滑翔、蹬墙跳/贴墙吸附、近战连斩/旋风斩/下砸及随时打断）结合干净明快的现代化竞技场画风（参考 THE FINALS / Fortnite）与二次元高精角色。目标运行平台为高帧率 Windows x64 桌面端（9800X3D + RTX 5080）。
+- **目标定位**：Warframe Parkour 2.0 机动体系（滑铲、子弹跳、二段跳、空中翻滚、空中瞄准滑翔、蹬墙跳/贴墙吸附、近战连斩/旋风斩/下砸及随时打断）结合干净明快的现代化竞技场画风（参考 THE FINALS / Fortnite）与二次元高精角色。
+  - **客户端算力基准与零视觉降级红线**：目标客户端运行平台为高帧率 Windows x64 桌面端（**9800X3D + RTX 5080**），性能充裕；**严禁为省开销擅自降级任何角色/布料/贴图/阴影/着色器视觉表现**（如降 240 Hz XPBD、减发丝/描边/高光、降画质超采等），仅允许在视觉 100% 等价的前提下做纯代码设计级优化与解耦。
+  - **云端联机架构设计根基（32-tick 权威服务器）**：后续联机版默认部署在 **Linux 云端权威服务器，固定仿真频率 `32 tick/s`（`31.25 ms/tick`），单局上限 `12` 人，大尺度地图、纯枪战 + 跑酷无复杂英雄技能**。一切核心移动、输入采样、命中/血盾状态与对局规则的模块边界，均需面向「客户端 120 Hz 本地预测/渲染表现 ↔ 云端 32-tick 权威仿真与状态回滚对账」进行解耦（见 §3.2）。
 - **远程仓库**：`https://github.com/levent-JT/warframe-demo`（分支 `main`）。
 - **引擎与渲染**：
   - Godot **4.4.1 Stable**（Windows x64 便携包内置），渲染后端 **`forward_plus`（Vulkan 1.4）**，主场景 `res://scenes/main.tscn`。
@@ -69,21 +71,23 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 12 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 27 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 136 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 149 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
-      ├─ core/       (parkour_config, keybind_manager, loadout_manager, tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
+      ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
+      │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
       │  └─ audio/   (audio_synth, tactical_sound_bank)
       ├─ presentation/ (capture_director, showcase_camera_controller)
-      ├─ player/     (player_controller, parkour_movement, parkour_maneuvers, wall_parkour_solver, ledge_mantle_solver,
-      │               player_camera_rig, player_input_buffer, weapon_combat, bow_charge_controller, smart_lock_scanner,
-      │               ballistics_solver, melee_combat, combat_feedback)
-      ├─ characters/ (roster, avatar_layout, body_plan, playable_avatar, character_registry, character_visual_rig,
-      │               avatar_material_library, fitting_stage, runner_rig, runner_ik, runner_pose_buffer,
+      ├─ player/     (player_controller, player_input_buffer, player_input_frame, action_cancel_policy,
+      │               parkour_movement, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
+      │               ledge_mantle_solver, player_camera_rig, weapon_combat, loadout_inventory, bow_charge_controller,
+      │               smart_lock_scanner, ballistics_solver, melee_combat, combat_feedback)
+      ├─ characters/ (roster, avatar_layout, body_plan, playable_avatar, avatar_shader_driver, character_registry,
+      │               character_visual_rig, avatar_material_library, fitting_stage, runner_rig, runner_ik, runner_pose_buffer,
       │               parkour_pose, ground_stride, character_animator, character_fx,
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
       │  ├─ cloth/   (cloth_collision, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_weapon_pose, runner_lower_body, runner_showcase)
+      │  ├─ rig/     (runner_facing, runner_pose_solver, runner_weapon_pose, melee_pose_library, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_model_factory, weapon_materials, weapon_animator,
@@ -147,18 +151,24 @@ wargame/
 为支撑后续持续扩容（更多武器/涂装/配件、更多角色与地图、在线联机模式与更多玩法设置），任何新功能必须遵守以下架构边界，防止文件膨胀与耦合爆炸：
 
 1. **单一真源注册表（禁止跨模块硬编码 ID 分支）**
-   - **武器与皮肤**：新增武器或涂装只在 `weapons/definitions/`、`weapons/geometry/` 与 `WeaponSpecs` 登记能力标志（`has_death_knell`、`is_heavy_caliber`、`is_bow`、`is_smart_aim`、`scope_style`、`get_weapon_skin(id)`/`set_weapon_skin(id, skin)`）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
+   - **武器与皮肤**：新增武器、近战武器或涂装只在 `weapons/definitions/`（`standard_weapons`、`special_weapons`、`melee_weapons`、`weapon_skins`）、`weapons/geometry/` 与 `WeaponSpecs` 登记完整数据标量与能力标志（严禁在 `melee_combat.gd`/`mobility_effects.gd` 中硬编码武器类型特判或字符串前缀编码）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
+   - **地图注册表（`CircuitMaps.MAP_SPECS`）**：每张地图通过 `MapSpec` 统一声明 `id`、`tag`、`name`、`menu_label`、`tip`、`theme`、`has_match`、`restrict_loadout`、`default_spawn` 与 `layout_key`。`main.gd`、`WorldBuilder`、`CircuitTheme`、`OfflineMapPanel` 一律查询 `MapSpec`，严禁散落 `map_id == 0` / `idx == 1` / `== "MONDSTADT"` 二元特判。
    - **角色元数据**：`Roster` 是角色显示名、副标题、主题色与展示棚构图参数（`Roster.showcase_profile(id)`）的唯一真源；新增角色不得修改 `main.gd` 或 `start_overlay.gd`。
    - **皮肤多武器通用化**：`WeaponSpecs.weapon_skins` 按 `gun_id -> skin_id` 字典统一管理全部主副武器当前涂装，渲染与 1P/3P 模型工厂统一通过 `WeaponSkins.get_skin_descriptor(gun_id, skin_id)` 驱动，新增任意枪械皮肤零耦合接入。
 
-2. **高内聚单职责拆分（严控核心协调器体积）**
-   - **战斗子机制独立**：特殊射击机制从 `weapon_combat.gd` 抽离为可复用状态机——蓄力类由 `player/bow_charge_controller.gd` 管理，视野自瞄扫描由 `player/smart_lock_scanner.gd` 管理，便于未来新增蓄力步枪、锁定导弹等机制直接复用。
-   - **对局规则与 AI 分离（面向在线模式解耦）**：`world/offline_round.gd` 仅负责计分、玩家护盾/生命、死亡与复活确认协议；电脑对手目标选择、A* 寻路、高程贴地与射击逻辑抽离至 `world/rival_ai_controller.gd`。未来接入 `OnlineRound` 时可直接复用同一套 HUD、`RoundDisplay` 与 `RespawnOverlay` 契约。
-   - **展示镜头与主入口解耦**：`main.gd` 仅负责应用生命周期、场景切换与顶层信号路由；展示棚相机插值、缩放与光照联动抽离至 `presentation/showcase_camera_controller.gd`。
-   - **UI 分层与共享样式**：配置中心 `tuning_panel.gd` 仅做 4 页签容器，各页拆入 `ui/settings/`（`graphics_settings_page` / `sensitivity_settings_page` / `audio_settings_page` / `keybinds_settings_page`）；离线地图选择拆入 `ui/offline_map_panel.gd`；全部菜单按钮与卡片样式统一沉淀在 `HudStyles`，禁止跨面板复制样式函数。
+2. **高内聚单职责拆分与文件体量上限（防止巨型文件拖垮协作）**
+   - **文件体量红线**：新增或迭代 GDScript 应保持单一职责，**软上限 `~350` 行、硬警戒线 `500` 行**；达到警戒线时优先按职责抽离独立子模块，禁止向现有协调器不断堆叠分支。新增 helper 类一律通过 `const X = preload("res://...")` 显式引入，不依赖编辑器生成的 `global_script_class_cache.cfg`，确保仓库克隆后双击即玩零失败。
+   - **32-tick 权威云服边界（联机设计根基）**：
+     - 输入包契约：`player/player_input_frame.gd`（`PlayerInputFrame`，含 `tick`、`move_axes`、`yaw/pitch`、按键位掩码、`weapon_slot` 与序列化接口）作为客户端 120 Hz 预测与未来云端 32-tick 权威仿真的统一指令边界；
+     - 统一战斗血盾组件：`core/health_shield_component.gd`（`HealthShieldComponent`）是玩家、AI 对手、训练靶子与未来远端联机角色的唯一生命/护盾/减伤/延迟回盾计算真源，禁止在各实体重复复制血盾公式；`ArenaRival` 通过 `eliminated` 信号与对局解耦，严禁 `get_parent()` 向上穿透；
+     - 配置持久化与内存状态解耦：`core/settings_store.gd` 专职 JSON 磁盘读写；`ParkourConfig` 负责机动/血量公式单真源，`LoadoutManager.sync_live_tuning()` 保证配置页改动实时同步至当前激活配装槽，不发生切回游戏静默回滚。
+   - **核心模块职责拆解**：
+     - 玩家移动与战斗：`parkour_movement.gd` 委托 `ground_slide_solver.gd`（地面滑铲与动量响应）与 `air_control_solver.gd`（Aim Glide 悬空与空控）；`player_controller.gd` 委托 `action_cancel_policy.gd`（全动作打断策略）；`weapon_combat.gd` 委托 `loadout_inventory.gd`（槽位/弹匣管理）、`bow_charge_controller.gd` 与 `smart_lock_scanner.gd`；
+     - 第三人称骨架与角色表现：`runner_rig.gd` 委托 `rig/runner_facing.gd`（3P 自由奔跑面向）、`rig/runner_pose_solver.gd`（躯干/骨盆/头部程序化姿态）与 `rig/melee_pose_library.gd`（按风格扩展的近战/枪托 3P 动作）；`playable_avatar.gd` 委托 `avatar_shader_driver.gd`（GPU 微颤、16 槽防穿插端点与面部表情驱动）；
+     - 对局与 UI：`world/offline_round.gd`（动态人数计分板与玩家复活协议）↔ `world/rival_ai_controller.gd`（AI 寻路与射击，显式注入 `TacticalAudio`）；`presentation/showcase_camera_controller.gd`；`ui/offline_map_panel.gd` 与 `ui/settings/` 4 个独立配置页。
 
-3. **禁止跨模块访问私有成员（`._*`）**
-   - 外部调用方严禁访问 `hud._start_overlay.*`、`bot._body_col` 等下划线私有字段，一律通过明确公开方法通信（如 `hud.is_showcase_spinning()`、`hud.is_studio_backdrop()`、`TargetBot.get_aim_point()`），防止内部结构调整触发级联崩溃。
+3. **禁止跨模块访问私有成员（`._*`）与上行树穿透**
+   - 外部调用方严禁访问 `hud._start_overlay.*`、`bot._body_col`、`pool._*`、`xpbd._gust_timer`、`_stride._rapid` 或 `get_parent().world` 等私有字段与隐式树结构，一律通过明确公开方法/信号通信（如 `xpbd.apply_gust()` / `xpbd.clear_topology()` / `stride.carry_ankles_for_yaw()` / `rival.eliminated` / `TargetBot.get_aim_point()`），防止内部重构触发级联崩溃。
 
 ---
 
@@ -289,4 +299,6 @@ try {
 | **防耦合架构重构** | 新增 `AGENTS.md` §3.2 架构解耦红线，全仓消灭跨模块武器/角色硬编码分支与私有成员直访（`hud._start_overlay.*`/`bot._body_col`）；落地多武器通用皮肤描述表（`WeaponSpecs.weapon_skins` + `WeaponSkins.get_skin_descriptor` + `ViewmodelRig.set_weapon_skin`）与 `Roster.showcase_profile` 单真源；抽离 `BowChargeController`、`SmartLockScanner`、`ShowcaseCameraController`、`RivalAiController`、`OfflineMapPanel` 与 `ui/settings/` 4 个独立配置页，统一 `HudStyles` 菜单样式原语，核心协调器体积下降 28%–74% |
 | **Warframe 跑酷 2.0 1:1 复刻** | 完整补齐后空翻（地面右键+S/空中S+翻滚带真实 0.48 m 离地弧线与第三人称展体动作）、侧翻、空中 Aim Glide 3.0s 悬空缓降（平滑抑制上升初速、支持换弹滑翔、Glide-Roll 及与 6.0s 贴墙吸附共享滞空池）、翻滚 0s 地面无缝连滚 + 每滞空段限 1 次 + 75% 减伤、子弹跳 0.45s 内置 CD 与空中跳共享池、20 m/s 重落地硬直与无伤取消、0.50s 滑铲加速 CD 与 HUD 实时滞空条（37/37 120 Hz 无头测试全过） |
 | **全 7 名非标杆角色精修至刻晴/阿哈水准** | ① 彻底修复 6 名官方扩展角色（芙宁娜、雷电将军、胡桃、流萤、卡芙卡、黄泉）此前 100% 顶点误绑 `2:Head` 僵直雕像缺陷，逐一重构定制解耦骨骼与布料拓扑（芙宁娜/胡桃/雷电将军/黄泉 `2×6` 双燕尾布片、雷电将军中央统一 7 节麻花辫 `Braid` + 发带同步 + 鬓发、流萤胸骨锚定 `2×5` 蝶翼后摆 + 独立百褶裙推离、卡芙卡 `5×5` 25 关节披肩大衣内外层统一布片），全量重算 15 肢体平滑蒙皮 + 8 握把/扳机指骨 + `CUSTOM1` GPU 防穿插权重 + `boot_support`/`head_support`（保留全部官方 PMX 眨眼向量）；② 纠正旧版通用 `face_sdf.png` 水平极性反转与鼻子偏移问题，基于各角色真实 3D `Face0` 网格逐一烘焙 512×512 3D 对称校准 Face SDF；③ 升级 `official_toon.gdshader` 与 `official_material_builder.gd` 至 Gen-3 肖像级水准（额头刘海投影、鼻尖微影、唇彩高光、各角色专属宝石瞳辉与角膜反光、发冠至发梢渐变、丝绒/绸缎菲涅尔光泽、选择性元素微光与大衣内衬无重影描边）；④ 同步精修纳西妲（新增 `head_support` 冠部防穿地凸包、专属展示站姿、肖像面部细节与四叶草碧瞳增强、内衬赛璐璐着色）；全 9 角色通过 `verify_topology.gd`（0 裂缝/0 翻面）与 `verify_cloth.gd`（全 6 帧率 0 失败、`0.0000 mm` 静置漂移、`0.0000 mm` 布片解耦） |
-| **双图精简与 1.65M 面高清蒙德城完整复原（当前 `main`）** | ① 删除全部 10 张旧程序化竞技场地图（`corona`–`nexus`）及废弃 `circuit_stadium`/`circuit_navigation`/`circuit_layout_base`，收敛为 **`00 训练场（靶场）`** + **`01 蒙德城`** 双地图架构并精简 `OfflineMapPanel` 与 `CircuitTheme`；② 彻底淘汰旧版 10,277 面远景 HLOD 蒙德城（292 KB + 单张 1K 图集），接入官方全细节 **1,649,383 三角面** 高清蒙德城 PMX 资产，重烘焙为 **8 分区视锥裁剪实心建筑块**（`99.990%` Godot CW 朝外法线、C++ `create_trimesh_shape()` 精确碰撞）+ **4 非实心植被/花坛/旗帜/喷泉水体带** + **7 座官方实时旋转风车**（3 座巨型风车 + 4 座城墙塔楼风车）+ **49 张原版 2K/1K 官方 VRAM BC7/BC5 贴图**（WebP 仅 4.67 MB，含官方 `walltrouble_n` 法线与天空岛 `Area_Celestia_SkyIsland`）；③ 新建 `mondstadt_hd.gdshader`（8 类材质物理分型、窗户玻璃高光与路灯微发光）、`mondstadt_foliage.gdshader`（双面 Alpha Scissor、微风摇曳与逆光透射）、`mondstadt_fountain_water.gdshader`（喷泉/风神像水池动态波纹），挖空 `mondstadt_vista.res` 中央旧山包并无缝对接正门果酒湖石桥；④ 基于真实 3D 物理射线烘焙 `mondstadt_nav.res`（3,537 连通多高程格 `-0.03..33.46 m`，8 标志性出生点 `28/28` 互通、全出生点贴地误差 `0.080 m`） |
+| **双图精简与 1.65M 面高清蒙德城完整复原** | ① 删除全部 10 张旧程序化竞技场地图（`corona`–`nexus`）及废弃 `circuit_stadium`/`circuit_navigation`/`circuit_layout_base`，收敛为 **`00 训练场（靶场）`** + **`01 蒙德城`** 双地图架构并精简 `OfflineMapPanel` 与 `CircuitTheme`；② 彻底淘汰旧版 10,277 面远景 HLOD 蒙德城（292 KB + 单张 1K 图集），接入官方全细节 **1,649,383 三角面** 高清蒙德城 PMX 资产，重烘焙为 **8 分区视锥裁剪实心建筑块**（`99.990%` Godot CW 朝外法线、C++ `create_trimesh_shape()` 精确碰撞）+ **4 非实心植被/花坛/旗帜/喷泉水体带** + **7 座官方实时旋转风车**（3 座巨型风车 + 4 座城墙塔楼风车）+ **49 张原版 2K/1K 官方 VRAM BC7/BC5 贴图**（WebP 仅 4.67 MB，含官方 `walltrouble_n` 法线与天空岛 `Area_Celestia_SkyIsland`）；③ 新建 `mondstadt_hd.gdshader`（8 类材质物理分型、窗户玻璃高光与路灯微发光）、`mondstadt_foliage.gdshader`（双面 Alpha Scissor、微风摇曳与逆光透射）、`mondstadt_fountain_water.gdshader`（喷泉/风神像水池动态波纹），挖空 `mondstadt_vista.res` 中央旧山包并无缝对接正门果酒湖石桥；④ 基于真实 3D 物理射线烘焙 `mondstadt_nav.res`（3,537 连通多高程格 `-0.03..33.46 m`，8 标志性出生点 `28/28` 互通、全出生点贴地误差 `0.080 m`） |
+| `8c31d30` → `a842d13` → `8b9c772` | ① 五大支柱次世代头发与布料升级（根稳梢柔梯度、每束独立相移/风阻、Strouhal 涡街波、跑酷气浪与蒙德城微风场、GPU `cloth_flutter` 高频微颤与实时切向 Kajiya-Kay 天使环）；② 1:1 Warframe 空中近战/贴墙飞扑斩/定向下砸与可扩展近战注册表（首发 **长匕首 `long_dagger`**）；③ 副武器合并为手枪/近战二选一，并实装持枪 **枪托近战（`gun_butt`）**（固定 50 伤、0.5× 范围、2.0× 僵直、更短空中突进与 3P/1P 全 9 态动画） |
+| **深度解耦重构与 32-tick 联机根基（当前 `main`）** | ① 修复 4 处真实耦合 Bug 与零视觉损耗代码缺陷（设置页修改机动/一倍镜静默回滚、长匕首 `grip_point` 判别、1P 翻滚时长、站立冗余胶囊查询、阵亡面板每帧样式重建、AI 血条网格抖动、蒙德城 Trimesh 碰撞缓存使重载耗时从 `4.23 s` 降至 `1.09 s`）；② 正式确立 **Linux 云端 32-tick 权威服务器（上限 12 人、纯枪战+跑酷）** 为架构设计根基，新增 `PlayerInputFrame`、`HealthShieldComponent`、`SettingsStore`、`MapSpec`；③ 拆解巨型协调器为 11 个高内聚单职责模块（`runner_rig.gd` `724→437` 行、`parkour_movement.gd` `696→519` 行、`runner_weapon_pose.gd` `489→348` 行、`playable_avatar.gd` `384→310` 行），消除跨文件 `._*` 写入与 `get_parent()` 树穿透，全套步态/相机/9 角色布料零视觉降级回归全绿 |

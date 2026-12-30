@@ -29,7 +29,7 @@ static func _clamp_segment_floor(a: Vector3,p: Vector3,rest_len: float,up: Vecto
 	var dir := lat/lat_l if lat_l>0.0001 else (up.cross(Vector3.RIGHT) if absf(up.x)<0.8 else up.cross(Vector3.BACK)).normalized()
 	return a+up*dy+dir*horiz_r
 
-static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dist: float, out_angles: PackedVector3Array) -> void:
+static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dist: float, _out_angles: PackedVector3Array) -> void:
 	var layout: Layout = state.layout
 	var pos: PackedVector3Array = state.pos
 	var floor_clear: PackedFloat32Array = state.floor_clear
@@ -116,11 +116,6 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 					strand_prev_rot[pi] = bone_rot
 					axis = bone_rot.scaled(Vector3.ONE*sf)
 			bones[bi] = Transform3D(axis,_wp[j]-axis*pin)
-			if bi<out_angles.size():
-				var rest_dir_world := (base_rot*rdir).normalized()
-				var d_ang := rest_dir_world.angle_to(dir)
-				var sgn := 1.0 if dir.z>=rest_dir_world.z else -1.0
-				out_angles[bi] = Vector3(d_ang*sgn,0.0,dir.x-rest_dir_world.x)
 
 	var sheet_slew := 1.0-exp(-60.0*state.STEP)
 	for sh in state.sheets:

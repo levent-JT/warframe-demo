@@ -19,6 +19,10 @@ var _lbl_timer: Label
 var _lbl_detail: Label
 var _btn_respawn: Button
 var _card_btns: Array[Button] = []
+var _disabled_cta_style: StyleBoxFlat
+var _last_cd_tenths: int = -1
+var _last_cd_slot: int = -1
+var _last_cd_ready: int = -1
 
 func setup(loadout_mgr: LoadoutManager) -> void:
 	_loadouts = loadout_mgr
@@ -82,16 +86,23 @@ func setup(loadout_mgr: LoadoutManager) -> void:
 	summary.add_child(_lbl_detail)
 
 	# Respawn Confirmation Button
+	_disabled_cta_style = HudStyles.make_button_style(Color("1c2635"), 6, Color("38485c"), 12, 8)
 	_btn_respawn = Button.new()
 	_btn_respawn.custom_minimum_size = Vector2(0, 48)
 	_btn_respawn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_respawn.add_theme_font_size_override("font_size", 16)
+	_btn_respawn.add_theme_stylebox_override("disabled", _disabled_cta_style)
+	_btn_respawn.add_theme_color_override("font_disabled_color", HudStyles.MENU_PALE)
+	HudStyles.style_primary_cta(_btn_respawn, 6)
 	_btn_respawn.pressed.connect(_try_confirm)
 	vb.add_child(_btn_respawn)
 
 func open_for_death(killer_name: String, cooldown_sec: float) -> void:
 	_selected_idx = _loadouts.active_index if _loadouts != null else 0
 	_cooldown = maxf(0.0, cooldown_sec)
+	_last_cd_tenths = -1
+	_last_cd_slot = -1
+	_last_cd_ready = -1
 	_lbl_killer.text = ("被  %s  淘汰  ·  可更换任意已保存配装后重新部署" % killer_name) if not killer_name.is_empty() else "可更换任意已保存配装后重新部署"
 	visible = true
 	_refresh_cards()
@@ -104,20 +115,27 @@ func update_cooldown(cooldown_sec: float) -> void:
 	_cooldown = maxf(0.0, cooldown_sec)
 	if not visible:
 		return
+	var tenths: int = ceili(_cooldown * 10.0) if _cooldown > 0.01 else 0
+	var ready_flag: int = 0 if tenths > 0 else 1
+	if tenths == _last_cd_tenths and _selected_idx == _last_cd_slot and ready_flag == _last_cd_ready:
+		return
+	_last_cd_tenths = tenths
+	_last_cd_slot = _selected_idx
 	var slot_name := String(_loadouts.get_slot(_selected_idx).name) if _loadouts != null else ("配装 %02d" % (_selected_idx + 1))
-	if _cooldown > 0.01:
-		_lbl_timer.text = "复活冷却  %.1fs" % _cooldown
-		_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_GOLD)
-		_btn_respawn.disabled = true
-		_btn_respawn.text = "等待复活 (%.1fs)  ·  已选 [%02d] %s" % [_cooldown, _selected_idx + 1, slot_name]
-		_btn_respawn.add_theme_stylebox_override("disabled", HudStyles.make_button_style(Color("1c2635"), 6, Color("38485c"), 12, 8))
-		_btn_respawn.add_theme_color_override("font_disabled_color", HudStyles.MENU_PALE)
+	if tenths > 0:
+		_lbl_timer.text = "复活冷却  %.1fs" % (tenths * 0.1)
+		if _last_cd_ready != 0:
+			_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_GOLD)
+			_btn_respawn.disabled = true
+			_last_cd_ready = 0
+		_btn_respawn.text = "等待复活 (%.1fs)  ·  已选 [%02d] %s" % [tenths * 0.1, _selected_idx + 1, slot_name]
 	else:
 		_lbl_timer.text = "复活就绪"
-		_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_ICE)
-		_btn_respawn.disabled = false
+		if _last_cd_ready != 1:
+			_lbl_timer.add_theme_color_override("font_color", HudStyles.MENU_ICE)
+			_btn_respawn.disabled = false
+			_last_cd_ready = 1
 		_btn_respawn.text = "使用 [%02d] %s 立即复活   [Space]" % [_selected_idx + 1, slot_name]
-		HudStyles.style_primary_cta(_btn_respawn, 6)
 
 func handle_input_event(event: InputEvent) -> bool:
 	if not visible:

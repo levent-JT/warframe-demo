@@ -236,7 +236,7 @@ func _apply_firearm_pose(
 		pos.y -= bp * 0.11; pos.z += bp * 0.09; rot.x -= bp * 0.34; rot.z += bp * 0.42
 
 	if player.roll_timer > 0.0:
-		var rlp: float = sin((player.roll_timer / maxf(0.01, player.config.roll_duration)) * PI)
+		var rlp: float = sin((player.roll_timer / maxf(0.01, player.roll_active_duration)) * PI)
 		pos.y -= rlp * 0.16; rot.z += rlp * 0.65 * player.roll_side_sign
 
 	var run: float = spring.sprint_blend * (1.0 - ads) * (0.0 if in_gun_butt else 1.0)

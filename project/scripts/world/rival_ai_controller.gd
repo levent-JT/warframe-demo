@@ -80,6 +80,7 @@ func step_bot(
 	fighters: Array[Node3D],
 	player: PlayerController,
 	world: WorldBuilder,
+	audio_bus: TacticalAudio,
 	space: PhysicsDirectSpaceState3D,
 	is_alive_cb: Callable,
 	damage_player_cb: Callable
@@ -122,30 +123,31 @@ func step_bot(
 				break
 			bot.route.pop_front()
 
-	var next := bot.position + velocity * dt
-	var in_bounds := _nav_bounds.has_point(Vector2(next.x, next.z))
-	if in_bounds and not _grid.is_point_solid(_cell(next)):
-		if _has_elevation:
-			_ground_q.from = Vector3(next.x, bot.position.y + 1.75, next.z)
-			_ground_q.to = Vector3(next.x, bot.position.y - 2.35, next.z)
-			var ghit := space.intersect_ray(_ground_q)
-			if not ghit.is_empty() and (ghit.normal as Vector3).y > 0.52:
-				var gy: float = (ghit.position as Vector3).y
-				if absf(gy - bot.position.y) <= 1.65:
-					next.y = gy
-					bot.position = next
+	if velocity.length_squared() > 1e-4:
+		var next := bot.position + velocity * dt
+		var in_bounds := _nav_bounds.has_point(Vector2(next.x, next.z))
+		if in_bounds and not _grid.is_point_solid(_cell(next)):
+			if _has_elevation:
+				_ground_q.from = Vector3(next.x, bot.position.y + 1.75, next.z)
+				_ground_q.to = Vector3(next.x, bot.position.y - 2.35, next.z)
+				var ghit := space.intersect_ray(_ground_q)
+				if not ghit.is_empty() and (ghit.normal as Vector3).y > 0.52:
+					var gy: float = (ghit.position as Vector3).y
+					if absf(gy - bot.position.y) <= 1.65:
+						next.y = gy
+						bot.position = next
+					else:
+						velocity = Vector3.ZERO
 				else:
 					velocity = Vector3.ZERO
 			else:
-				velocity = Vector3.ZERO
+				bot.position = next
 		else:
-			bot.position = next
-	else:
-		velocity = Vector3.ZERO
+			velocity = Vector3.ZERO
 
 	bot.motion = velocity
 	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
-		_fire(bot, aim, range_m, my_chest, player, world, space, is_alive_cb, damage_player_cb)
+		_fire(bot, aim, range_m, my_chest, player, world, audio_bus, space, is_alive_cb, damage_player_cb)
 
 func update_visuals(dt: float, fighters: Array[Node3D], player: PlayerController) -> void:
 	for i: int in range(1, fighters.size()):
@@ -163,6 +165,7 @@ func _fire(
 	from: Vector3,
 	player: PlayerController,
 	world: WorldBuilder,
+	audio_bus: TacticalAudio,
 	space: PhysicsDirectSpaceState3D,
 	is_alive_cb: Callable,
 	damage_player_cb: Callable
@@ -181,14 +184,16 @@ func _fire(
 	bot.rig.fired(bot.weapon_id)
 	var tip := bot.rig.weapon.to_global(WeaponSpecs.get_gun_spec(bot.weapon_id).muzzle_offset)
 	world.spawn_tracer(tip if _clear(space, from, tip) else from, end)
-	player.audio.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
+	if audio_bus:
+		audio_bus.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
 	var amount := WeaponSpecs.damage_at(bot.weapon_id, range_m) * (0.68 if heavy else 0.78)
 	if hit.is_empty():
 		return
 	var obj: Object = hit.collider
 	if not obj.has_meta("bot") and obj != player:
 		var metal := str(obj.get_meta("surface", "")) == "metal"
-		player.audio.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
+		if audio_bus:
+			audio_bus.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
 	if obj == player and bool(is_alive_cb.call(0)):
 		damage_player_cb.call(amount, bot.slot)
 	elif obj.has_meta("bot"):

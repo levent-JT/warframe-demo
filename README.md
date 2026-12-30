@@ -1,6 +1,6 @@
 # WARGAME  /  机动竞技场
 
-Godot 4.4.1 · Windows x64 · Vulkan 1.4 Forward+ · 120 Hz 物理更新
+Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 Forward+ · 120 Hz 本地物理预测 / 面向 32-tick 云端权威服务器架构
 
 双击 [启动试玩.bat](启动试玩.bat) 启动，首次运行会自动离线解压随仓库提供的便携版引擎。选一张地图并点击「开始混战」，或者选「自由训练场」练习。双击 [打开Godot编辑器.bat](打开Godot编辑器.bat) 查看工程；如需打包给他人试玩，双击 [构建发布包.bat](构建发布包.bat) 可导出约 `299 MB` 的独立 Windows Release 成品至 `dist/`。
 
@@ -138,14 +138,15 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 136 个 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 149 个高内聚 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 - [main.gd](project/scripts/main.gd) — 组织场景、对局、角色预览与视口。[反馈路由](project/scripts/core/combat_feedback_router.gd) 随切图重新绑定，[镜头预设与截图](project/scripts/presentation/capture_director.gd) 独立处理。
-- [characters/rig/](project/scripts/characters/rig/) 负责下肢、持枪和展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
-- [parkour_config.gd](project/scripts/core/parkour_config.gd) / [keybind_manager.gd](project/scripts/core/keybind_manager.gd) — 机动性、CS2 鼠标灵敏度与持久化改键。
-- [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) — 子弹跳、滑铲、滑翔翻滚、后空翻/侧翻、贴墙蹬墙与非锁定自动翻越。
-- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — 靶场 + 高清蒙德城双图管理与 1v5 电脑对战。
-- [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) — 角色骨骼拓扑、单真源投影与动作重定向。
+- [health_shield_component.gd](project/scripts/core/health_shield_component.gd) / [settings_store.gd](project/scripts/core/settings_store.gd) / [player_input_frame.gd](project/scripts/player/player_input_frame.gd) — 全实体统一血盾组件、持久化存储与面向 32-tick 联机的可序列化输入指令帧。
+- [characters/rig/](project/scripts/characters/rig/) 负责自由奔跑面向、核心姿态求解、下肢、持枪、可扩展近战动作库与展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
+- [parkour_config.gd](project/scripts/core/parkour_config.gd) / [keybind_manager.gd](project/scripts/core/keybind_manager.gd) — 机动性、CS2 鼠标灵敏度与改键映射。
+- [ground_slide_solver.gd](project/scripts/player/ground_slide_solver.gd) / [air_control_solver.gd](project/scripts/player/air_control_solver.gd) / [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) / [action_cancel_policy.gd](project/scripts/player/action_cancel_policy.gd) — 地面滑铲、空中滑翔、子弹跳、翻滚、贴墙蹬墙、非锁定自动翻越与统一动作打断策略。
+- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — `MapSpec` 注册表（靶场 + 高清蒙德城）与离线 1v5 电脑对战。
+- [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) / [avatar_shader_driver.gd](project/scripts/characters/avatar_shader_driver.gd) — 角色骨骼拓扑、单真源投影、动作重定向与 GPU 着色参数驱动。
 - [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) / [panel_solver.gd](project/scripts/characters/panel_solver.gd) / [xpbd_cloth.gd](project/scripts/characters/xpbd_cloth.gd) — 裙摆独立按 120 Hz 基准分片，240 Hz XPBD 子步插值采样全身与裙摆碰撞包络。
 - [body_plan.gd](project/scripts/characters/body_plan.gd) / [parkour_pose.gd](project/scripts/characters/parkour_pose.gd) / [ground_stride.gd](project/scripts/characters/ground_stride.gd) / [runner_rig.gd](project/scripts/characters/runner_rig.gd) — 15 关节程序化步态、腾空转体与持枪姿势。
 - [weapon_specs.gd](project/scripts/weapons/weapon_specs.gd) / [weapon_model_factory.gd](project/scripts/weapons/weapon_model_factory.gd) — 12 把重做武器参数、模型装配与皮肤管理。

@@ -5,6 +5,7 @@ extends RefCounted
 # Persists strictly inside workspace (user:// -> tools/godot/appdata/...).
 
 const SAVE_PATH := "user://wargame_settings.json"
+const Store = preload("res://scripts/core/settings_store.gd")
 
 # Ordered list of rebindable actions with Chinese labels and user-preferred defaults
 const ACTION_DEFS := [
@@ -197,32 +198,7 @@ func get_short_label(action_id: String) -> String:
 	return get_binding_label(action_id)
 
 func save_all(config: ParkourConfig, loadouts: LoadoutManager = null) -> void:
-	var data := {
-		"bindings": bindings,
-		"config": config.to_dict(),
-	}
-	if loadouts != null:
-		data["loadouts"] = loadouts.to_dict()
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "\t"))
-		f.close()
+	Store.save_all(self, config, loadouts)
 
 func load_all(config: ParkourConfig, loadouts: LoadoutManager = null) -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if not f:
-		return
-	var txt := f.get_as_text()
-	f.close()
-	var parsed: Variant = JSON.parse_string(txt)
-	if not (parsed is Dictionary):
-		return
-	var d := parsed as Dictionary
-	if d.has("bindings") and d["bindings"] is Dictionary:
-		from_dict(d["bindings"])
-	if d.has("config") and d["config"] is Dictionary:
-		config.from_dict(d["config"])
-	if loadouts != null and d.has("loadouts") and d["loadouts"] is Dictionary:
-		loadouts.from_dict(d["loadouts"])
+	Store.load_all(self, config, loadouts)

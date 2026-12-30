@@ -61,13 +61,21 @@ func setup() -> void:
 
 	add_child(HudStyles.make_label("选择战场（蒙德城实景大地图 / 靶场训练）", 12, HudStyles.MENU_PALE))
 
-	_buttons.resize(Maps.NAMES.size())
-	if Maps.NAMES.size() > 1:
-		var feat := HudStyles.make_menu_button(self, "01     %s     /     原神高清实景大地图 (1 人 + 5 AI)" % Maps.NAMES[1], 56, 16)
-		feat.pressed.connect(select_map.bind(1))
-		_buttons[1] = feat
-	_buttons[0] = HudStyles.make_menu_button(self, "00     自由训练场 (靶场)     /     全武器试枪与跑酷", 50, 15)
-	_buttons[0].pressed.connect(select_map.bind(0))
+	_buttons.resize(Maps.MAP_SPECS.size())
+	# Render arena maps first, followed by training range (auto-scales to any number of registered maps)
+	for pass_arena: bool in [true, false]:
+		for spec: Dictionary in Maps.MAP_SPECS:
+			var mid: int = int(spec["id"])
+			if bool(spec.get("has_match", false)) != pass_arena:
+				continue
+			var btn := HudStyles.make_menu_button(
+				self,
+				String(spec.get("menu_label", "%02d     %s" % [mid, String(spec["name"])])),
+				int(spec.get("menu_height", 52)),
+				int(spec.get("menu_font", 15))
+			)
+			btn.pressed.connect(select_map.bind(mid))
+			_buttons[mid] = btn
 
 	_tip = HudStyles.make_label("", 13, HudStyles.MENU_ICE)
 	add_child(_tip)
@@ -92,16 +100,18 @@ func refresh_state(map_id: int, started: bool, won: bool) -> void:
 	select_map(map_id)
 
 func select_map(id: int) -> void:
-	_selected = clampi(id, 0, Maps.NAMES.size() - 1)
+	_selected = clampi(id, 0, Maps.MAP_SPECS.size() - 1)
+	var spec := Maps.get_spec(_selected)
+	var is_arena := bool(spec.get("has_match", false))
 	for i: int in _buttons.size():
 		if _buttons[i] != null:
 			HudStyles.style_menu_button(_buttons[i], i == _selected)
-	var caption := "1 人 + 5 AI   ·   先到 15 分" if _selected > 0 else "自由训练"
-	_tip.text = caption + "     /     " + Maps.TIPS[_selected]
+	var caption := "1 人 + 5 AI   ·   先到 15 分" if is_arena else "自由训练"
+	_tip.text = caption + "     /     " + String(spec.get("tip", ""))
 	if _selected == _current and _started:
 		_play.text = "再来一局" if _won else "继续对局"
 	else:
-		_play.text = "进入训练场" if _selected == 0 else "开始混战"
+		_play.text = "开始混战" if is_arena else "进入训练场"
 		if _started and not _won:
 			_play.text = "结束本局并切图"
 

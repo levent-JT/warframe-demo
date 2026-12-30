@@ -42,6 +42,14 @@ var _support := 0.55
 var _offset: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var _planted: Array[bool] = [false,false]
 
+func carry_ankles_for_yaw(yaw_delta: float) -> void:
+	var yaw_step := Basis(Vector3.UP, -yaw_delta * (1.0 - _rapid * 0.7))
+	for i in 2:
+		ankles[i] = yaw_step * ankles[i]
+
+func step_pivot(dt: float, delta: float, weight: float, crouch: float) -> void:
+	_pivot(dt, delta, weight, crouch)
+
 func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -> void:
 	landed = -1
 	var old_phase := phase

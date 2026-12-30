@@ -10,13 +10,28 @@ extends Node3D
 # - DamagePopupPool: sleek THE FINALS minimalist floating HP bar & pooled 3D damage popups
 
 const RESPAWN_DURATION := 3.5
+const HealthShield = preload("res://scripts/core/health_shield_component.gd")
 
-@export var max_hp: float = 100.0
-@export var max_shield: float = 100.0
-var hp: float = 100.0
-var shield: float = 100.0
-var shield_delay: float = 0.0
-var alive: bool = true
+var vitals := HealthShield.new()
+
+@export var max_hp: float = 100.0:
+	get: return vitals.max_hp
+	set(v): vitals.max_hp = v
+@export var max_shield: float = 100.0:
+	get: return vitals.max_shield
+	set(v): vitals.max_shield = v
+var hp: float:
+	get: return vitals.hp
+	set(v): vitals.hp = v
+var shield: float:
+	get: return vitals.shield
+	set(v): vitals.shield = v
+var shield_delay: float:
+	get: return vitals.shield_delay
+	set(v): vitals.shield_delay = v
+var alive: bool:
+	get: return vitals.alive
+	set(v): vitals.alive = v
 var char_kind: String = "keqing"
 
 var patrol_axis: Vector3 = Vector3.ZERO
@@ -117,25 +132,17 @@ func get_aim_point() -> Vector3:
 	return global_position + Vector3(0.0, chest_y, 0.0)
 
 func take_damage(amount: float, hit_dir: Vector3, force: float = 5.0, is_crit: bool = false, hit_world_pos: Vector3 = Vector3.ZERO) -> bool:
-	if not alive:
+	if not vitals.alive:
 		return false
-	shield_delay = ParkourConfig.SHIELD_REGEN_DELAY
-	var remaining := amount
-	if shield > 0.0:
-		var absorbed := minf(shield, remaining)
-		shield -= absorbed
-		remaining -= absorbed
-	if remaining > 0.0:
-		hp = maxf(0.0, hp - remaining)
+	var res := vitals.apply_damage(amount)
 	_visual_rig.trigger_hit_flash(is_crit)
 	_animator.apply_impulse(hit_dir, force, is_crit)
-	_popups.set_hp_ratio((hp + shield) / maxf(1.0, max_hp + max_shield), is_crit)
+	_popups.set_hp_ratio(vitals.total_ratio(), is_crit)
 
 	var pop_pos := (hit_world_pos - global_position) if hit_world_pos != Vector3.ZERO else Vector3(0.0, 1.45 if is_crit else 1.05, 0.0)
 	_popups.spawn_popup(int(roundf(amount)), is_crit, pop_pos)
 
-	if hp <= 0.0:
-		alive = false
+	if bool(res.killed):
 		_respawn_timer = RESPAWN_DURATION
 		_respawn_fx_played = false
 		_fx.play_elimination(Vector3(0.0, _body_y, 0.0))
@@ -165,12 +172,8 @@ func _process(delta: float) -> void:
 			return
 		_respawn()
 	else:
-		if shield_delay > 0.0:
-			shield_delay = maxf(0.0, shield_delay - delta)
-		elif shield < max_shield:
-			shield = minf(max_shield, shield + ParkourConfig.SHIELD_REGEN_RATE * delta)
-			if _popups:
-				_popups.set_hp_ratio((hp + shield) / maxf(1.0, max_hp + max_shield), false)
+		if vitals.tick_regen(delta) and _popups:
+			_popups.set_hp_ratio(vitals.total_ratio(), false)
 
 	var travel := 0.0
 	if patrol_distance > 0.1:
@@ -181,10 +184,7 @@ func _process(delta: float) -> void:
 	_animator.update(delta, travel, patrol_speed, get_viewport().get_camera_3d())
 
 func _respawn() -> void:
-	alive = true
-	hp = max_hp
-	shield = max_shield
-	shield_delay = 0.0
+	vitals.reset()
 	_animator.reset_state()
 	_visual_rig.reset_visual_pose()
 	_popups.reset_hp()

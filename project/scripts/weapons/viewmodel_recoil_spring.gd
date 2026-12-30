@@ -120,8 +120,7 @@ func step(player: PlayerController, dt: float) -> void:
 
 	var wall_target := 0.0
 	var on_wall := (
-		player.locomotion == "WALL_RUN"
-		or player.locomotion == "WALL_HOP"
+		player.locomotion == "WALL_HOP"
 		or player.locomotion == "WALL_LATCH"
 		or (not player.is_on_floor() and player.wall_probe_hit)
 	)

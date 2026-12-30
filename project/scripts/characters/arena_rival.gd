@@ -1,9 +1,13 @@
 extends TargetBot
 
+signal eliminated(victim_slot: int, killer_slot: int, death_pos: Vector3, scatter_dir: Vector3)
+
 const Runner = preload("res://scripts/characters/runner_rig.gd")
+const RIVAL_WEAPONS: Array[String] = ["m4", "wsp", "latron", "ak", "barrett"]
 var rig := Runner.new()
 var slot: int
 var weapon_id: String
+var match_locked: bool = false
 var target := -1
 var decision := 0.0
 var cooldown := 0.0
@@ -21,11 +25,13 @@ var shot_query := PhysicsRayQueryParameters3D.new()
 var excluded: Array[RID] = []
 var badge: Label3D
 var tag: String
+var _badge_shield: int = -1
+var _badge_hp: int = -1
 
 func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
 	slot = number
 	tag = title
-	weapon_id = ["m4","wsp","latron","ak","barrett"][slot-1]
+	weapon_id = RIVAL_WEAPONS[(maxi(1, slot) - 1) % RIVAL_WEAPONS.size()]
 	_build_hitboxes({"body_y":1.12,"body_radius":0.25,"body_height":0.8,"head_y":1.61,
 		"head_radius":0.16,"leg_radius":0.108,"leg_height":0.9,"stance_spread":0.125})
 	_body_col.position.y = 1.12
@@ -55,7 +61,7 @@ func return_to(at: Vector3) -> void:
 	target = -1
 	route.clear()
 	decision = 0.1*slot
-	path_time = 0
+	path_time = 0.09 * slot
 	motion = Vector3.ZERO
 	cooldown = 0.85
 	_fade = 0.0
@@ -66,10 +72,9 @@ func return_to(at: Vector3) -> void:
 	rig.suit.transparency = 0.0
 	rig.weapon.visible = true
 	rig.reset_motion()
-	alive = true
-	hp = max_hp
-	shield = max_shield
-	shield_delay = 0.0
+	vitals.reset()
+	_badge_shield = -1
+	_badge_hp = -1
 	rig.visible = true
 	_refresh_badge()
 	badge.visible = true
@@ -79,50 +84,43 @@ func return_to(at: Vector3) -> void:
 func _refresh_badge() -> void:
 	if badge == null:
 		return
-	if shield >= max_shield - 0.1 and hp >= max_hp - 0.1:
+	var full := vitals.is_full()
+	var s_int := -2 if full else ceili(vitals.shield)
+	var h_int := -2 if full else ceili(vitals.hp)
+	if s_int == _badge_shield and h_int == _badge_hp:
+		return
+	_badge_shield = s_int
+	_badge_hp = h_int
+	if full:
 		badge.text = tag
 	else:
-		badge.text = "%s  %d|%d" % [tag, ceili(shield), ceili(hp)]
+		badge.text = "%s  %d|%d" % [tag, s_int, h_int]
 
 func tick_shield(dt: float) -> void:
-	if not alive:
-		return
-	if shield_delay > 0.0:
-		shield_delay = maxf(0.0, shield_delay - dt)
-	elif shield < max_shield:
-		shield = minf(max_shield, shield + ParkourConfig.SHIELD_REGEN_RATE * dt)
+	if vitals.tick_regen(dt):
 		_refresh_badge()
 
 func on_kill_heal() -> void:
-	if not alive:
+	if not vitals.alive:
 		return
-	hp = max_hp
+	vitals.heal_full_hp()
 	_refresh_badge()
 
 func take_damage(amount: float, _dir: Vector3, _force: float = 5.0, _crit: bool = false,
 		_point: Vector3 = Vector3.ZERO, source := 0) -> bool:
-	if not alive or get_parent().winner>=0:
+	if not vitals.alive or match_locked:
 		return false
-	shield_delay = ParkourConfig.SHIELD_REGEN_DELAY
-	var remaining := amount
-	if shield > 0.0:
-		var absorbed := minf(shield, remaining)
-		shield -= absorbed
-		remaining -= absorbed
-	if remaining > 0.0:
-		hp = maxf(0.0, hp - remaining)
+	var res := vitals.apply_damage(amount)
 	_refresh_badge()
-	if hp>0:
+	if not bool(res.killed):
 		return false
-	alive = false
-	_scatter = (_dir + Vector3.UP*0.32).normalized()
+	_scatter = (_dir + Vector3.UP * 0.32).normalized()
 	_fade = DISSOLVE
 	rig.weapon.visible = false
-	get_parent().world.spawn_sparks(global_position+Vector3.UP*1.08,_scatter,18,Color(1.0,0.48,0.18),CombatVfxPool.Surface.ARMOR)
 	badge.visible = false
 	_set_collision_enabled(false)
 	corpse_time = 3.0
-	get_parent().record(source,slot)
+	eliminated.emit(slot, source, global_position + Vector3.UP * 1.08, _scatter)
 	return true
 
 # The round runs one simulation clock for all combatants.

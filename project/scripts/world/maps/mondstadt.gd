@@ -177,6 +177,8 @@ func _apply_mesh_materials(mi: MeshInstance3D, mesh: ArrayMesh) -> void:
 		var sname := mesh.surface_get_name(si)
 		mi.set_surface_override_material(si, _get_material(sname))
 
+static var _trimesh_cache: Dictionary = {}
+
 func _build_city_chunks_and_colliders(root: Node3D) -> void:
 	var arch_root := Node3D.new()
 	arch_root.name = "MondstadtArchitecture"
@@ -200,7 +202,11 @@ func _build_city_chunks_and_colliders(root: Node3D) -> void:
 		body.collision_mask = 0
 		body.set_meta("surface", "concrete")
 		var cs := CollisionShape3D.new()
-		cs.shape = mesh.create_trimesh_shape()
+		var shape: Shape3D = _trimesh_cache.get(ci) as Shape3D
+		if shape == null:
+			shape = mesh.create_trimesh_shape()
+			_trimesh_cache[ci] = shape
+		cs.shape = shape
 		body.add_child(cs)
 		arch_root.add_child(body)
 

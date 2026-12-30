@@ -18,6 +18,9 @@ var _batcher: MeshBatcher
 var _prefabs: ArenaPrefabs
 var _signs: SignageKit
 var _arena_layout: ArenaLayout
+var _last_zone_map := -1
+var _last_landmark := ""
+var _last_zone_text := ""
 var _vfx_pool: CombatVfxPool
 
 func build_all(sign_font: Font = null, selected := 0) -> StandardMaterial3D:
@@ -37,12 +40,12 @@ func build_all(sign_font: Font = null, selected := 0) -> StandardMaterial3D:
 	_signs.setup(_batcher, sign_font)
 
 	map_id = selected
-	if map_id == 0:
+	if not Maps.is_arena(map_id):
 		_arena_layout = ArenaLayout.new()
 		zones = _arena_layout.build(self, _batcher, _prefabs, _signs, sign_font)
 	else:
 		arena = Maps.new()
-		arena.build(map_id,self,_batcher,_prefabs,sign_font,mats)
+		arena.build(map_id, self, _batcher, _prefabs, sign_font, mats)
 
 	_vfx_pool = CombatVfxPool.new()
 	_vfx_pool.name = "CombatVfxPool"
@@ -52,11 +55,17 @@ func build_all(sign_font: Font = null, selected := 0) -> StandardMaterial3D:
 	return mats["steel"] as StandardMaterial3D
 
 func get_zone_name(pos: Vector3) -> String:
-	if map_id>0:
-		if Maps.TAGS[map_id] == "MONDSTADT":
-			var landmark: String = Maps.LAYOUTS["MONDSTADT"].get_landmark_name(pos)
-			return "%02d   %s  /  蒙德城 · %s" % [map_id, Maps.TAGS[map_id], landmark]
-		return "%02d   %s  /  %s" % [map_id,Maps.TAGS[map_id],Maps.NAMES[map_id]]
+	if Maps.is_arena(map_id):
+		var spec := Maps.get_spec(map_id)
+		var landmark := Maps.get_landmark_label(map_id, pos)
+		if _last_zone_map != map_id or _last_landmark != landmark:
+			_last_zone_map = map_id
+			_last_landmark = landmark
+			if landmark != "":
+				_last_zone_text = "%02d   %s  /  %s · %s" % [map_id, String(spec.tag), String(spec.name), landmark]
+			else:
+				_last_zone_text = "%02d   %s  /  %s" % [map_id, String(spec.tag), String(spec.name)]
+		return _last_zone_text
 	for z in zones:
 		if pos.x >= z["min_x"] and pos.x <= z["max_x"] and pos.z >= z["min_z"] and pos.z <= z["max_z"]:
 			return z["name"]
@@ -101,9 +110,9 @@ func spawn_mantle_dust(point: Vector3, normal: Vector3) -> void:
 	if _vfx_pool:
 		_vfx_pool.spawn_mantle_dust(point, normal)
 
-func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color) -> void:
+func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float = 1.0, slash_alpha: float = 0.92) -> void:
 	if _vfx_pool:
-		_vfx_pool.spawn_melee_slash(pos, basis, kind, color)
+		_vfx_pool.spawn_melee_slash(pos, basis, kind, color, slash_scale, slash_alpha)
 
 func spawn_wall_attack_burst(pos: Vector3, dir: Vector3) -> void:
 	if _vfx_pool:

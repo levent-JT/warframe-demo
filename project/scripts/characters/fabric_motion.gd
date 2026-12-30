@@ -119,14 +119,11 @@ func add_gust(local_vel_impulse: Vector3, radial_bloom: float = 0.0, duration: f
 	_still_time = 0.0
 	_settled_time = 0.0
 	_quiet_time = 0.0
-	xpbd.gust_vel = local_vel_impulse
-	xpbd.gust_bloom = maxf(xpbd.gust_bloom, radial_bloom)
-	xpbd._gust_duration = maxf(0.08, duration)
-	xpbd._gust_timer = xpbd._gust_duration
+	xpbd.apply_gust(local_vel_impulse, radial_bloom, duration)
 	_panel_bloom = maxf(_panel_bloom, radial_bloom)
 
 func _stationary(body: Array[Transform3D], velocity: Vector3, yaw: float, normal: Vector3, dist: float) -> bool:
-	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd._gust_timer > 0.0) or _panel_bloom > 0.005:
+	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd.has_active_gust()) or _panel_bloom > 0.005:
 		return false
 	if not _sampled or _sample_velocity != Vector3.ZERO or velocity != Vector3.ZERO or yaw != _sample_yaw or normal != prev_normal or dist != prev_dist:
 		return false
@@ -136,7 +133,7 @@ func _stationary(body: Array[Transform3D], velocity: Vector3, yaw: float, normal
 
 # Compare with a fixed reference, so small per-frame motion cannot accumulate unnoticed.
 func _quiet(dt: float,body: Array[Transform3D],velocity: Vector3,yaw: float,normal: Vector3,dist: float) -> bool:
-	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd._gust_timer > 0.0) or _panel_bloom > 0.005:
+	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd.has_active_gust()) or _panel_bloom > 0.005:
 		_quiet_time = 0.0
 		return false
 	if not xpbd.warm or velocity.length_squared()>1e-6 or yaw!=_sample_yaw or normal!=prev_normal or dist!=prev_dist:

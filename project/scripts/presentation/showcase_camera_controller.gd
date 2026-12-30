@@ -9,6 +9,8 @@ const SIDEBAR_WIDTH := 522.0
 
 var fitting := preload("res://scripts/characters/fitting_stage.gd").new()
 var _display_zoom := 0.0
+var _cached_world: WorldBuilder
+var _cached_sun: DirectionalLight3D
 
 func attach_to(camera: Camera3D, quality: int) -> void:
 	camera.add_child(fitting)
@@ -18,10 +20,14 @@ func attach_to(camera: Camera3D, quality: int) -> void:
 func apply_quality(level: int) -> void:
 	fitting.apply_quality(level)
 
+func _resolve_sun(world: WorldBuilder) -> DirectionalLight3D:
+	if world != _cached_world or not is_instance_valid(_cached_sun):
+		_cached_world = world
+		_cached_sun = world.get_node_or_null("StadiumSun") as DirectionalLight3D if world != null else null
+	return _cached_sun
+
 func sync_arena_sun(world: WorldBuilder) -> void:
-	if world == null:
-		return
-	var sun := world.get_node_or_null("StadiumSun") as DirectionalLight3D
+	var sun := _resolve_sun(world)
 	if sun:
 		fitting.set_arena_sun_direction(sun.basis.z.normalized())
 	_sync_sun_visibility(world, fitting.visible)
@@ -59,8 +65,6 @@ func update(
 	_sync_sun_visibility(world, fitting.visible)
 
 func _sync_sun_visibility(world: WorldBuilder, studio_active: bool) -> void:
-	if world == null:
-		return
-	var sun := world.get_node_or_null("StadiumSun") as DirectionalLight3D
+	var sun := _resolve_sun(world)
 	if sun:
 		sun.visible = not studio_active

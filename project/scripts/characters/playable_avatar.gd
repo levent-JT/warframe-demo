@@ -5,10 +5,12 @@ const Fabric = preload("res://scripts/characters/fabric_motion.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
 const Materials = preload("res://scripts/characters/avatar_material_library.gd")
+const ShaderDriver = preload("res://scripts/characters/avatar_shader_driver.gd")
 const IDS := Roster.NAMES
 var profile: Layout
 var cloth := Fabric.new()
 var obstacles := preload("res://scripts/characters/garment_obstacles.gd").new()
+var _shader_driver := ShaderDriver.new()
 var skin_rig := Skeleton3D.new()
 var model := MeshInstance3D.new()
 var body: Array[Transform3D] = []
@@ -16,7 +18,6 @@ var skin_pose: Array[Transform3D] = []
 var _source: Array[Transform3D] = []
 var _face: Array[ShaderMaterial] = []
 var _acting: Array[ShaderMaterial] = []
-var _focus := 0.0
 var listen := 0.0
 var focus_target := 0.0
 var _id := ""
@@ -35,11 +36,9 @@ var floor_up := Vector3.UP
 var _soles: Array[PackedVector3Array] = []
 var _crown := PackedVector3Array()
 var _support := 0.0
-var _flutter_phase := 0.0
-var _flutter_amp := 0.0
-var _flutter_dir := Vector2(0.0, 1.0)
-var blink := 0.0
-var _next_blink := 2.7
+var blink: float:
+	get: return _shader_driver.blink
+	set(v): _shader_driver.blink = v
 
 func build(id: String,detail: bool) -> void:
 	_id = id
@@ -98,7 +97,7 @@ func _shoe_lift(side: int,axis: Basis,foot: Vector3) -> Vector3:
 # The motion rig's stock anchor sits inside the grip. The skinned wrist
 # rests behind and to the right of it, with room for the palm and thumb.
 func grip_point(handle: Vector3,gun_id: String) -> Vector3:
-	if gun_id=="blade": return handle
+	if WeaponSpecs.is_melee(gun_id): return handle
 	var socket := Vector3(.025,-.002,.047) if profile.small else Vector3(.038,-.003,.063)
 	if gun_id not in WeaponSpecs.GUN_SPECS:
 		socket.z += .007
@@ -241,38 +240,14 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	if gun_id not in WeaponSpecs.GUN_SPECS: finger += .11
 	_curl(1,.987+.022*_trigger_pressure,.9 if WeaponSpecs.is_melee(gun_id) else finger)
 	_clear_floor(dt,gun)
-	cloth.update(dt,velocity,yaw,body,skin_pose,floor_up,ground)
-	# Drive GPU vertex-level high-frequency silk & hair-tip micro-flutter (locked across Main + Outline + Rim!)
-	var local_air := Basis(Vector3.UP, -yaw) * (cloth.world_wind - velocity)
-	if cloth.xpbd and cloth.xpbd._gust_timer > 0.0:
-		local_air += cloth.xpbd.gust_vel * 0.55
-	var air_spd := local_air.length()
-	var target_amp := smoothstep(1.2, 14.5, air_spd)
-	_flutter_amp = lerpf(_flutter_amp, target_amp, 1.0 - exp(-10.0 * dt))
-	_flutter_phase = fposmod(_flutter_phase + dt * (5.2 + _flutter_amp * 14.5), TAU * 64.0)
-	var xz := Vector2(local_air.x, local_air.z)
-	if xz.length_squared() > 0.04:
-		_flutter_dir = _flutter_dir.lerp(xz.normalized(), 1.0 - exp(-12.0 * dt)).normalized()
-	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4(_flutter_dir.x, _flutter_dir.y, _flutter_amp, _flutter_phase))
+	cloth.update(dt, velocity, yaw, body, skin_pose, floor_up, ground)
+	_shader_driver.update_flutter(dt, velocity, yaw, cloth)
 	for i in skin_pose.size():
-		skin_rig.set_bone_pose(i,skin_pose[i])
-	_contact(gun,gun_id)
-	if not _acting.is_empty(): _expression(dt)
-	for mat in _face:
-		mat.set_shader_parameter("face_direction",-(global_basis*body[2].basis.z))
-
-func _expression(dt: float) -> void:
-	# A quick tightening on impact and a slower release once the rifle drops.
-	_focus = lerpf(_focus,focus_target,1.-exp((-19. if focus_target>_focus else -6.5)*dt))
-	var phase := fmod(cloth.age,8.3)
-	var glance := smoothstep(2.74,3.32,phase)*(1.-smoothstep(4.1,5.12,phase))
-	var rest := 1.-smoothstep(0.25,3.9,cloth.last_speed.length())
-	var ease := (1.-_focus)*rest
-	var smile := (0.72 if _id=="aha" else 0.29) + glance*.46 + sin(cloth.age*2.38)*.08
-	var lift := ease*(.19+.54*glance)
-	var state := Vector4(smile*ease-.62*_focus,_focus,lift,profile.scale*profile.head_scale)
-	for mat in _acting:
-		mat.set_shader_parameter("expression",state)
+		skin_rig.set_bone_pose(i, skin_pose[i])
+	_shader_driver.push_surface_state(
+		_id, dt, global_transform, model, profile, body, obstacles, cloth,
+		gun, gun_id, _hand_scale, floor_up, ground, focus_target, _acting, _face
+	)
 
 func _curl(side: int,amount: float,index_flex: float) -> void:
 	var hand := 8+side*6
@@ -296,9 +271,7 @@ func _align(i: int,a: Vector3,b: Vector3) -> void:
 func reset_motion() -> void:
 	cloth.reset()
 	obstacles.reset()
-	_next_blink = 2.7
-	blink = 0.
-	_focus = 0.
+	_shader_driver.reset()
 	focus_target = 0.
 	listen = 0.
 	reload_weight = 0.
@@ -308,9 +281,6 @@ func reset_motion() -> void:
 	_trigger_age = 1.
 	_trigger_pressure = 0.
 	_support = 0.0
-	_flutter_phase = 0.0
-	_flutter_amp = 0.0
-	_flutter_dir = Vector2(0.0, 1.0)
 	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4.ZERO)
 	_flex = 1.0
 
@@ -338,47 +308,3 @@ func _clear_floor(dt: float,gun: MeshInstance3D) -> void:
 	for i in body.size(): body[i].origin += lift
 	for i in skin_pose.size(): skin_pose[i].origin += lift
 	gun.position += lift
-
-func _endpoint(key: StringName,i: int,radius: float) -> void:
-	var p := body[i].origin
-	model.set_instance_shader_parameter(key,Vector4(p.x,p.y,p.z,radius))
-
-func _contact(gun: MeshInstance3D,gun_id: String) -> void:
-	obstacles.sync(global_transform)
-	var is_blade := WeaponSpecs.is_melee(gun_id)
-	var tip: Vector3 = WeaponSpecs.get_melee_tip_offset(gun_id) if is_blade else WeaponSpecs.get_gun_spec(gun_id).muzzle_offset
-	var muzzle := gun.transform*tip
-	var clearance := (0.028 if is_blade else 0.063)*_hand_scale
-	model.set_instance_shader_parameter(&"weapon_tip",Vector4(muzzle.x,muzzle.y,muzzle.z,clearance))
-	var left := body[3].origin
-	var right := body[9].origin
-	var knee_l := body[4].origin
-	var knee_r := body[10].origin
-	var radius := 0.091 if profile.small else 0.098
-	_endpoint(&"ankle_a",5,0.070)
-	_endpoint(&"ankle_b",11,0.070)
-	_endpoint(&"spine_end",2,0.115 if profile.small else (0.118 if profile.wide_drape else 0.139))
-	_endpoint(&"shoulder_a",6,0.073)
-	_endpoint(&"shoulder_b",12,0.073)
-	_endpoint(&"elbow_a",7,0.061)
-	_endpoint(&"elbow_b",13,0.061)
-	_endpoint(&"wrist_a",8,0.049)
-	_endpoint(&"wrist_b",14,0.049)
-	model.set_instance_shader_parameter(&"floor_axis",floor_up)
-	model.set_instance_shader_parameter(&"outfit_left",Vector4(left.x,left.y,left.z,radius))
-	model.set_instance_shader_parameter(&"outfit_right",Vector4(right.x,right.y,right.z,ground))
-	# Eyes lead the idle head turn and settle back during the turn.
-	# At speed both eyes stay on the line of fire.
-	var gaze := 0.0
-	if _id in Roster.CUSTOM:
-		var phase := fmod(cloth.age,8.3)
-		gaze = 0.0022*smoothstep(2.95,3.06,phase)*(1.0-smoothstep(3.25,3.62,phase))
-		gaze -= 0.0015*smoothstep(4.23,4.33,phase)*(1.0-smoothstep(4.47,4.86,phase))
-		gaze *= (1.-smoothstep(0.3,2.,cloth.last_speed.length()))*(1.-_focus)
-	model.set_instance_shader_parameter(&"outfit_knee_r",Vector4(knee_r.x,knee_r.y,knee_r.z,gaze))
-	var t := cloth.age-_next_blink
-	blink = smoothstep(0.0,0.069,t)*(1.0-smoothstep(0.084,0.188,t))
-	if t>0.20: _next_blink += 3.6+sin(cloth.age*1.71)*0.76
-	model.set_instance_shader_parameter(&"outfit_knee_l",Vector4(knee_l.x,knee_l.y,knee_l.z,blink*profile.scale*profile.head_scale))
-	var lid := (body[2].basis*Layout.TURN).get_rotation_quaternion()
-	model.set_instance_shader_parameter(&"outfit_lids",Vector4(lid.x,lid.y,lid.z,lid.w))

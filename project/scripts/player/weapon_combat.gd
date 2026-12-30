@@ -11,13 +11,16 @@ signal hit_confirmed(killed: bool, is_headshot: bool)
 signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit_world: bool, surface: String)
 signal slam_shockwave_fx(pos: Vector3)
 signal slam_preview_updated(visible: bool, world_pos: Vector3)
-signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color)
+signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float, slash_alpha: float)
 signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
 const BowCharge = preload("res://scripts/player/bow_charge_controller.gd")
 const SmartScanner = preload("res://scripts/player/smart_lock_scanner.gd")
+const Inventory = preload("res://scripts/player/loadout_inventory.gd")
 
-var ammo := {}
+var inventory := Inventory.new()
+var ammo: Dictionary:
+	get: return inventory.ammo
 var overdrive: float = 0.0
 var knell_stacks: int = 0
 
@@ -33,11 +36,21 @@ var _viewmodel: ViewmodelRig
 var _cancel_cb: Callable
 var _emit_cancel_cb: Callable
 
-var active_weapon: String = "rifle"   # "rifle" (selected_gun) or "blade"
-var selected_gun: String = WeaponSpecs.DEFAULT_GUN
-var primary_gun: String = WeaponSpecs.DEFAULT_GUN
-var secondary_gun: String = WeaponSpecs.DEFAULT_SECONDARY
-var restrict_loadout: bool = false
+var active_weapon: String:
+	get: return inventory.active_weapon
+	set(v): inventory.active_weapon = v
+var selected_gun: String:
+	get: return inventory.selected_gun
+	set(v): inventory.selected_gun = v
+var primary_gun: String:
+	get: return inventory.primary_gun
+	set(v): inventory.primary_gun = v
+var secondary_gun: String:
+	get: return inventory.secondary_gun
+	set(v): inventory.secondary_gun = v
+var restrict_loadout: bool:
+	get: return inventory.restrict_loadout
+	set(v): inventory.restrict_loadout = v
 
 var reload_timer: float = 0.0
 var reload_duration: float = 2.0
@@ -103,7 +116,7 @@ func setup(
 	cancel_cb: Callable,
 	emit_cancel_cb: Callable
 ) -> void:
-	_fill_magazines()
+	inventory.fill_magazines()
 	_body = body
 	_cam_rig = cam_rig
 	_audio = sfx
@@ -123,10 +136,6 @@ func setup(
 	melee.melee_slash_fx.connect(melee_slash_fx.emit)
 	melee.wall_attack_fx.connect(wall_attack_fx.emit)
 
-func _fill_magazines() -> void:
-	for gun in WeaponSpecs.GUN_ORDER:
-		ammo[gun] = int(WeaponSpecs.STATS[gun].mag)
-
 func reset() -> void:
 	reload_timer = 0.0
 	overdrive = 0.0
@@ -134,18 +143,17 @@ func reset() -> void:
 	_bolt_audio_timer = -1.0
 	cancel_bow_draw()
 	clear_smart_lock()
-	active_weapon = "rifle"
-	_fill_magazines()
+	inventory.reset()
 	clear_trigger_queue()
 	shoot_cooldown = 0.0
 	ballistics.reset()
 	melee.reset()
 
 func get_current_ammo() -> int:
-	return int(ammo[selected_gun])
+	return inventory.current_ammo()
 
 func get_current_max_ammo() -> int:
-	return int(WeaponSpecs.STATS[selected_gun].mag)
+	return inventory.current_max_ammo()
 
 func get_bow_tier() -> int:
 	return bow_ctrl.get_tier(selected_gun)
@@ -183,24 +191,15 @@ func clear_melee_started() -> void:
 	melee.clear_started()
 
 func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary: bool = true) -> void:
-	if WeaponSpecs.STATS.has(pri):
-		primary_gun = pri
-	if WeaponSpecs.STATS.has(sec) or WeaponSpecs.is_melee_weapon(sec):
-		secondary_gun = sec
-	selected_melee = LoadoutManager.resolve_melee_for_secondary(secondary_gun)
-	restrict_loadout = restrict
-	var sec_is_gun := WeaponSpecs.STATS.has(secondary_gun)
-	var current_allowed := selected_gun == primary_gun or (sec_is_gun and selected_gun == secondary_gun)
-	if equip_primary or (restrict_loadout and not current_allowed):
+	var res := inventory.set_loadout(pri, sec, restrict, equip_primary)
+	selected_melee = String(res["selected_melee"])
+	if bool(res["reset_needed"]):
 		reload_timer = 0.0
 		overdrive = 0.0
 		knell_stacks = 0
 		_bolt_audio_timer = -1.0
 		clear_trigger_queue()
 		clear_smart_lock()
-		active_weapon = "rifle"
-		selected_gun = primary_gun
-		_fill_magazines()
 		ballistics.reset_spray()
 
 func equip_melee_slot() -> void:
@@ -217,32 +216,18 @@ func equip_melee_slot() -> void:
 		active_weapon = "blade"
 		_audio.play("weapon_swap", -7.0, 1.12)
 
+func _apply_slot_action(act: Dictionary) -> void:
+	var kind := String(act.get("kind", "none"))
+	if kind == "gun":
+		switch_gun(String(act["id"]))
+	elif kind == "melee":
+		equip_melee_slot()
+
 func select_slot_index(slot_idx: int) -> void:
-	if restrict_loadout:
-		if slot_idx == 0:
-			switch_gun(primary_gun)
-		elif slot_idx == 1:
-			if WeaponSpecs.is_melee_weapon(secondary_gun):
-				equip_melee_slot()
-			else:
-				switch_gun(secondary_gun)
-		return
-	if slot_idx >= 0 and slot_idx < WeaponSpecs.GUN_ORDER.size():
-		switch_gun(WeaponSpecs.GUN_ORDER[slot_idx])
+	_apply_slot_action(inventory.resolve_slot_action(slot_idx))
 
 func cycle_gun(delta_i: int) -> void:
-	if restrict_loadout:
-		if WeaponSpecs.is_melee_weapon(secondary_gun):
-			if active_weapon == "blade":
-				switch_gun(primary_gun)
-			else:
-				equip_melee_slot()
-		else:
-			switch_gun(secondary_gun if selected_gun == primary_gun else primary_gun)
-		return
-	var order := WeaponSpecs.GUN_ORDER
-	var idx: int = order.find(selected_gun)
-	switch_gun(order[(idx + delta_i + order.size()) % order.size()])
+	_apply_slot_action(inventory.resolve_cycle_action(delta_i))
 
 func switch_gun(target_gun: String) -> void:
 	if not WeaponSpecs.STATS.has(target_gun):

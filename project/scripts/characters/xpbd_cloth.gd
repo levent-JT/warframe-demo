@@ -63,6 +63,68 @@ var sheet_prev_rot: Array[Basis] = []
 var _has_prev_frames := false
 
 var sleep_mask := 0
+
+func apply_gust(local_vel_impulse: Vector3, radial_bloom: float, duration: float) -> void:
+	gust_vel = local_vel_impulse
+	gust_bloom = maxf(gust_bloom, radial_bloom)
+	_gust_duration = maxf(0.08, duration)
+	_gust_timer = _gust_duration
+
+func has_active_gust() -> bool:
+	return _gust_timer > 0.0
+
+func clear_topology() -> void:
+	pos.clear(); prev.clear(); vel.clear(); rest_local.clear()
+	inv_mass.clear(); bone_idx.clear(); anchor_bone.clear(); anchor_pin.clear()
+	pin_floor_clamp.clear(); floor_clear.clear()
+	shape_stiff.clear(); part_radius.clear(); drag_coef.clear(); collide_mask.clear(); group_tag.clear()
+	tip_factor.clear(); phase_seed.clear()
+	edge_a.clear(); edge_b.clear(); edge_len.clear(); edge_comp.clear(); edge_base.clear(); edge_lambda.clear()
+	_struct_edges.clear()
+	strands.clear(); sheets.clear()
+	strand_prev_rot.clear(); sheet_prev_rot.clear()
+	_hair_free_idx.clear(); _coat_l_free_idx.clear(); _coat_r_free_idx.clear()
+	_back_sheet_free_idx.clear(); _outer_skirt_clear_idx.clear()
+
+func register_struct_edge(edge_index: int) -> void:
+	_struct_edges.append(edge_index)
+
+func register_hair_free(pid: int) -> void:
+	_hair_free_idx.append(pid)
+
+func register_outer_skirt_clear(pid: int) -> void:
+	_outer_skirt_clear_idx.append(pid)
+
+func register_sheet_free(gtag: int, pid: int, clear_outer_skirt: bool) -> void:
+	if gtag == 2:
+		_coat_l_free_idx.append(pid)
+	elif gtag == 3:
+		_coat_r_free_idx.append(pid)
+	_back_sheet_free_idx.append(pid)
+	if clear_outer_skirt:
+		_outer_skirt_clear_idx.append(pid)
+
+func finalize_topology() -> void:
+	var n: int = pos.size()
+	_goals.resize(n)
+	_aero_extra.resize(n)
+	edge_lambda.resize(edge_a.size())
+	_edge_target.resize(edge_a.size())
+	_edge_alpha.resize(edge_a.size())
+	strand_prev_rot.resize(n)
+	sheet_prev_rot.resize(n)
+	var longest := 0
+	_hair_roots.clear()
+	_hair_bases.clear()
+	_hair_rest.clear()
+	for strand in strands:
+		longest = maxi(longest, strand.count)
+		if strand.kind == Layout.HAIR:
+			_hair_roots.append(strand.first_p)
+			_hair_bases.append(strand.base_bone)
+			_hair_rest.append(strand.rest_dirs[0])
+	_hair_dirs.resize(_hair_roots.size())
+	_wp.resize(longest)
 var warm := false
 var prev_yaw := 0.0
 var _smooth_vel := Vector3.ZERO
