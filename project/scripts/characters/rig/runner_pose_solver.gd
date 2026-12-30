@@ -42,7 +42,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var yaw_rate: float = angle_difference(rig._last_yaw, yaw) / maxf(dt, 0.001)
 	rig._turn = lerpf(rig._turn, clampf(yaw_rate, -4.0, 4.0), follow) if rig._sampled or not rig._cycle else 0.0
 	if rig._cycle and rig._sampled and absf(yaw_rate) > 0.0001:
-		stride_sys.carry_ankles_for_yaw(clampf(yaw_rate * dt, -0.07, 0.07))
+		stride_sys.carry_ankles_for_yaw(yaw_rate * dt)
 	rig._last_yaw = yaw
 
 	var roll: float = rig.roll

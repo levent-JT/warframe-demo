@@ -2,6 +2,8 @@ extends RefCounted
 
 # Distances in metres in the character's yaw frame. Each cycle is two steps.
 const Plan = preload("res://scripts/characters/body_plan.gd")
+const StandingPivot = preload("res://scripts/characters/rig/standing_pivot.gd")
+const START_BLEND := 0.042
 const REST_HIPS := Vector3(0,0.928,0)
 const MAX_SPEED := 14.6
 
@@ -25,12 +27,7 @@ var ankles: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var soles: Array[Basis] = [Basis.IDENTITY,Basis.IDENTITY]
 
 var _rapid := 0.0
-var _heel_angle := Vector2.ZERO
-var _heel_lift := Vector2.ZERO
-var _pivot_foot := -1
-var _pivot_time := 0.0
-var _pivot_duration := 0.0
-var _pivot_sweep := 0.0
+var _pivot := StandingPivot.new()
 var _motion := Vector3.ZERO
 var _speed := 0.0
 var _activity := 0.0
@@ -42,17 +39,26 @@ var _load := 0.0
 var _support := 0.55
 var _offset: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var _planted: Array[bool] = [false,false]
-var _first_support := false
+var _first_support := -1
 var _forward_load := 0.0
+var _cut := 0.0
+var _opening_age := START_BLEND
+var _settling := 0.0
 var _bracing_foot := -1
+var _rest_sign := 1.0
 
 func carry_ankles_for_yaw(yaw_delta: float) -> void:
-	var yaw_step := Basis(Vector3.UP, -yaw_delta * (1.0 - _rapid * 0.7))
+	var yaw_step := Basis(Vector3.UP, -yaw_delta)
 	for i in 2:
 		ankles[i] = yaw_step * ankles[i]
 
 func step_pivot(dt: float, delta: float, weight: float, crouch: float) -> void:
-	_pivot(dt, delta, weight, crouch)
+	var standing := _speed < 0.12 and weight > 0.94 and gait < 0.04
+	_pivot.advance(dt, delta, standing, crouch, ankles, soles)
+	hips.x += _pivot.bias * 0.022
+	hips.y -= absf(_pivot.bias) * 0.014
+	bank += _pivot.bias * 0.03
+	twist += _pivot.twist
 
 func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -> void:
 	landed = -1
@@ -60,14 +66,16 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	var actual := horizontal.length()
 	horizontal = horizontal.limit_length(MAX_SPEED)
 	var speed := minf(actual,MAX_SPEED)
-	# Rest stance already has the left boot ahead. Begin in its support
-	# phase so a new sprint cannot start from the last run's mid-air pose.
-	var settled := _speed < 0.12 and _activity < 0.04 and not _first_support
-	var launching := -horizontal.z > maxf(0.6, speed * 0.85)
-	if settled and launching and weight > 0.94 and crouch < 0.1 and ankles[0].y > 0.0:
-		phase = 0.098
-		_first_support = true
-		_planted[0] = true
+	# Push off the boot already ahead along the new travel direction.
+	_opening_age = minf(START_BLEND, _opening_age + dt)
+	var settled := _speed < 0.9 and _activity < 0.28 and _first_support < 0
+	var starting := settled and speed > maxf(1.0, _speed_target + 0.5)
+	if starting and weight > 0.94 and crouch < 0.1 and ankles[0].y > 0.0:
+		_first_support = 0 if horizontal.dot(ankles[0] - ankles[1]) >= 0.0 else 1
+		phase = 0.098 + 0.5 * _first_support
+		_planted[_first_support] = true
+		_planted[1 - _first_support] = false
+		_opening_age = 0.0 if _activity > 0.04 else START_BLEND
 	var old_phase := phase
 	grip = 1.-smoothstep(MAX_SPEED,MAX_SPEED+.45,actual)
 	var activity := smoothstep(0.02,0.78,speed)
@@ -109,9 +117,18 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	# During braking the planted section grows. It must not overtake the
 	# advancing foot and rewind the swing as the runner settles.
 	contact = minf(target_contact,contact+0.74*cadence*dt) if gait>0.01 else target_contact
-	var stance := cycle*target_contact
-	if phase > 0.42 or phase < old_phase or weight < 0.95 or speed < 0.5:
-		_first_support = false
+	var mismatch := (horizontal - direction * speed).length()
+	var cut := smoothstep(1.5, 5.5, mismatch) * flight * smoothstep(0.69, 0.94, gait)
+	_cut = lerpf(_cut, cut, 1.0 - exp(-42.0 * dt))
+	if _cut < 0.00001:
+		_cut = 0.0
+	var stance := cycle * target_contact * (1.0 - 0.28 * _cut)
+	# Steer ankles from the faster of the two velocity filters. The hips
+	# retain their inertia while the next boot can catch a changed heading.
+	var lead_dir := _motion_target / maxf(0.05, _speed_target)
+	var travel_dir := direction.lerp(lead_dir, 0.34 * gait * flight)
+	if _first_support >= 0 and (fposmod(phase, 0.5) > 0.42 or phase < old_phase or weight < 0.95 or speed < 0.5):
+		_first_support = -1
 	# Loading follows the duty cycle with a short delay so sudden speed
 	# changes do not shift the entire hip wave in a single frame.
 	var settle := 1.0-exp(-25.0*dt)
@@ -145,45 +162,60 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 		if touch and gait>0.55:
 			landed = i
 		var previous := ankles[i]
-		_foot(i,direction,p,stance,cycle-stance,crouch,flight)
-		if _first_support and i == 1:
+		_foot(i,travel_dir,p,stance,cycle-stance,crouch,flight)
+		if _first_support >= 0 and i != _first_support:
 			ankles[i].y += 0.048 * smoothstep(0.0,0.32,gait) * (1.0-smoothstep(0.32,0.76,gait))
+		if _first_support >= 0 and _opening_age < START_BLEND:
+			var start := smoothstep(0.0, START_BLEND, _opening_age + dt)
+			ankles[i] = previous.lerp(ankles[i], start)
 		var hip := hips+hip_axis*(2*i-1)*Plan.HIP
 		_anchor(i,p,touch,previous-horizontal*dt,hip)
-	_finish_step(weight, crouch, direction)
+	_finish_step(dt, weight, crouch, direction)
 	# A hard direction change can bring the swing foot through the planted
-	# foot. Always yield the swinging foot so the planted stance foot stays 100% locked!
+	# foot. Give a planted foot priority when opening up the stance.
 	var flat_axis := Vector3(hip_axis.x,0,hip_axis.z).normalized()
 	var separation := (ankles[1]-ankles[0]).dot(hip_axis)
 	if separation<0.138:
 		var flat_denom := maxf(0.25, flat_axis.dot(hip_axis))
 		var push_dist := (0.138-separation)/flat_denom
 		var left := smoothstep(-0.12,0.12,ankles[0].y-ankles[1].y)
-		if _planted[0] and not _planted[1]:
-			left = 0.0
-		elif _planted[1] and not _planted[0]:
-			left = 1.0
+		# Ease the clearance back to both feet through toe-off.
+		var lock_l := _support_weight(phase)
+		var lock_r := _support_weight(fposmod(phase + 0.5, 1.0))
+		left = lerpf(left, 1.0 if lock_r > lock_l else 0.0, absf(lock_l - lock_r))
 		ankles[0] -= flat_axis*push_dist*left
 		ankles[1] += flat_axis*push_dist*(1.0-left)
+
+func _support_weight(p: float) -> float:
+	var swing := (p - contact) / (1.0 - contact)
+	return 1.0 - smoothstep(0.0, 0.14, swing) + smoothstep(0.88, 1.0, swing)
 
 # During the last half-step let the raised foot take the weight before
 # the old support boot returns to the rest stance. Run on the decaying
 # activity envelope, never delay an input or advance a separate clock.
-func _finish_step(weight: float, crouch: float, direction: Vector3) -> void:
-	var settling := smoothstep(0.0, 0.12, _activity - _activity_target)
-	settling *= smoothstep(0.60, 0.95, -direction.z) * weight * (1.0 - crouch)
-	if _activity >= 0.96 or _activity < 0.01 or settling <= 0.0:
+func _finish_step(dt: float, weight: float, crouch: float, direction: Vector3) -> void:
+	# Fade the last corrective step over a few frames when the player
+	# re-accelerates halfway through planting the other foot.
+	var braking := smoothstep(0.0, 0.12, _activity - _activity_target)
+	braking *= smoothstep(0.60, 0.95, -direction.z)
+	_settling = maxf(braking, _settling - dt * 21.0)
+	var settling := _settling * weight * (1.0 - crouch)
+	if _activity >= 0.96 or _activity < 0.01 or settling <= 0.0 or _first_support >= 0:
 		_bracing_foot = -1
+		_settling = 0.0
 		return
 	if _bracing_foot < 0:
+		if _activity > 0.86 and weight > 0.95:
+			_rest_sign = -1.0 if ankles[0].z > ankles[1].z else 1.0
 		_bracing_foot = 0 if ankles[0].y <= ankles[1].y else 1
 	var swing := 1 - _bracing_foot
-	var set_down := settling * smoothstep(0.0, 0.62, 0.96 - _activity)
+	var set_down := settling * smoothstep(0.0, 0.6, 0.96 - _activity)
 	var side := swing * 2.0 - 1.0
-	ankles[swing] = ankles[swing].lerp(Vector3(0.148*side,Plan.ANKLE,0.136*side),set_down)
+	var landing := _rest_ankle(side, 0.0) + (_motion_target * 0.048).limit_length(0.09)
+	ankles[swing] = ankles[swing].lerp(landing, set_down)
 	soles[swing] = soles[swing].slerp(Basis(Vector3.UP,-0.14*side),set_down)
-	var step_up := smoothstep(0.0, 0.25, 0.60 - _activity) * smoothstep(0.05, 0.35, _activity)
-	ankles[_bracing_foot].y += 0.052 * step_up * settling
+	var step_up := (1.0 - smoothstep(0.405, 0.715, _activity)) * smoothstep(0.02, 0.405, _activity)
+	ankles[_bracing_foot].y += 0.055 * step_up * settling
 
 # Start matching ground velocity before heel strike. Ramp the correction
 # limit with gait weight so the last few frames of a roll cannot snap a
@@ -192,7 +224,7 @@ func support_shift(side: int, drift: Vector3, recovery: float) -> Vector3:
 	var p := fposmod(phase + 0.5 * side + 0.085, 1.0) - 0.085
 	var strike := smoothstep(-0.085, 0.023 * _rapid, p)
 	var release := smoothstep(0.43 + 0.22 * _rapid, 1.0, p / contact)
-	if _first_support and side == 0:
+	if side == _first_support:
 		return (drift * (1.0 - release) * (1.0 - recovery) * grip).limit_length(0.042)
 	var weight := smoothstep(0.76, 1.0, gait)
 	var lock := strike * (1.0 - release) * weight * (1.0 - recovery) * grip
@@ -208,6 +240,9 @@ func _rate(speed: float) -> float:
 static func _edge_lift(progress: float, span: float) -> float:
 	var fade := maxf(0.0, 1.0 - progress / span)
 	return progress * fade * fade
+
+func _rest_ankle(side: float, crouch: float) -> Vector3:
+	return Vector3(side * (0.148 + 0.074 * crouch), Plan.ANKLE, side * 0.136 * _rest_sign)
 
 func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch: float, flight: float) -> void:
 	var side := i*2.0-1.0
@@ -231,8 +266,8 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 		var u := (p-contact)/(1.0-contact)
 		# Match ground velocity at both ends of the swing. Limit the extra
 		# reach beyond contact so the knee can stay soft during reversal.
-		var kick := minf(travel*0.082,(0.114+0.016*forward+0.016*running)*(1.0-0.68*lateral))
-		var lead := minf(travel*0.084,(0.088+0.020*flight+0.014*forward*running+.036*_rapid)*(1.0-0.66*lateral))
+		var kick := minf(travel*0.082,(0.114+0.016*forward+0.016*running)*(1.0-0.3*lateral))
+		var lead := minf(travel*0.084,(0.088+0.020*flight+0.014*forward*running+.036*_rapid)*(1.0-0.17*lateral))
 		kick *= 1.0 - 0.19 * forward_run
 		lead *= 1.0 - 0.30 * forward_run
 		var leave := 2.0*kick/travel
@@ -262,9 +297,14 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 		pitch = lerpf(push,strike,recovery) - 4.8 * forward_run * heel_roll
 		pitch -= (0.18 + 0.38 * running) * arch * (1.0 - 0.70 * lateral)
 		pitch += 0.16 * flight * knee_drive * forward
+	if i == _first_support:
+		# Accelerating sideways or backwards reaches full extension before
+		# normal toe-off. Pick the boot up early to clear the turn.
+		var pivot := (1.0 - smoothstep(0.2, 0.9, forward)) * smoothstep(0.18, 0.8, gait)
+		rise += 0.072 * pivot * (1.0 - smoothstep(0.2, 0.42, p))
 	pitch *= gait*(1.0-0.55*crouch)
 	roll *= dir.x*gait
-	var ankle := Vector3(side*(0.148+0.074*crouch),Plan.ANKLE,side*0.136)
+	var ankle := _rest_ankle(side, crouch)
 	var spread := 0.090+(0.105-0.010*flight)*lateral+0.075*crouch
 	var target := Vector3(side*spread,Plan.ANKLE+rise,side*0.116*_turn)+dir*reach
 	ankle = ankle.lerp(target,gait)
@@ -279,68 +319,32 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 # A planted ankle follows actual displacement during acceleration. Keep the
 # adjustment through toe-off, then release it during the recovery swing.
 func _anchor(i: int, p: float, touch: bool, target: Vector3, hip: Vector3) -> void:
-	var starting := i == 0 and _first_support and p <= contact
-	if touch or (gait < 0.01 and not starting):
+	var starting := i == _first_support and p <= contact
+	var approach := smoothstep(0.946, 1.0, p) * _cut
+	if approach > 0.0 or (touch and _cut > 0.0):
+		var correction := target - ankles[i]
+		correction.y = 0.0
+		_offset[i] = correction.limit_length(0.31) * (_cut if touch else approach)
+	elif touch or (gait < 0.01 and not starting):
 		_offset[i] = Vector3.ZERO
 	elif _planted[i] and p<=contact:
 		var delta := target-ankles[i]
 		delta.y = 0.0
-		_offset[i] = delta.limit_length(0.245 if starting else 0.132*smoothstep(0.30,0.80,gait))
+		_offset[i] = delta.limit_length(0.30 if starting else lerpf(0.132, 0.31, _cut)*smoothstep(0.30,0.80,gait))
 	_planted[i] = starting or (p<=contact and gait>0.30)
-	var release := smoothstep(0.0,0.16 if _first_support else 0.5,(p-contact)/(1.0-contact))
+	var span := 0.245 if _first_support >= 0 else lerpf(0.5, 0.27, _cut)
+	var release := smoothstep(0.0, span, (p - contact) / (1.0 - contact)) if approach <= 0.0 else 0.0
 	if release >= 1.0:
 		_offset[i] = Vector3.ZERO
 	var amount := 1.0 if starting else (1.0-release)*smoothstep(0.0,0.5,gait)
-	if amount>0.0 and _offset[i].length_squared()>0.00000001:
+	if p > contact or (amount > 0.0 and _offset[i].length_squared() > 0.00000001):
 		# Reserve some knee bend. A long stride must not pull the foot off
 		# the floor when both joints hit the IK reach limit.
 		var to_ankle := ankles[i]+_offset[i]*amount-hip
 		var radius := Plan.THIGH+Plan.CALF-0.006
+		if to_ankle.length_squared() <= radius * radius:
+			ankles[i] += _offset[i] * amount
+			return
 		var flat := Vector3(to_ankle.x,0,to_ankle.z)
 		var limit := sqrt(maxf(0.0,radius*radius-to_ankle.y*to_ankle.y))
 		ankles[i] = hip+flat.limit_length(limit)+Vector3.UP*to_ankle.y
-
-# Keep the standing foot in its old world heading while the torso turns.
-# Step the opposite foot forward into the turn, transferring weight laterally.
-# Small changes of aim only turn the upper body and need no corrective shuffle.
-func _pivot(dt: float,delta: float,weight: float,crouch: float) -> void:
-	var standing := _speed<.12 and weight>.94 and gait<.04
-	if not standing:
-		_pivot_foot = -1
-		_heel_angle *= exp(-24.*dt)
-		_heel_lift *= exp(-30.*dt)
-		if _heel_angle.length_squared()<.000001 and _heel_lift.length_squared()<.000001:
-			return
-	else:
-		_heel_angle -= Vector2.ONE*delta
-		if _pivot_foot<0:
-			var larger := 0 if absf(_heel_angle.x)>absf(_heel_angle.y) else 1
-			var rate := clampf(delta/maxf(.001,dt),-4.,4.)
-			if absf(_heel_angle[larger])>.25:
-				_pivot_foot = larger
-				_pivot_time = 0.
-				_pivot_duration = lerpf(.20,.14,smoothstep(.5,3.,absf(rate)))
-				_pivot_sweep = rate*(_pivot_duration+.042)-_heel_angle[larger]
-		if _pivot_foot>=0:
-			var old := _pivot_time
-			_pivot_time = minf(1.,old+dt/_pivot_duration)
-			var progress := smoothstep(.12,.88,_pivot_time)-smoothstep(.12,.88,old)
-			_heel_angle[_pivot_foot] += _pivot_sweep*progress
-			var lift := sin(PI*_pivot_time)
-			_heel_lift[_pivot_foot] = lift*lift
-			if _pivot_time>=1.: _pivot_foot = -1
-		_heel_angle = _heel_angle.clamp(Vector2(-.72,-.72),Vector2(.72,.72))
-	var bias := _heel_lift.x-_heel_lift.y
-	hips.x += bias*.022
-	hips.y -= .014*absf(bias)
-	bank += bias*.03
-	twist += (_heel_angle.x+_heel_angle.y)*.24
-	for i in 2:
-		var turn := Basis(Vector3.UP,_heel_angle[i])
-		var lift := _heel_lift[i]
-		var toe := turn*ankles[i]
-		var s := i*2.-1.
-		toe.x = s*maxf(.082+.028*crouch,s*toe.x)
-		toe.y += lift*(.067-.024*crouch)
-		ankles[i] = toe
-		soles[i] = turn*soles[i]*Basis(Vector3.RIGHT,-.15*lift)
