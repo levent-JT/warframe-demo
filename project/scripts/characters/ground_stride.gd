@@ -3,10 +3,12 @@ extends RefCounted
 # Distances in metres in the character's yaw frame. Each cycle is two steps.
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const StandingPivot = preload("res://scripts/characters/rig/standing_pivot.gd")
+const Capture = preload("res://scripts/characters/rig/locomotion_capture.gd")
 const START_BLEND := 0.042
 const REST_HIPS := Vector3(0,0.928,0)
 const MAX_SPEED := 14.6
 
+var capture := Capture.new()
 var landed := -1 # Left / right touchdown this frame, or -1 when silent.
 var phase := 0.0
 var contact := 0.55
@@ -154,6 +156,10 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	height += (1.0-0.68*crouch)*(lerpf(-0.026,-0.049,_load)*gait+lerpf(0.018,-0.026,_load)*pulse)
 	height += _forward_load * weight * (0.014 + 0.004 * pulse)
 	var surge_z := 0.014*_load*sin(beat*2.0)*gait*(1.0-crouch)*(-direction.z)
+	# Preserve the planted stride, mixing only the vertical beat and twist.
+	var offset := capture.body_offset(dt, forward_run * (1.0 - _cut), phase, pulse, drive, running)
+	height += offset.x
+	twist += offset.y
 	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
 	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
 	for i in 2:
@@ -262,6 +268,7 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 	var pitch := strike*heel+push*toe
 	var roll := 0.08*heel-0.13*toe
 	var rise := 0.0
+	var sweep_z := 0.0
 	if p>contact and travel>0.0001:
 		var u := (p-contact)/(1.0-contact)
 		# Match ground velocity at both ends of the swing. Limit the extra
@@ -297,6 +304,10 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 		pitch = lerpf(push,strike,recovery) - 4.8 * forward_run * heel_roll
 		pitch -= (0.18 + 0.38 * running) * arch * (1.0 - 0.70 * lateral)
 		pitch += 0.16 * flight * knee_drive * forward
+		var arc := capture.swing(u, running, dir.z * reach, rise, pitch)
+		sweep_z = arc.x
+		rise = arc.y
+		pitch = arc.z
 	if i == _first_support:
 		# Accelerating sideways or backwards reaches full extension before
 		# normal toe-off. Pick the boot up early to clear the turn.
@@ -305,11 +316,12 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 	pitch *= gait*(1.0-0.55*crouch)
 	roll *= dir.x*gait
 	var ankle := _rest_ankle(side, crouch)
-	var spread := 0.090+(0.105-0.010*flight)*lateral+0.075*crouch
+	var spread := 0.090+(0.105-0.010*flight-0.036*_cut)*lateral+0.075*crouch
 	var target := Vector3(side*spread,Plan.ANKLE+rise,side*0.116*_turn)+dir*reach
+	target.z += sweep_z
 	ankle = ankle.lerp(target,gait)
 	# Lift the ankle around the heel or the toe to keep the sole above ground.
-	ankle.y += maxf(0.0,0.09*(cos(pitch)-1.0)+maxf(0.068*sin(pitch),-0.191*sin(pitch)))
+	ankle.y += Capture.sole_lift(pitch)
 	ankle.y += 0.061*absf(sin(roll))
 	ankles[i] = ankle
 	# Keep toes tracking cleanly forward when running instead of duck-footed outward splay.

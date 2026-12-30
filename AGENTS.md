@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 175 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 176 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -89,7 +89,7 @@ wargame/
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
       │  ├─ cloth/   (cloth_collision, xpbd_constraints, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_facing, standing_pivot, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
+      │  ├─ rig/     (runner_facing, standing_pivot, locomotion_capture, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
@@ -144,6 +144,7 @@ wargame/
   - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，自由跑动松键后沿原方向减速，经过低速区时保留 90 ms 朝向。停稳后朝向与相机相差超过 0.20 rad 时维持原朝向，直到相机转回或重新移动。开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、蹬地保留屈膝余量（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8741 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
   - 正向跑步共用 `ground_stride.gd` 的 `forward_run` 权重，由局部前进方向、腾空步态和移动权重计算。`_edge_lift()` 平顺衔接离地和触地，`rig/runner_lower_body.gd` 把屈膝方向从骨盆转向角色前方，近战和特殊动作按权重退出。验收时先看刻晴在 6.2 和 9.6 m/s 下的侧面蹬地与背面膝盖外摆，再跑 `verify_stride.gd`、`verify_support.gd -- --outfit` 和 `verify_motion.gd -- --hero=keqing --detail --turn --switch`。
   - `ground_stride.gd` 按新行进方向在双脚上的投影选择起步支撑脚，用实际位移和完整转角修正落脚点。变向时按速度差缩短步幅，触地前逐步补偿滑移，离地后恢复摆腿。`_finish_step()` 依据两脚前后位置和高度决定收步，重新加速时在约 48 ms 内释放收步修正，不改变移动或打断时钟。`rig/standing_pivot.gd` 单独处理站立转身时的脚掌旋转、抬脚与重心偏移。`_forward_load` 平滑调节骨盆高度和摆臂相位。`parkour_pose.gd` 以实际速度衔接松键减速和短暂转向，`rig/runner_facing.gd` 在自由跑动时根据身体与移动方向的夹角提前转头。复测需覆盖不同步相松键、急停后反向输入及冲刺中转 90° 后开镜。
+  - `rig/locomotion_capture.gd` 为每个 `GroundStride` 实例保存独立的混合状态，曲线改编自 [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)（ACCAD / The Ohio State University），原始数据采用 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 许可。Female1 C03（30 Hz）第 7–28 帧按 0 起算，左右腿错开 11 帧取均值，提取行进坐标系下的脚踝前伸、抬高、鞋底俯仰与骨盆高低、偏航。用步相重采样，摆腿两端淡出，落脚沿用位移补偿和 IK。C11、C13、C17 的 18–50、12–60、47–107 帧分别提取 90°、135°、180° 转身骨盆下沉，平滑后压缩到 13 个样本，按实际转角混合，动作时长 0.19–0.27 s。只驱动姿态，不回写物理位移。两脚承重分别按渲染插值传递给 `playable_avatar.gd`，只在急转承重时向地面补偿最多 12 mm。复测包含左右急转、冲刺掉头、开镜及滑铲打断，核对贴地帧数和滑移。
   - **全套 Parkour 2.0 逐帧动作**：事件驱动 `on_double_jump()` 彻底消除空中子弹跳自取消；子弹跳随俯角用 48–112 ms 对齐飞行矢量（至少占动作时长的 12%） + 精准 `360°`（`1.0×TAU`）螺旋钻与胸盆扭转滞后；二段跳紧凑抱膝团身前空翻（沿速度轴翻转）；忍者跪滑滑铲（前腿伸展 + 后膝收于髋下 + 警觉前视 + 左手低姿平衡）与飞踢空中滑铲；45° 对角右肩前滚翻（去枪口垫高浮空，尾段滑铲取消平滑旋转回正）、三段反弓滞空后空翻（起跳 `5.4*sqrt(M)` 精确对齐 `0.46 s` 落地）、纯横向桶滚侧翻；修正侧倾方向的失重悬浮 Aim Glide；节拍交替蹬墙跳、左手真实撑台越顶的 Ledge Mantle 与经典左手拍地三点跪姿 Hard Landing。
   - **高机动打断**：`parkour_pose.gd` 将逻辑计时与动画收尾分开。`rig/rotation_release.gd` 为翻滚、二段跳分别保留中断相位和剩余旋转方向，抱膝、重心与旋转共用进度。同向翻滚在前空翻过半时错开转速峰值，保持翻滚时长。转墙时躯干单独跟随墙面朝向，手脚仍用实时接触面。子弹跳起步时腿部在 20–136 ms 间跟上躯干，持枪手在 105 ms 内收拢。`playable_avatar.gd` 根据脚部横向位移修正量提前缓和膝关节伸直。
   - **近战交接**：每个 `RunnerRig` 独立持有 `rig/melee_blend.gd`，在肩部坐标系记录双手姿态。刀招握姿交接用 65 ms，第三击和下砸恢复用 85 ms，枪托连击用 95 ms。普通换枪用 85 ms，攻击中换武器用 55 ms。取消重落地或下砸恢复时，保留中断进度直到姿态权重衰减。动作表现不可延迟输入、伤害判定或移动取消。
@@ -250,7 +251,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 10 个 `.gdshaderinc`、175 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 10 个 `.gdshaderinc`、176 个运行时 GDScript。
 
 ---
 

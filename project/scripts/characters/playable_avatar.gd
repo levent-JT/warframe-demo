@@ -36,6 +36,7 @@ var _fired_weapon := ""
 var _trigger_age := 1.
 var _trigger_pressure := 0.
 var ground := 0.0
+var turn_load := Vector2.ZERO
 var floor_up := Vector3.UP
 var _soles: Array[PackedVector3Array] = []
 var _crown := PackedVector3Array()
@@ -100,9 +101,15 @@ func _shoe_lift(side: int,axis: Basis,foot: Vector3) -> Vector3:
 	var i := 5+side*6
 	var up := (axis*profile.rest_axis[i]).transposed()*floor_up*profile.scale
 	var offset := ground+.0013-floor_up.dot(foot)+up.dot(profile.pivots[i])
-	var depth := 0.
+	var depth := -INF
 	for point in _soles[side]:
 		depth = maxf(depth,offset-up.dot(point))
+	# A banked boot can hover above the plane after retargeting. Close
+	# only the last centimetre under load and release before the swing.
+	if depth < 0.0:
+		if turn_load[side] <= 0.0 or depth <= -0.035:
+			return Vector3.ZERO
+		depth = maxf(depth, -0.012) * turn_load[side] * (1.0 - smoothstep(0.014, 0.035, -depth))
 	# On a steep turn the outside edge of the sole can reach the plane
 	# before the ankle. Retain the flat-ground limit on level surfaces.
 	var lift_limit := minf(0.046, 0.031 + 0.08 * (1.0 - floor_up.y))

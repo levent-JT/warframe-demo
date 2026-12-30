@@ -119,7 +119,12 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var coil := Basis(axis, pitch_down) * Basis(Vector3.UP, rig._coil_angle.x)
 	var root := Basis(Vector3.UP, spin) * tumble * front_flip * coil
 
+	var free_run := clampf(m.relaxed.x + m.jog.x, 0.0, 1.0)
+	var cut_weight := free_run * support * (1.0 - duck) * (1.0 - ads) * (1.0 - m.melee_weight.x)
+	var cut := stride_sys.capture.turn(dt, local, yaw_rate, cut_weight,
+			m.free_ground_run, stride_sys.phase, stride_sys.contact)
 	var pivot: Vector3 = stride_sys.hips
+	pivot.y -= cut.x
 	pivot.y -= compression
 	pivot.z += m.brake.x * 0.24 * support
 	pivot.x -= lean * 0.073 + compression * 0.19 * m.landing_side
@@ -190,7 +195,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * (1.0 - sprint_free) * (1.0 - jog_free)) * gait * support
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
 	var hip_yaw := 0.025 * shift + m.drift + stride_sys.twist + 0.58 * dive + 0.28 * m.kick.x * air + leap * 0.43 + reach * 0.26 + 0.28 * hl_w + 0.30 * slam_rec_w
-	hip_yaw += turn.x
+	hip_yaw += turn.x + cut.y
 	var hip_pitch := -0.13 * duck - 0.28 * _tuck + 0.34 * bf_arch - 0.38 * m.flip_tuck - 0.26 * hl_w - 0.28 * slam_rec_w + pelvis_run_lean + stride_sys.stride_pitch * support
 	if slam_dive_w > 0.001:
 		hip_pitch = lerpf(hip_pitch, lerpf(-0.34, 0.18, m.slam_windup), slam_dive_w)
@@ -237,7 +242,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	# Let the arms carry most of the swing instead of rotating the rib cage
 	# through the entire opposite hip arc, especially with a shouldered rifle.
 	var counter_rot := lerpf(lerpf(0.42, 0.52, jog_free), 0.63, sprint_free)
-	nod += turn.z
+	nod += turn.z - 0.78 * cut.x
 	var twist := base_twist - counter_rot * stride_sys.drive + turn.y + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
 	twist -= leap * 0.49 + reach * 0.34 + 0.42 * dive + 0.18 * m.kick.x * air + 0.24 * m.wall.x * m.torso_wall_side

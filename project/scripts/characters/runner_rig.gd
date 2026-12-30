@@ -304,12 +304,14 @@ func update_player(p: PlayerController, dt: float) -> void:
 		_previous_anchor = Vector3.ZERO
 		_apply_weapon_mesh()
 	render_grip = _grip_anchor
+	var turn_load := Vector2.ZERO
 	if _sampled and not preview:
 		var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 		if not p.mouse_captured or p.hitstop_timer>0.0:
 			alpha = 1.0
 		basis = Basis(Vector3.UP, _facing.interpolated_yaw(alpha))
 		_poses.interpolate(skeleton,alpha)
+		turn_load = _stride.capture.support_load(alpha)
 		weapon.transform = _last_gun.interpolate_with(_current_gun,alpha)
 		# Interpolating two world-space positions cuts across a rotating
 		# wrist arc. Reattach the grip to the interpolated local chain.
@@ -331,6 +333,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		Showcase.light_pose(self,_key,_rim)
 	if costume:
 		var supported := ground_contact.supported and not preview
+		costume.turn_load = turn_load if supported else Vector2.ZERO
 		costume.floor_up = basis.inverse()*ground_contact.floor_plane.normal if supported else Vector3.UP
 		costume.ground = clampf(-ground_contact.floor_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
 		# Feed live Mondstadt outdoor wind (or gentle studio breath / Aim Glide zero-G updraft!) into cloth solver
