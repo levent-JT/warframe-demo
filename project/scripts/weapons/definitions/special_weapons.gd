@@ -77,6 +77,7 @@ const BARRETT := {
 	"falloff_end": 200.0,
 	"falloff_min": 1.0,
 	"geometry": "barrett",
+	"vm_mag_pose": Vector3(0.085, 0.029, 0.75),
 	"vm_sight": Vector3(0.0, 0.177, 0.208),
 	"default_skin": "",
 }
@@ -302,6 +303,8 @@ const DEAGLE := {
 	"falloff_end": 100.0,
 	"falloff_min": 0.75,
 	"geometry": "deagle",
+	"vm_mag_pose": Vector3(0.104, 0.077, 0.50),
+	"vm_mag_drop": Vector3(0.0, -0.183, 0.053),
 	"vm_sight": Vector3(0.0, 0.141, -0.192),
 	"default_skin": "",
 }

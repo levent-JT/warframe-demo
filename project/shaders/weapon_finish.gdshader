@@ -59,6 +59,16 @@ void fragment() {
 	CLEARCOAT = 0.13*paint + 0.65*glass + 0.14*wood;
 	CLEARCOAT_ROUGHNESS = 0.30 - 0.16*glass;
 	EMISSION = light_color*glow*1.9 + glass*vec3(0.012,0.032,0.044);
+	// Multi-coated eyepiece. The highlight travels with the reflected view
+	// direction across the curved glass, even in the isolated weapon viewport.
+	if (f > 0.98 && f < 0.995 && !use_atlas) {
+		vec3 ray = reflect(-VIEW, normalize(NORMAL));
+		float sky = smoothstep(-0.12, 0.22, ray.y + 0.25*ray.x);
+		float strip = smoothstep(0.0, 0.14, 0.14-abs(ray.y+0.34*ray.x-0.42));
+		float edge = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0), 2.0);
+		EMISSION = vec3(0.012,0.026,0.081)*sky + vec3(0.07,0.16,0.19)*strip
+				+ vec3(0.18,0.05,0.27)*edge;
+	}
 	// The first surface of an articulated atlas gun keeps its baked maps.
 	// Auxiliary meshes in the merged world model carry a negative U sentinel.
 	if (use_atlas && UV.x > 0.0) {

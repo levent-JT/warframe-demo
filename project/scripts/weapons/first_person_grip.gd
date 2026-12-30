@@ -71,7 +71,13 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 static func _magazine(parts: Dictionary, pistol: bool, t: float) -> Vector3:
 	var mag := parts.magazine as MeshInstance3D
 	if mag:
-		return mag.transform * mag.get_aabb().get_center()
+		var bounds := mag.get_aabb()
+		var contact := bounds.get_center()
+		# A pistol magazine sits inside the firing hand. Approach the exposed
+		# floor plate along the grip angle instead of crossing that hand.
+		if pistol:
+			contact += Vector3(0.0, -1.0, 0.28) * bounds.size.y * 0.38
+		return mag.transform * contact
 	var socket := Vector3(0, -0.098, 0.17) if pistol else Vector3(0, -0.056, -0.022)
 	var out := smoothstep(0.12, 0.32, t) - smoothstep(0.38, 0.58, t)
 	return socket + Vector3(-0.024, -0.162, 0.035) * out
@@ -87,6 +93,7 @@ static func _charging_handle(parts: Dictionary, pistol: bool) -> Vector3:
 			return handle.transform * (parts.left_tab as Vector3)
 		var contact := handle.get_aabb().get_center()
 		if contact.z > 0.0:
-			contact += Vector3(-0.023, 0, 0.035)
+			# A rear T-handle moves with the left ear, including full travel.
+			contact.x = handle.get_aabb().position.x + 0.004
 		return handle.transform * contact
 	return Vector3(-0.022, 0.091, 0.095) if pistol else Vector3(-0.028, 0.092, -0.04)

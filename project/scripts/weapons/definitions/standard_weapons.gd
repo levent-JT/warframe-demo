@@ -127,6 +127,7 @@ const M4 := {
 	"falloff_end": 200.0,
 	"falloff_min": 0.5,
 	"geometry": "glb",
+	"vm_mag_pose": Vector3(0.104, 0.032, 0.64),
 	"stock_style": 2,
 	"default_skin": "",
 }

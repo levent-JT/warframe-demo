@@ -13,7 +13,11 @@ static func build_into(mesh: C) -> void:
 	mesh._rail(0.126, -0.460, 0.195)
 	parts.scope(177, C.AMBER)
 	parts.grip(C.ANODIZED)
-	parts.magazine(-22, 30, 118, 92, 34, C.AMBER)
+	var mag := Fittings.new(mesh.moving(&"Magazine"))
+	mag.magazine(-22, 30, 118, 92, 34, C.AMBER, mesh)
+	if not mesh.low:
+		_eyepiece(mesh, parts)
+		_receiver_detail(mesh)
 	parts.bipod(48, -452, 230, 7.5)
 	parts.butt_pad(74, 367, 24)
 
@@ -38,9 +42,13 @@ static func _receiver(mesh: C) -> void:
 	Profile.hull(mesh, C.SEAL, [
 		Vector4(-76, 92, 2, 6), Vector4(-69, 92, 3, 12), Vector4(35, 92, 3, 12),
 		Vector4(43, 92, 3, 6), Vector4(151, 92, 3, 6), Vector4(155, 92, 2, 3)], 0.5, 25)
-	mesh._cyl(Vector3(0.021, 0.092, -0.061), Vector3(0.021, 0.092, 0.031), 0.0095, 0.0095, C.IRON, 24)
-	Profile.disc(mesh, C.EDGE, 92, 52, 25, 49, 4.5)
-	Profile.disc(mesh, C.BLACK, 92, 52, 36, 55, 7.5)
+	var bolt: C = mesh.moving(&"BoltCarrier")
+	Profile.hull(bolt, C.IRON, [Vector4(-66,92,1,6), Vector4(-63,92,2,9),
+		Vector4(32,92,2,9), Vector4(40,92,1,5), Vector4(57,92,1,4)], 0.4, 28)
+	Profile.disc(bolt, C.EDGE, 92, 52, 25, 49, 4.5)
+	Profile.disc(bolt, C.BLACK, 92, 52, 36, 55, 7.5)
+	for x in [38, 42, 46, 50]:
+		Profile.disc(bolt, C.IRON, 92, 52, x, x+1.8, 7.9)
 	if mesh.low:
 		return
 	Profile.hull(mesh, C.BLACK, [Vector4(-159, 90, 1, 3), Vector4(-141, 90, 2, 9),
@@ -54,6 +62,47 @@ static func _receiver(mesh: C) -> void:
 		mesh._cyl(Vector3(30, 110, z) * 0.001, Vector3(49, 140, z) * 0.001, 0.005, 0.004, C.IRON, 16)
 	mesh._cyl(Vector3(0.049, 0.140, -0.167), Vector3(0.049, 0.140, -0.041), 0.005, 0.005, C.IRON, 16)
 	mesh._cyl(Vector3(0.049, 0.140, -0.157), Vector3(0.049, 0.140, -0.051), 0.008, 0.008, C.SUIT, 24)
+
+static func _eyepiece(mesh: C, parts: Fittings) -> void:
+	# Recessed retaining ring around the clear aperture, soft rolled lip.
+	var at := Vector3(0,177,0)
+	parts.turn(at, Vector3.BACK, C.BLACK, [Vector2(200,23.3), Vector2(202,24.4),
+		Vector2(207,24.4), Vector2(210,23), Vector2(211,20), Vector2(210,17.7),
+		Vector2(209,17), Vector2(205,16.9)], 64)
+	parts.turn(at, Vector3.BACK, C.IRON, [Vector2(206,17),Vector2(209,17.2),
+		Vector2(209.5,16.7), Vector2(207,16.3)], 64)
+	parts.turn(at, Vector3.BACK, C.AMBER, [Vector2(181,22),Vector2(181.5,22.7),
+		Vector2(183,22.7), Vector2(183.5,22)], 48)
+	for i in 12:
+		var angle := i*TAU/12
+		var mark := Vector3(0,21,210.6).rotated(Vector3.BACK, angle)
+		mesh._prism((at+mark)*0.001, Vector3(1.1,3 if i%3 == 0 else 1.6,1)*0.001,
+				C.AMBER if i == 0 else C.IRON, Vector3(0,0,angle))
+
+static func _receiver_detail(mesh: C) -> void:
+	# Rear rail stop, transverse locking pins and a stamped inset panel.
+	Profile.hull(mesh,C.BLACK,[Vector4(179,123,15,2),Vector4(185,123,14,4),
+		Vector4(192,122,13,3)],0.4)
+	for s: float in [-1,1]:
+		Profile.disc(mesh,C.BLACK,104,155,24*s,29*s,5.6)
+		Profile.disc(mesh,C.IRON,104,155,29*s,30*s,4.4)
+		Profile.disc(mesh,C.SEAL,104,155,30*s,30.5*s,2.4,6)
+		Profile.hull(mesh,C.BLACK,[Vector4(198,91,1,13),Vector4(204,91,3,17),
+			Vector4(211,91,2,16)],0.55,21*s)
+		for j in 6:
+			mesh._prism(Vector3(20*s,120,234+j*11)*0.001, Vector3(5,2,4)*0.001,
+				C.SUIT, Vector3(0,0,-s*0.55))
+	for z in [42,110]:
+		Profile.disc(mesh,C.BLACK,90,z,-27.5,-25,3)
+		Profile.disc(mesh,C.IRON,90,z,-28,-27,1.8,6)
+	mesh._prism(Vector3(-26,90,76)*0.001, Vector3(2,19,61)*0.001, C.BLACK)
+	mesh._prism(Vector3(-27,90,76)*0.001, Vector3(1,16,58)*0.001, C.IRON)
+	for i in 15:
+		mesh._prism(Vector3(-27.6,92,55+i*2.2)*0.001, Vector3(0.5,7,1.3 if i%3 else 0.6)*0.001,C.SEAL)
+	mesh._prism(Vector3(-27.6,86,71)*0.001, Vector3(0.6,1,33)*0.001,C.BLACK)
+	for i in 3:
+		mesh._prism(Vector3(-27.6,90,92+i*4)*0.001, Vector3(0.6,9,2)*0.001,
+			C.AMBER if i == 0 else C.BLACK, Vector3(-0.32,0,0))
 
 # The webs join only at the top and bottom flanges. Each of the six
 # windows exposes the inner barrel and stays open from oblique angles.

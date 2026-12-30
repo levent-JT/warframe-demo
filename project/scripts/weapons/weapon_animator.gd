@@ -260,8 +260,15 @@ func _animate_articulated_parts(
 		var m_rest_rot: Vector3 = gp["mag_rest_rot"]
 		var drop_vec: Vector3 = spec["mag_drop"]
 		var out_blend: float = (smoothstep(0.08, 0.32, rp) - smoothstep(0.38, 0.58, rp)) if reloading else 0.0
+		# Keep magazines aligned inside the grip. Their mesh origins may be
+		# far from the palm, so turn about the contact only after withdrawal.
+		var align_mag := reloading and WeaponSpecs.get_gun_stats(player.selected_gun).has("vm_mag_pose")
+		var swivel := smoothstep(0.65, 1.0, out_blend) if align_mag else out_blend
+		mag.rotation = m_rest_rot + Vector3(-0.24, 0.0, 0.14) * swivel
 		mag.position = m_rest + drop_vec * out_blend
-		mag.rotation = Vector3(m_rest_rot.x - out_blend * 0.24, m_rest_rot.y, m_rest_rot.z + out_blend * 0.14)
+		if align_mag and swivel > 0.0 and mag is MeshInstance3D:
+			var centre := (mag as MeshInstance3D).get_aabb().get_center()
+			mag.position += Basis.from_euler(m_rest_rot) * (mag.scale * centre) - mag.basis * centre
 		mag.visible = not (reloading and rp > 0.31 and rp < 0.39)
 
 
@@ -296,6 +303,12 @@ func _apply_firearm_pose(
 		var bolt_bump: float = sin(PI * smoothstep(0.72, 0.92, rp))
 		rot += Vector3(0.16 * tilt + 0.07 * insert_bump, -0.22 * tilt, 0.56 * tilt - 0.12 * bolt_bump)
 		pos += Vector3(-0.060 * tilt, -0.048 * tilt + 0.022 * insert_bump, bolt_bump * 0.036)
+		# Lift, extend and turn the mag well into view. Return to the common
+		# handle pose before the support hand reaches the charging handle.
+		var mag_pose: Vector3 = WeaponSpecs.get_gun_stats(gun_id).get("vm_mag_pose", Vector3.ZERO)
+		var present := smoothstep(0.0, 0.17, rp) - smoothstep(0.53, 0.73, rp)
+		pos += Vector3(0.0, mag_pose.x, -mag_pose.y) * present
+		rot.y += mag_pose.z * present
 
 	if player.slide_blend > 0.0:
 		var s: float = player.slide_blend * (1.0 - ads)

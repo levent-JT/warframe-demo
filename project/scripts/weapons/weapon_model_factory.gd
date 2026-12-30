@@ -266,6 +266,33 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 static func apply_fittings(extra: MeshInstance3D, gun_id: String, skin_id: String) -> void:
 	extra.mesh = Foundry.fittings(WeaponSpecs.GUN_SPECS[gun_id],gun_id,skin_id)
 	extra.material_override = Foundry.material_for_skin(gun_id,skin_id)
+	# Details on an imported moving part inherit its pivot and travel.
+	var groups: Dictionary = extra.mesh.get_meta(&"moving_parts", {})
+	for id in groups:
+		var mount := extra.get_parent().find_child(id, true, false) as Node3D
+		if mount:
+			_mount_part(mount, &"Details", groups[id], extra.material_override)
+
+static func apply_moving_parts(body: MeshInstance3D) -> void:
+	var groups: Dictionary = body.mesh.get_meta(&"moving_parts", {})
+	for child in body.get_children():
+		if child.has_meta(&"weapon_action") and not groups.has(child.name):
+			child.free()
+	for id in groups:
+		_mount_part(body, id, groups[id], body.material_override)
+
+static func _mount_part(parent: Node3D, id: StringName, mesh: ArrayMesh, mat: Material) -> void:
+	var child := parent.get_node_or_null(NodePath(id)) as MeshInstance3D
+	if not child:
+		child = MeshInstance3D.new()
+		child.name = id
+		parent.add_child(child)
+		child.set_meta(&"weapon_action", true)
+		set_layer_recursive(child, 2)
+	child.transform = Transform3D.IDENTITY
+	child.visible = true
+	child.mesh = mesh
+	child.material_override = mat
 
 static func apply_material_map(node: Node, mat_by_name: Dictionary) -> void:
 	if node is MeshInstance3D:

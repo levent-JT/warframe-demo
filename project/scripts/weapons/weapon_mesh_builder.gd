@@ -2,7 +2,7 @@ extends RefCounted
 
 # Vertex color alpha maps directly into runner_alloy.gdshader finishes:
 #   <0.12 emissive micro-dot | 0.22 enamel plate | 0.40 matte polymer
-#   0.58 anodized charcoal   | 0.80-0.86 brushed metal | 0.96 coated optic lens
+#   0.58 anodized charcoal   | 0.80-0.86 brushed metal | 0.96 lens, 0.99 coated ocular
 
 const SUIT := Color(0.018, 0.024, 0.032, 0.40)
 const SEAL := Color(0.005, 0.007, 0.011, 0.40)
@@ -27,6 +27,19 @@ var n := PackedVector3Array()
 var c := PackedColorArray()
 var idx := PackedInt32Array()
 var low := false
+
+# World geometry batches everything. A viewmodel keeps moving groups in
+# weapon space so the same profiles can follow the existing animation rig.
+var split_actions := false
+var actions := {}
+
+func moving(part: StringName) -> RefCounted:
+	if not split_actions:
+		return self
+	if not actions.has(part):
+		actions[part] = get_script().new()
+		actions[part].low = low
+	return actions[part]
 
 func append_geometry(other: RefCounted, origin := Vector3.ZERO, scale := 1.0) -> void:
 	var base := v.size()

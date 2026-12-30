@@ -53,9 +53,7 @@ func scope(y: float, accent: Color) -> void:
 		Vector2(204, 23.5), Vector2(208, 21.5), Vector2(208, 18.5),
 		Vector2(206, 17), Vector2(203, 17)])
 	# Slightly convex eyepiece, with its apex exactly on the sight anchor.
-	turn(at, Vector3.BACK, C.LENS, [Vector2(204, 17.5), Vector2(206, 14.5),
-		Vector2(207.5, 8), Vector2(207.95, 3)])
-	Profile.tube(mesh, C.LENS, y, 206, 208, 3.5)
+	_ocular_glass(at)
 	Profile.tube(mesh, accent, y, -204, -201, 28.6)
 	Profile.tube(mesh, C.IRON, y, 120, 128, 20.5)
 	Profile.tube(mesh, accent, y, 128.2, 131, 22)
@@ -75,6 +73,35 @@ func scope(y: float, accent: Color) -> void:
 	mesh._prism(hub * 0.001, Vector3(0.037, 0.037, 0.039), C.BLACK, Vector3.ZERO, 0.4)
 	for axis: Vector3 in [Vector3.UP, Vector3.RIGHT, Vector3.LEFT]:
 		_turret(hub, axis, accent)
+
+# Single spherical cap. Sharing the normals across rings avoids the visible
+# concentric facets and overlapping flat plug at the centre of the lens.
+func _ocular_glass(at: Vector3) -> void:
+	var sides := 16 if mesh.low else 64
+	var rings := 4 if mesh.low else 10
+	var radius := 40.0
+	var centre := at + Vector3.BACK * (208.0-radius)
+	var base := mesh.v.size()
+	for row in rings:
+		var r := 17.5 * (1.0 - float(row)/rings)
+		var z := sqrt(radius*radius - r*r)
+		var tint := Color(0.013,0.031,0.061,0.99).lerp(Color(0.018,0.104,0.139,0.99),r/17.5)
+		for i in sides:
+			var a := TAU*i/sides
+			var p := Vector3(r*cos(a), r*sin(a), z)
+			mesh.v.append((centre+p)*0.001)
+			mesh.n.append(p/radius)
+			mesh.c.append(tint)
+			var k := base + i
+			var l := base + (i+1)%sides
+			if row+1 < rings:
+				mesh.idx.append_array(PackedInt32Array([k,k+sides,l, l,k+sides,l+sides]))
+			else:
+				mesh.idx.append_array(PackedInt32Array([k,base+sides,l]))
+		base += sides
+	mesh.v.append((at + Vector3.BACK*208)*0.001)
+	mesh.n.append(Vector3.BACK)
+	mesh.c.append(Color(0.013,0.031,0.061,0.99))
 
 func _mounts(y: float) -> void:
 	mesh._prism(Vector3(0, y - 39, 0) * 0.001, Vector3(0.029, 0.012, 0.186), C.ANODIZED)
@@ -205,13 +232,14 @@ func grip(finish: Color) -> void:
 
 # Straight-wall box with rolled lips, stamped longitudinal channels and
 # a separate floor plate. The flared well overlaps the receiver below y_top.
-func magazine(z: float, y_top: float, length: float, depth: float, width: float, accent: Color) -> void:
+func magazine(z: float, y_top: float, length: float, depth: float, width: float, accent: Color, receiver: C = null) -> void:
 	var base := Vector3(0, y_top - length, z)
 	var w := width * 0.5
 	var d := depth * 0.5
 	mesh._loft(base * 0.001, [Vector4(0, w - 1, d - 2, 0) * 0.001, Vector4(6, w, d, 0) * 0.001,
 		Vector4(length + 2, w, d, 0) * 0.001], C.ANODIZED, Vector3.ZERO, 24, 0.26)
-	mesh._prism((base + Vector3.UP * length) * 0.001, Vector3(width + 9, 17, depth + 13) * 0.001, C.BLACK)
+	var well := receiver if receiver else mesh
+	well._prism((base + Vector3.UP * length) * 0.001, Vector3(width + 9, 17, depth + 13) * 0.001, C.BLACK)
 	mesh._prism((base - Vector3.UP * 4) * 0.001, Vector3(width + 5, 12, depth + 6) * 0.001, C.BLACK)
 	if mesh.low:
 		return

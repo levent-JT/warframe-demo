@@ -170,14 +170,24 @@ static func optic_fittings() -> ArrayMesh:
 		cache["|optic"] = builder.commit_mesh()
 	return cache["|optic"]
 
+static func _commit_parts(builder: RefCounted, mesh: ArrayMesh, palette: Dictionary) -> void:
+	if builder.actions.is_empty():
+		return
+	var parts := {}
+	for id in builder.actions:
+		parts[id] = SkinRegistry.remap_vertex_colors(builder.actions[id].commit_mesh(), palette)
+	mesh.set_meta(&"moving_parts", parts)
+
 static func fittings(spec: Dictionary, gun_id: String, skin_id: String) -> ArrayMesh:
 	var key := gun_id+"|fittings|"+skin_id
 	if not cache.has(key):
 		var builder = spec.fittings.new()
+		builder.split_actions = true
 		builder.generate()
 		var mesh: ArrayMesh = builder.commit_mesh()
 		var desc := WeaponSpecs.get_skin_descriptor(gun_id,skin_id)
 		cache[key] = SkinRegistry.remap_vertex_colors(mesh,desc.get("palette",{}))
+		_commit_parts(builder, cache[key], desc.get("palette", {}))
 	return cache[key]
 
 func build(part: String, distant := false, variant := "", viewmodel := false) -> ArrayMesh:
@@ -200,12 +210,13 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 	# receiver for the world model, which includes an opaque distant sight.
 	var separate_optic := viewmodel and WeaponSpecs.uses_optic_1x(resolved_part)
 	var draw_bow := WeaponSpecs.is_bow(resolved_part)
-	if separate_optic or (viewmodel and draw_bow):
+	if viewmodel:
 		key += "|view"
 	if cache.has(key):
 		return cache[key]
 	low = distant
 	var mesh: ArrayMesh
+	var geometry: Geometry
 	var mesh_script := String(desc.get("mesh_script", ""))
 	var custom_glb := String(desc.get("glb", ""))
 	if mesh_script != "" and ResourceLoader.exists(mesh_script):
@@ -250,7 +261,8 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 			_uv.clear()
 			_tangents.clear()
 		else:
-			var geometry := Geometry.new()
+			geometry = Geometry.new()
+			geometry.split_actions = viewmodel
 			geometry.low = distant
 			geometry.separate_optic = separate_optic
 			if WeaponSpecs.is_melee(resolved_part):
@@ -261,6 +273,8 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 	var palette: Dictionary = desc.get("palette", {})
 	if mesh != null and not palette.is_empty():
 		mesh = SkinRegistry.remap_vertex_colors(mesh, palette)
+	if geometry and viewmodel:
+		_commit_parts(geometry, mesh, palette)
 	cache[key] = mesh
 	return mesh
 

@@ -57,7 +57,8 @@ func setup() -> void:
 
 	for gid: String in WeaponSpecs.GUN_ORDER:
 		var sid := WeaponSpecs.get_weapon_skin(gid)
-		if sid != WeaponSpecs.Skins.default_skin_for_weapon(gid):
+		var body := _custom_meshes.get(gid) as MeshInstance3D
+		if sid != WeaponSpecs.Skins.default_skin_for_weapon(gid) or (body and body.mesh.has_meta(&"moving_parts")):
 			set_weapon_skin(gid, sid)
 	var default_mskin := WeaponSpecs.get_weapon_skin(WeaponSpecs.DEFAULT_MELEE)
 	if default_mskin != WeaponSpecs.Skins.default_skin_for_weapon(WeaponSpecs.DEFAULT_MELEE):
@@ -77,8 +78,8 @@ func set_avatar(hero: String, detail: bool) -> void:
 
 
 func _clear_skin_node(gun_id: String) -> void:
+	_animator.set_skin_model(gun_id, null)
 	if _skin_nodes.has(gun_id):
-		_animator.set_skin_model(gun_id,null)
 		var old := _skin_nodes[gun_id] as Node
 		if is_instance_valid(old):
 			(old as Node3D).hide()
@@ -138,6 +139,8 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 		mi.visible = true
 		mi.mesh = Foundry.new().build(gun_id, false, normalized, true)
 		mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
+		WeaponModelFactory.apply_moving_parts(mi)
+		_animator.set_skin_model(gun_id, mi)
 
 
 func _build_override_node(weapon_id: String, skin_id: String) -> Node3D:

@@ -89,14 +89,15 @@ func panel(color: Color, x0: float, x1: float, zy: PackedFloat32Array) -> void:
 				Vector3(right,b.y,b.x), Vector3(left,b.y,b.x), color)
 
 # Flared backstrap, palm swell and heel tied to the existing hand/reload sockets.
-func lower(frame: Color, trim: Color, magazine_end := -80.0, square := false) -> void:
+func lower(frame: Color, trim: Color, magazine_end := -80.0, square := false, fixed_plate := true) -> void:
 	panel(frame, -13, 13, [28,57, 135,60, 150,50, 141,27, 110,9, 95,20, 76,26, 55,28])
 	mesh._loft(Vector3.ZERO, [
 		Vector4(-0.075,0.016,0.023,0.164), Vector4(-0.067,0.0156,0.023,0.162),
 		Vector4(-0.038,0.0165,0.0245,0.153), Vector4(-0.012,0.0158,0.023,0.145),
 		Vector4(0.016,0.0148,0.021,0.135), Vector4(0.036,0.016,0.024,0.131),
 		Vector4(0.052,0.015,0.029,0.134)], Components.SUIT, Vector3.ZERO, 24, 0.57)
-	block(Vector3(0,-74,164), Vector3(34,9,49), Components.BLACK, -0.28)
+	if fixed_plate:
+		block(Vector3(0,-74,164), Vector3(34,9,49), Components.BLACK, -0.28)
 	if magazine_end < -82:
 		var h := -magazine_end - 70
 		var middle := Vector3(0, -70 - h*0.5, 163 + h*0.144)

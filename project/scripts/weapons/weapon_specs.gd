@@ -294,7 +294,7 @@ static func get_gun_spec(gun_id: String) -> Dictionary:
 			spec.sight = Vector3(0.0, 0.146, 0.042)
 			spec.ads_depth = 0.464
 			spec.bolt_travel = 0.039
-			spec.mag_drop = Vector3(0.0,-0.183,0.076)
+			spec.mag_drop = stats.get("vm_mag_drop", Vector3(0.0,-0.183,0.076))
 			spec.muzzle_scale = 0.56
 			spec.muzzle_light_energy = 0.62
 		elif bow:
