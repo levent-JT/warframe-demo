@@ -6,7 +6,7 @@ var _rng := RandomNumberGenerator.new()
 # THE FINALS minimalist 2D center reticle canvas:
 # Dark-outlined crisp white dynamic hipfire crosshair + pinpoint ADS dot,
 # 3x / 2x optical scopes, Delta Force 1x optics, Bow 5-tier 2.5s charge arc,
-# Smart Pistol 50m FOV Titanfall lock-on brackets, hitmarker, speed lines & parkour gauges.
+# Smart Pistol FOV lock-on brackets, hitmarker, speed lines & parkour gauges.
 
 const DIAGONALS: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
 const CARDINALS: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]

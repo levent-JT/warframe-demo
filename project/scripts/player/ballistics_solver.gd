@@ -3,7 +3,7 @@ extends RefCounted
 
 # Overwatch-grade ultra-low default recoil (with explicit real recoil for Glock 3-round burst),
 # hipfire dynamic cone spread + 100% pinpoint ADS (0.0 rad spread),
-# Smart Pistol 50m FOV auto-aim steering, Bow variable charge damage, Knell Prime crit stacking,
+# Smart Pistol FOV auto-aim steering, Bow variable charge damage, Knell Prime crit stacking,
 # victim deduplication, and shot_fired / hit_confirmed dispatch.
 
 const Feedback = preload("res://scripts/player/combat_feedback.gd")
@@ -212,7 +212,7 @@ func _resolve_raycast_pattern(
 		if has_smart_lock:
 			var lock_from := start if _cam_rig.third_person else origin
 			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, lock_from)
-			_shot_ray.target_position = dir * 56.0
+			_shot_ray.target_position = dir * WeaponSpecs.smart_range(selected_gun)
 			_shot_ray.force_raycast_update()
 		else:
 			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, origin)

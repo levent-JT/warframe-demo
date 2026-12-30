@@ -399,7 +399,7 @@ func _format_weapon_stats(gid: String) -> String:
 	elif WeaponSpecs.is_bow(gid):
 		return "伤害 50–300 (拉弓 2.5s 每 0.5s +50) · 箭袋 %d · 换弹 %.1fs" % [int(st.mag), float(st.reload)] + range_text
 	elif WeaponSpecs.is_smart_aim(gid):
-		extra = " · 50m 视野自瞄"
+		extra = " · %.0f m 视野自瞄" % WeaponSpecs.smart_range(gid)
 	elif WeaponSpecs.has_recoil(gid):
 		extra = " · 三连发(带后坐力)"
 	return "伤害 %d · %.0f RPM · 弹匣 %d · 换弹 %.1fs%s" % [int(st.damage), rpm_f, int(st.mag), float(st.reload), extra] + range_text

@@ -38,7 +38,7 @@ func scan(
 		clear()
 		return
 
-	var max_range: float = float(WeaponSpecs.STATS.get(gun_id, {}).get("smart_range", 50.0))
+	var max_range := WeaponSpecs.smart_range(gun_id)
 	var cam_pos: Vector3 = cam.global_position
 	var cam_inv: Transform3D = cam.global_transform.affine_inverse()
 	var tan_v: float = tan(deg_to_rad(cam.fov * 0.5))
@@ -58,7 +58,8 @@ func scan(
 		if not bot.alive or not bot.is_inside_tree():
 			continue
 		var pt: Vector3 = bot.get_aim_point()
-		var dist: float = cam_pos.distance_to(pt)
+		# Camera framing controls visibility, but its boom must not consume lock range.
+		var dist := los_origin.distance_to(pt)
 		if dist > max_range or dist < 0.25 or dist >= best_dist:
 			continue
 		var local: Vector3 = cam_inv * pt

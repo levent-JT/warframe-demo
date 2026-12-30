@@ -235,7 +235,7 @@ const BOW := {
 }
 
 # ==============================================================================
-# Primary Auto-Aim Weapon (Smart Pistol: 300 RPM, Semi, 25 mag, 3.0s reload, 10 dmg, 50m FOV lock)
+# Primary Auto-Aim Weapon (Smart Pistol: 300 RPM, Semi, 25 mag, 3.0s reload, 15–5 dmg, 70m FOV lock)
 # ==============================================================================
 
 const SMART_PISTOL := {
@@ -243,13 +243,13 @@ const SMART_PISTOL := {
 	"slot_type": "primary",
 	"mag": 25,
 	"reload": 3.0,
-	"damage": 10.0,
+	"damage": 15.0,
 	"hs_mult": 1.5,
 	"rpm": 300.0,
 	"semi": true,
 	"pistol": true,
 	"smart_aim": true,
-	"smart_range": 50.0,
+	"smart_range": 70.0,
 	"zoom_mult": 1.18,
 	"ads_time": 0.130,
 	"kick": 0.0012,
@@ -265,9 +265,9 @@ const SMART_PISTOL := {
 	"hip_move_pen": 0.012,
 	"hip_air_pen": 0.016,
 	"hip_bloom": 0.014,
-	"falloff_start": 100.0,
-	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_start": 20.0,
+	"falloff_end": 70.0,
+	"falloff_min": 5.0 / 15.0,
 	"geometry": "smart_pistol",
 	"default_skin": "",
 }
@@ -302,9 +302,9 @@ const DEAGLE := {
 	"hip_move_pen": 0.016,
 	"hip_air_pen": 0.022,
 	"hip_bloom": 0.018,
-	"falloff_start": 100.0,
-	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_start": 50.0,
+	"falloff_end": 100.0,
+	"falloff_min": 0.5,
 	"geometry": "deagle",
 	"default_skin": "",
 }
@@ -335,9 +335,9 @@ const FURIS := {
 	"hip_move_pen": 0.013,
 	"hip_air_pen": 0.018,
 	"hip_bloom": 0.020,
-	"falloff_start": 100.0,
-	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_start": 30.0,
+	"falloff_end": 80.0,
+	"falloff_min": 0.25,
 	"geometry": "furis",
 	"default_skin": "",
 }
@@ -375,9 +375,9 @@ const GLOCK := {
 	"hip_move_pen": 0.015,
 	"hip_air_pen": 0.022,
 	"hip_bloom": 0.024,
-	"falloff_start": 100.0,
-	"falloff_end": 200.0,
-	"falloff_min": 1.0,
+	"falloff_start": 30.0,
+	"falloff_end": 80.0,
+	"falloff_min": 0.25,
 	"geometry": "glock",
 	"default_skin": "",
 }

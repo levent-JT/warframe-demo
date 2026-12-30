@@ -144,6 +144,9 @@ static func is_bow(id: String) -> bool:
 static func is_smart_aim(id: String) -> bool:
 	return bool(STATS.get(id, {}).get("smart_aim", false))
 
+static func smart_range(id: String) -> float:
+	return float(get_gun_stats(id).get("smart_range", 0.0))
+
 static func has_death_knell(id: String) -> bool:
 	return bool(STATS.get(id, {}).get("death_knell", false))
 
