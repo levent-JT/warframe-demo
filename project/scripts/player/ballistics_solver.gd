@@ -212,7 +212,6 @@ func _resolve_raycast_pattern(
 		if has_smart_lock:
 			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, start)
 			_shot_ray.target_position = dir * WeaponSpecs.smart_range(selected_gun)
-			_shot_ray.force_raycast_update()
 		else:
 			_shot_ray.global_transform = Transform3D(Basis.IDENTITY, origin)
 			_shot_ray.target_position = dir * 260.0
@@ -221,20 +220,21 @@ func _resolve_raycast_pattern(
 				var aim := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else origin + dir * 260.0
 				_shot_ray.global_position = start
 				_shot_ray.target_position = start.direction_to(aim) * 260.0
-			_shot_ray.force_raycast_update()
-			if offset_view:
-				var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
-				if not barrel_hit.is_empty():
-					if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):
-						_emit_cover_hit(start, barrel_hit)
-						continue
-				elif muzzle.distance_squared_to(target) > 0.0001:
-					_cover.from = muzzle
-					_cover.to = target
-					var obstruction := space.intersect_ray(_cover)
-					if not obstruction.is_empty() and target.distance_squared_to(obstruction.position) > 0.000001:
-						_emit_cover_hit(muzzle, obstruction)
-						continue
+		# A lock changes the aim ray only. Both paths obey the same muzzle cover.
+		_shot_ray.force_raycast_update()
+		if offset_view:
+			var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
+			if not barrel_hit.is_empty():
+				if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):
+					_emit_cover_hit(start, barrel_hit)
+					continue
+			elif muzzle.distance_squared_to(target) > 0.0001:
+				_cover.from = muzzle
+				_cover.to = target
+				var obstruction := space.intersect_ray(_cover)
+				if not obstruction.is_empty() and target.distance_squared_to(obstruction.position) > 0.000001:
+					_emit_cover_hit(muzzle, obstruction)
+					continue
 
 		if _shot_ray.is_colliding():
 			var col_obj: Object = _shot_ray.get_collider()

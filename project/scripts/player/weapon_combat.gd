@@ -16,6 +16,8 @@ signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
 const BowCharge = preload("res://scripts/player/bow_charge_controller.gd")
 const SmartScanner = preload("res://scripts/player/smart_lock_scanner.gd")
+const Trigger = preload("res://scripts/player/weapon_trigger.gd")
+const Reload = preload("res://scripts/player/weapon_reload.gd")
 const Inventory = preload("res://scripts/player/loadout_inventory.gd")
 
 var inventory := Inventory.new()
@@ -51,16 +53,16 @@ var restrict_loadout: bool:
 	get: return inventory.restrict_loadout
 	set(v): inventory.restrict_loadout = v
 
-var reload_timer: float = 0.0
-var reload_duration: float = 2.0
-var _reload_mid_sfx_played: bool = false
-var _bolt_audio_timer: float = -1.0
-
-var _burst_left := 0
-var _fire_rearm_required := false
-var _was_firing: bool = false
-var _tap_life: float = 0.0
-var shoot_cooldown: float = 0.0
+var _trigger := Trigger.new()
+var _reload := Reload.new()
+var reload_timer: float:
+	get: return _reload.timer
+	set(v): _reload.timer = v
+var reload_duration: float:
+	get: return _reload.duration
+	set(v): _reload.duration = v
+var shoot_cooldown: float:
+	get: return _trigger.cooldown(selected_gun)
 
 # --- Forwarded Sub-Controller Properties (Stable Public Contract) ---
 var bow_drawing: bool:
@@ -136,14 +138,12 @@ func setup(
 	melee.wall_attack_fx.connect(wall_attack_fx.emit)
 
 func reset() -> void:
-	reload_timer = 0.0
+	_reload.reset()
+	_trigger.reset()
 	overdrive = 0.0
-	_bolt_audio_timer = -1.0
 	cancel_bow_draw()
 	clear_smart_lock()
 	inventory.reset()
-	clear_trigger_queue()
-	shoot_cooldown = 0.0
 	ballistics.reset()
 	melee.reset()
 
@@ -172,18 +172,14 @@ func cancel_combat_state() -> String:
 	return melee.cancel_combat_state()
 
 func clear_trigger_queue() -> void:
-	_burst_left = 0
-	_tap_life = 0.0
-	_was_firing = false
-	_fire_rearm_required = false
+	_trigger.clear_queue()
 	cancel_bow_draw()
 
 func queue_fire_tap() -> void:
-	_fire_rearm_required = false
 	if melee.combat != "NONE":
 		_cancel_cb.call("SHOOT")
 		active_weapon = "rifle"
-	_tap_life = maxf(_tap_life, 0.105) if reload_timer <= 0.0 else 0.0
+	_trigger.queue_tap(reload_timer > 0.0)
 
 func clear_melee_started() -> void:
 	melee.clear_started()
@@ -194,21 +190,25 @@ func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary
 	if bool(res["reset_needed"]):
 		if melee.combat != "NONE":
 			melee.cancel_combat_state()
-		reload_timer = 0.0
+		_reload.reset()
 		overdrive = 0.0
-		_bolt_audio_timer = -1.0
 		clear_trigger_queue()
 		clear_smart_lock()
 		ballistics.reset_spray()
+
+func cancel_reload(reason: String) -> bool:
+	if reload_timer <= 0.0:
+		return false
+	_reload.reset()
+	_emit_cancel_cb.call("RELOAD", reason)
+	return true
 
 func equip_melee_slot() -> void:
 	if not WeaponSpecs.is_melee_weapon(secondary_gun):
 		return
 	if melee.combat != "NONE":
 		_cancel_cb.call("WEAPON SWAP")
-	if reload_timer > 0.0:
-		reload_timer = 0.0
-		_emit_cancel_cb.call("RELOAD", "SWAP")
+	cancel_reload("SWAP")
 	clear_trigger_queue()
 	clear_smart_lock()
 	if active_weapon != "blade":
@@ -231,25 +231,24 @@ func cycle_gun(delta_i: int) -> void:
 func switch_gun(target_gun: String) -> void:
 	if not WeaponSpecs.STATS.has(target_gun):
 		return
+	var changed_gun := selected_gun != target_gun
 	if melee.combat != "NONE":
 		_cancel_cb.call("WEAPON SWAP")
-	if reload_timer > 0.0:
-		reload_timer = 0.0
-		_emit_cancel_cb.call("RELOAD", "SWAP")
 	var was_blade := active_weapon == "blade"
+	if not changed_gun and not was_blade:
+		return
 	active_weapon = "rifle"
-	if selected_gun != target_gun or was_blade:
-		var changed_gun := selected_gun != target_gun
-		selected_gun = target_gun
-		clear_trigger_queue()
-		clear_smart_lock()
-		if changed_gun:
-			overdrive = 0.0
-			_bolt_audio_timer = -1.0
-			ballistics.reset_spray()
-		shoot_cooldown = 0.18 if changed_gun else 0.08
-		_viewmodel.trigger_gun_swap()
-		_audio.play("weapon_swap", -7.0)
+	cancel_reload("SWAP")
+	selected_gun = target_gun
+	clear_trigger_queue()
+	clear_smart_lock()
+	if changed_gun:
+		overdrive = 0.0
+		_reload.bolt_audio_timer = -1.0
+		ballistics.reset_spray()
+	_trigger.equip(changed_gun)
+	_viewmodel.trigger_gun_swap()
+	_audio.play("weapon_swap", -7.0)
 
 func try_start_reload() -> void:
 	if reload_timer > 0.0 or get_current_ammo() >= get_current_max_ammo():
@@ -257,32 +256,15 @@ func try_start_reload() -> void:
 	if melee.combat != "NONE":
 		_cancel_cb.call("RELOAD")
 	active_weapon = "rifle"
-	reload_duration = float(WeaponSpecs.STATS[selected_gun].reload)
-	reload_timer = reload_duration
-	_bolt_audio_timer = -1.0
 	clear_trigger_queue()
 	clear_smart_lock()
-	_reload_mid_sfx_played = false
-	_audio.play("reload_out", -6.0)
+	_reload.begin(selected_gun, _audio)
 
 func tick_timers(dt: float) -> void:
 	if overdrive > 0.0:
 		overdrive = maxf(0.0, overdrive - dt)
-	if _bolt_audio_timer > 0.0:
-		_bolt_audio_timer -= dt
-		if _bolt_audio_timer <= 0.0:
-			_bolt_audio_timer = -1.0
-			_audio.play("reload_bolt", -6.5, 0.94)
 	melee.tick_combo_timer(dt)
-	if reload_timer > 0.0:
-		reload_timer -= dt
-		if not _reload_mid_sfx_played and reload_timer <= reload_duration * 0.48:
-			_reload_mid_sfx_played = true
-			_audio.play("reload_in", -6.0)
-		if reload_timer <= 0.0:
-			reload_timer = 0.0
-			ammo[selected_gun] = get_current_max_ammo()
-			_audio.play("reload_bolt", -6.0)
+	_reload.tick(dt, inventory, _audio)
 
 func decay_recoil_kick(dt: float) -> void:
 	ballistics.decay_recoil_kick(dt)
@@ -294,96 +276,62 @@ func update_recoil_render(dt: float, held: bool) -> void:
 	ballistics.update_recoil_render(dt, held, selected_gun)
 
 func has_queued_tap() -> bool:
-	return _tap_life > 0.0
-
-func hold_trigger() -> void:
-	pass
+	return _trigger.tap_life > 0.0
 
 func tick_trigger(dt: float, held: bool, can_fire: bool, melee_pending: bool) -> void:
 	if not can_fire:
 		clear_trigger_queue()
 		return
-	if melee.combat == "NONE":
-		_fire_rearm_required = false
-	elif held and _tap_life <= 0.0:
-		_fire_rearm_required = true
-
+	var in_melee := melee.combat != "NONE"
+	_trigger.advance(dt, in_melee, held)
 	if WeaponSpecs.is_bow(selected_gun):
 		_tick_charge_trigger(dt, held, melee_pending)
 		return
-
-	if melee.started_this_tick or melee_pending or melee.combat != "NONE":
-		_burst_left = 0
-	if _tap_life > 0.0 and melee.combat != "NONE":
+	if has_queued_tap() and in_melee:
 		_cancel_cb.call("SHOOT")
 		active_weapon = "rifle"
-	var continuous: bool = held and not _fire_rearm_required and (overdrive > 0.0 or String(WeaponSpecs.STATS[selected_gun].fire_mode) == "auto")
-	var requested: bool = (continuous or _burst_left > 0 or _tap_life > 0.0) and reload_timer <= 0.0 and (_tap_life > 0.0 or (not melee.started_this_tick and not melee_pending))
-	if _tap_life > 0.0 and shoot_cooldown > _tap_life and not continuous and _burst_left == 0:
-		requested = false
-	var remaining: float = shoot_cooldown - dt
-	if not requested:
-		shoot_cooldown = maxf(0.0, remaining)
-		_was_firing = false
-		_tap_life = maxf(0.0, _tap_life - dt)
-		return
-
-	shoot_cooldown = maxf(-0.10, remaining) if _was_firing else maxf(0.0, remaining)
-	_was_firing = true
-	while shoot_cooldown <= 0.0:
-		_tap_life = 0.0
-		var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
-		if stats.has("burst") and _burst_left == 0:
-			_burst_left = mini(int(stats.burst), get_current_ammo())
-		_perform_shoot()
-		if _burst_left > 0:
-			_burst_left -= 1
-			if _burst_left == 0:
-				shoot_cooldown += float(stats.pause)
-		if reload_timer > 0.0 or (not continuous and _burst_left == 0):
-			shoot_cooldown = maxf(0.0, shoot_cooldown)
-			break
-	_tap_life = maxf(0.0, _tap_life - dt)
+	_trigger.tick_gun(dt, inventory, held, in_melee or melee.started_this_tick or melee_pending,
+			reload_timer > 0.0, overdrive > 0.0, _perform_shoot)
 
 func _tick_charge_trigger(dt: float, held: bool, melee_pending: bool) -> void:
-	shoot_cooldown = maxf(0.0, shoot_cooldown - dt)
 	if melee.started_this_tick or melee_pending or reload_timer > 0.0:
 		cancel_bow_draw()
-		_tap_life = maxf(0.0, _tap_life - dt)
+		_trigger.tap_life = maxf(0.0, _trigger.tap_life - dt)
 		return
-	if _tap_life > 0.0 and melee.combat != "NONE":
+	if _trigger.tap_life > 0.0 and melee.combat != "NONE":
 		_cancel_cb.call("SHOOT")
 		active_weapon = "rifle"
 	if melee.combat != "NONE":
 		cancel_bow_draw()
-		_tap_life = maxf(0.0, _tap_life - dt)
+		_trigger.tap_life = maxf(0.0, _trigger.tap_life - dt)
 		return
 
 	var release_dmg := bow_ctrl.step(
-		selected_gun, dt, held, _tap_life > 0.0, _fire_rearm_required,
+		selected_gun, dt, held, _trigger.tap_life > 0.0, _trigger.rearm_required,
 		shoot_cooldown, get_current_ammo(), _audio, try_start_reload
 	)
 	if bow_ctrl.drawing:
 		active_weapon = "rifle"
-		_tap_life = 0.0
+		_trigger.tap_life = 0.0
 	if release_dmg > 0.0:
-		_tap_life = 0.0
-		_perform_shoot(release_dmg)
-	_tap_life = maxf(0.0, _tap_life - dt)
+		_trigger.release_arrow(selected_gun, _perform_shoot(release_dmg))
+	_trigger.tap_life = maxf(0.0, _trigger.tap_life - dt)
 
-func _perform_shoot(override_damage: float = -1.0) -> void:
+func _perform_shoot(override_damage: float = -1.0) -> float:
 	if melee.combat != "NONE":
 		_cancel_cb.call("SHOOT")
 	active_weapon = "rifle"
 
 	if get_current_ammo() <= 0:
 		try_start_reload()
-		return
+		return 0.0
 
 	prepare_shot.emit()
 	var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
 	var is_smart := WeaponSpecs.is_smart_aim(selected_gun)
-	if is_smart:
+	# prepare_shot presents the current pose and scans once. Reacquire
+	# only if an earlier discharge in the same frame killed the lock.
+	if is_smart and smart_scanner.target != null and not smart_scanner.target.alive:
 		refresh_smart_lock()
 	if overdrive <= 0.0:
 		ammo[selected_gun] = int(ammo[selected_gun]) - 1
@@ -397,11 +345,11 @@ func _perform_shoot(override_damage: float = -1.0) -> void:
 		ammo[selected_gun] = int(stats.mag)
 
 	if WeaponSpecs.is_bolt_action(selected_gun) and get_current_ammo() > 0:
-		_bolt_audio_timer = float(stats.get("bolt_audio_delay", 0.15))
+		_reload.bolt_audio_timer = float(stats.get("bolt_audio_delay", 0.15))
 
-	shoot_cooldown += cadence
 	if get_current_ammo() <= 0:
 		try_start_reload()
+	return cadence
 
 func try_start_melee(
 	wish_dir: Vector3,
@@ -414,12 +362,10 @@ func try_start_melee(
 ) -> bool:
 	if not melee.can_start_melee():
 		return false
-	if reload_timer > 0.0:
-		reload_timer = 0.0
-		_emit_cancel_cb.call("RELOAD", "MELEE")
+	cancel_reload("MELEE")
 	clear_trigger_queue()
 	clear_smart_lock()
-	_fire_rearm_required = true
+	_trigger.rearm_required = true
 	active_weapon = "rifle" if WeaponSpecs.is_gun_butt(selected_melee) else "blade"
 	melee.start_melee(wish_dir, grounded, locomotion, crouching, wall_action, wall_normal, clear_move_state_cb)
 	return true

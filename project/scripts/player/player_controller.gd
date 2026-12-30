@@ -426,9 +426,8 @@ func _process(dt: float) -> void:
 	combat_sys.update_recoil_render(dt, held)
 	_render_dt = dt
 	_pose_pending = true
-	if mouse_captured and hitstop_timer > 0.0:
-		combat_sys.hold_trigger()
-	else:
+	# Hitstop freezes the per-weapon and equip clocks together.
+	if not mouse_captured or hitstop_timer <= 0.0:
 		combat_sys.tick_trigger(dt,held,mouse_captured,input_buf.melee_buffer > 0.0)
 	_present_pose()
 	combat_sys.clear_melee_started()

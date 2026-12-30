@@ -22,10 +22,9 @@ static func cancel_for(
 	var is_roll := target_label in ROLL_CANCEL_LABELS
 	var is_bj := target_label == "BULLET JUMP"
 	# Roll interrupts Reload & ADS; Bullet Jump preserves Reload and interrupts ADS.
-	if combat_sys.reload_timer > 0.0 and (is_roll or target_label in ["MELEE", "WALL HOP", "SWAP"]):
-		combat_sys.reload_timer = 0.0
-		emit_cancel_cb.call("RELOAD", target_label)
-		cancelled = true
+	if is_roll or target_label in ["MELEE", "WALL HOP", "SWAP"]:
+		if combat_sys.cancel_reload(target_label):
+			cancelled = true
 	if is_roll and combat_sys.bow_drawing:
 		combat_sys.bow_ctrl.interrupt()
 		emit_cancel_cb.call("BOW DRAW", target_label)
