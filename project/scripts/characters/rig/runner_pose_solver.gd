@@ -187,7 +187,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		hips = hips.slerp(root * Basis.from_euler(Vector3(incline, -0.13 * travel.x, lateral)), lift * brace)
 	hips = away * hips * Basis(Vector3.UP, climb * m.wall_step * 0.24 + latch * n.x * 0.46)
 
-	var stride_nod := -(0.030 + 0.028 * _running) * stride_sys.pulse * support * (1.0 - ads * 0.65)
+	var stride_nod := -(0.014 + 0.012 * _running) * stride_sys.pulse * support * (1.0 - ads * 0.65)
 	var accel_lean := clampf(m.brake.x * 0.78, -0.16, 0.15) * support * (1.0 - ads * 0.72)
 	var nod := -0.045 - _running * gait * 0.160 - sprint_free * gait * 0.130 - jog_free * gait * 0.062 + stride_nod + accel_lean - 0.40 * compression
 	nod -= maxf(duck, slam) * 0.56 * (1.0 - dive) * (1.0 - air) * (1.0 - hl_w)
@@ -217,7 +217,9 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var loose := (1.0 - dodge_w) * (1.0 - dive) * (1.0 - _launch) * (1.0 - hl_w) * (1.0 - slam_rec_w)
 	nod -= m.heave.x * loose
 	var base_twist := lerpf(lerpf(-0.43, -0.18, jog_free), 0.0, sprint_free)
-	var counter_rot := lerpf(lerpf(0.84, 0.78, jog_free), 0.96, sprint_free)
+	# Let the arms carry most of the swing instead of rotating the rib cage
+	# through the entire opposite hip arc, especially with a shouldered rifle.
+	var counter_rot := lerpf(lerpf(0.42, 0.52, jog_free), 0.63, sprint_free)
 	var melee_twist := 0.0
 	if mw > 0.01:
 		if mk == "MELEE_1" or mk == "MELEE_AIR":
@@ -241,7 +243,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	nod -= 0.20 * rig._bow
 	twist += 0.22 * rig._bow
 
-	var shoulder_sway := (-1.25 * stride_sys.bank - (0.024 + 0.022 * sprint_free) * stride_sys.arm_pump) * support
+	var shoulder_sway := (-0.72 * stride_sys.bank - (0.012 + 0.010 * sprint_free) * stride_sys.arm_pump) * support
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)
@@ -264,13 +266,13 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	rig._bones[1] = Transform3D(torso, chest)
 	var neck := chest + torso * Vector3(0.0, 0.408, -0.017)
 
-	var head_bob := -(0.024 + 0.022 * _running) * stride_sys.pulse * support * (1.0 - ads * 0.72)
+	var head_bob := -0.012 * stride_sys.pulse * support * (1.0 - ads * 0.72)
 	var head_level := -nod * 0.18 * gait * support * (1.0 - ads)
 	var hl_head := lerpf(-0.28, 0.10, smoothstep(0.18, 0.65, m.hard_land_prog)) * hl_w
 	var head_pitch := look * 0.82 + nod * (0.20 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.10 * _tuck - 0.58 * m.flip_tuck + 0.48 * bf_arch + hl_head - 0.13 * reload + 0.44 * _launch
 	head_pitch += (0.15 * m.heave.x - 0.3 * m.wrist_load.x) * loose * (1.0 - ads)
 	var heading: float = -0.04 + float(rig._facing.head_gaze_yaw) * (1.0 - dodge_w) * (1.0 - _launch) - 0.16 * stride_sys.drive * support * (1.0 - ads * 0.80) + m.gaze.x * loose * (1.0 - ads) - 0.18 * _tuck
-	var tilt := -lean * 0.36 + 0.52 * stride_sys.bank * support * (1.0 - ads * 0.75) - ads * 0.12 - 0.24 * _tuck
+	var tilt := -lean * 0.36 + 0.26 * stride_sys.bank * support * (1.0 - ads * 0.75) - ads * 0.12 - 0.24 * _tuck
 	var head_angles := Vector3(head_pitch, heading, tilt)
 	if rig.preview:
 		head_angles = Showcase.head_angles(costume, rig.clock, shift, _breath, rig._bow, stance, heading, tilt)

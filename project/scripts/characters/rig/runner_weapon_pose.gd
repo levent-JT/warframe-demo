@@ -9,6 +9,13 @@ const MeleePoses = preload("res://scripts/characters/rig/melee_pose_library.gd")
 const STANCES = Showcase.STANCES
 const Wardrobe = preload("res://scripts/characters/playable_avatar.gd")
 
+const PALM_OFFSET := Vector3(0.009,0,0.072)
+
+static func rear_grip(grip: String) -> Vector3:
+	if WeaponSpecs.is_melee(grip): return Vector3.ZERO
+	if WeaponSpecs.GUN_SPECS.has(grip): return WeaponSpecs.get_gun_spec(grip).rear_grip
+	return Vector3(0,-0.018,0.144)
+
 # Preserve sight alignment by retracting first. Only an obstructed barrel
 # pivots about the grip. This never changes the controller's shot ray.
 static func _clear_wall_gun(rig, rear: Vector3,weight: float) -> void:
@@ -109,11 +116,10 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		pose_angle.z += .022*sin(clock*1.13-.47)
 		aim = root*Basis.from_euler(pose_angle)
 		stock += butt
-	var rear := Vector3(0,-0.018,0.144)
+	var rear := rear_grip(grip)
 	var support := Vector3(-0.012,0.015,-0.135)
 	if grip in WeaponSpecs.GUN_ORDER:
 		var spec := WeaponSpecs.get_gun_spec(grip)
-		if WeaponSpecs.GUN_SPECS.has(grip): rear = spec.rear_grip
 		support = spec.front_grip+Vector3(-0.015,-0.042,0.036)
 	if WeaponSpecs.is_bow(grip):
 		support = Vector3(-0.012, 0.006, -0.172)
@@ -128,7 +134,6 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var melee_left_basis := torso
 	var use_melee_left := false
 	if is_blade:
-		rear = Vector3.ZERO
 		var b_res := MeleePoses.solve_blade(
 			shoulders, root, torso, m, preview, _breath, pump,
 			dodge_w, _launch, slam_dive_w, slam_rec_w, wall_atk_w
@@ -218,7 +223,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			var excess := offset.length()-elbow_room
 			var correction := maxf(excess,0.)+.01*pow(maxf(0.,1.-absf(excess)/.04),2)
 			weapon.position -= offset.normalized()*correction*held
-	rig._grip_anchor = rear+Vector3(0.009,0,0.072)
+	rig._grip_anchor = rear+PALM_OFFSET
 	for i in range(1,-1,-1):
 		var s: float = i*2.0-1.0
 		var shoulder := shoulders+torso.x*s*Plan.SHOULDER

@@ -106,14 +106,16 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	step = cos(TAU*(phase+0.133))*gait
 	# Contralateral arm-drive wave (+1 when right leg & left shoulder drive forward, -1 on left leg forward)
 	arm_pump = direction.z*cos(TAU*(phase+0.05))*gait
-	drive = direction.z*step*(0.165+0.105*running)
-	twist = -0.18*(1.0-gait)+drive-0.48*_turn*gait
+	# Preserve the foot and arm timing without swinging the whole pelvis
+	# through a second large arc while the runner is changing direction.
+	drive = direction.z*step*(0.140+0.078*running)
+	twist = -0.18*(1.0-gait)+drive-0.30*_turn*gait
 	# Biomechanical Trendelenburg pelvis tilt: stance hip rises, swing hip drops (-Z roll at left mid-stance).
 	bank = -(0.044+0.022*running)*pressure*(1.0-0.35*crouch)
 	stride_pitch = (-0.028-0.022*running)*pulse*(1.0-0.55*crouch)
 	# Walk uses inverted-pendulum high mid-stance (+pulse); Run/Sprint uses elastic spring-mass bounce (-pulse).
 	var height := REST_HIPS.y-0.365*crouch-gait*(0.016*lateral+0.010*maxf(0.0,direction.z))
-	height += (1.0-0.68*crouch)*(lerpf(-0.026,-0.045,_load)*gait+lerpf(0.018,-0.032,_load)*pulse)
+	height += (1.0-0.68*crouch)*(lerpf(-0.026,-0.049,_load)*gait+lerpf(0.018,-0.026,_load)*pulse)
 	var surge_z := 0.014*_load*sin(beat*2.0)*gait*(1.0-crouch)*(-direction.z)
 	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
 	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x

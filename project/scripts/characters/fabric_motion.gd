@@ -295,8 +295,8 @@ func update(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bone
 			if panels:
 				for i in _points.size():
 					_points[i] = _old_points[i].lerp(panels.point[i],blend) if blend<1.0 else panels.point[i]
-			xpbd.solve_substep(_sample_velocity.lerp(velocity,u) - world_wind,lerp_angle(_sample_yaw,yaw,u),
-				_xp_joints,_xp_pose,prev_normal.slerp(floor_up,u),lerpf(prev_dist,floor_dist,u),angles,_points)
+			xpbd.solve_substep(_sample_velocity.lerp(velocity,u),lerp_angle(_sample_yaw,yaw,u),
+				_xp_joints,_xp_pose,prev_normal.slerp(floor_up,u),lerpf(prev_dist,floor_dist,u),angles,_points,world_wind)
 	_remainder = tail
 	_panel_tail = maxf(0.0,dt-end_time) if advance_panel else _panel_tail+dt
 	_remember(body,velocity,yaw,floor_up,floor_dist)

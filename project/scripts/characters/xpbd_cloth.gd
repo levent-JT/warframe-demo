@@ -128,6 +128,7 @@ func finalize_topology() -> void:
 var warm := false
 var prev_yaw := 0.0
 var _smooth_vel := Vector3.ZERO
+var _ground_speed := 0.0
 var _smooth_acc := Vector3.ZERO
 var _smooth_omega := 0.0
 var _turb_t := 0.0
@@ -236,12 +237,13 @@ func solve(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bones
 		_remainder = maxf(0.0,_remainder-STEP)
 		solve_substep(velocity,yaw,body,bones,floor_up,floor_dist,out_angles,panel_pts)
 
-func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: Array[Transform3D],floor_up: Vector3,floor_dist: float,out_angles: PackedVector3Array,panel_pts: PackedVector3Array) -> void:
+func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: Array[Transform3D],floor_up: Vector3,floor_dist: float,out_angles: PackedVector3Array,panel_pts: PackedVector3Array,world_wind := Vector3.ZERO) -> void:
 	var count := pos.size()
 	if count==0: return
 	var dt := STEP
 
-	var local_target_vel := Basis(Vector3.UP,-yaw)*velocity
+	var local_target_vel := Basis(Vector3.UP,-yaw)*(velocity-world_wind)
+	var speed := Vector2(velocity.x, velocity.z).length()
 	for i in 3:
 		_scales[i] = bones[i].basis.x.length()
 		_rotations[i] = bones[i].basis.orthonormalized()
@@ -291,6 +293,7 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 			vel[i] = Vector3.ZERO
 		prev_yaw = yaw
 		_smooth_vel = local_target_vel
+		_ground_speed = speed
 		_smooth_acc = Vector3.ZERO
 		_smooth_omega = 0.0
 		warm = true
@@ -376,6 +379,7 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 
 	var old_v := _smooth_vel
 	_smooth_vel = _smooth_vel.lerp(local_target_vel,vel_alpha)
+	_ground_speed = lerpf(_ground_speed,speed,vel_alpha)
 	_smooth_omega = lerpf(_smooth_omega,raw_omega,vel_alpha)
 	var raw_acc := ((_smooth_vel-old_v)*inv_h).limit_length(160.0)
 	_smooth_acc = _smooth_acc.lerp(raw_acc,acc_alpha)
@@ -533,6 +537,9 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 			if has_panel_env:
 				_solve_skirt_separation(skirt_top,skirt_axis,skirt_len,hip_inv_basis,floor_up,floor_dist)
 			_solve_self_collision(floor_up,floor_dist)
+			# Use actor motion so a tailwind cannot disable contact during a run.
+			var motion := maxf(smoothstep(1.5,3.5,_ground_speed),smoothstep(1.5,3.5,absf(_smooth_omega)))
+			_separate_hair(sheets, floor_up, floor_dist, motion)
 
 	# Guard-rail: clamp any extreme post-collision sheet warp/weft strain cleanly without touching normal flow
 	if not sheets.is_empty():

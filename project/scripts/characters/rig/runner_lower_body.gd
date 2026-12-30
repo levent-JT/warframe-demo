@@ -60,7 +60,9 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			ankle = Vector3(s*toe_offset.x,Plan.ANKLE,s*toe_offset.y)
 		# Warframe Ninja Knee-Baseball Slide:
 		# Lead leg (Left, i=0) shoots straight forward & low; Trailing leg (Right, i=1) tucks sharply UNDER hip!
-		var slide_ankle := Vector3(-0.145, 0.105, -0.78) if i == 0 else Vector3(0.245, 0.118, 0.165)
+		# Keep the trailing ankle under the hip. Farther back, the knee
+		# sweeps below the floor while the planted foot hands off to a run.
+		var slide_ankle := Vector3(-0.145, 0.105, -0.78) if i == 0 else Vector3(0.245, 0.118, 0.085)
 		ankle = ankle.lerp(slide_ankle, slide_reach)
 		# Warframe 3-point Superhero Hard Landing: wide planted Right lead leg + dropped Left kneeling leg!
 		if hl_w > 0.001:

@@ -323,10 +323,11 @@ func update_player(p: PlayerController, dt: float) -> void:
 	ads = 0.0 if preview else _raise_weight(p.cam_rig.render_ads)
 	var gun := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	if grip != gun and not preview and _sampled:
-		# A render-clock trigger can interrupt a sampled blade pose between ticks.
-		_sampled = false
-		_poses.reset()
+		# A render-clock swap should not resample the whole body at camera
+		# yaw or advance the stride twice. Keep the interpolated palm until
+		# the next physics tick solves the new weapon pose.
 		grip = gun
+		_grip_anchor = WeaponPose.rear_grip(grip) + WeaponPose.PALM_OFFSET
 		swap = 0.0
 		_apply_weapon_mesh()
 	if _sampled and not preview:

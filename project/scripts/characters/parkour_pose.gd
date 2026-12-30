@@ -284,7 +284,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	var state := p.locomotion
 	var ref_yaw := p.yaw if is_inf(facing_yaw) else facing_yaw
 	if not _tracked:
-		_heading = p.yaw
+		_heading = ref_yaw
 		_prev_v = p.velocity
 		_tracked = true
 	var frame := Basis(Vector3.UP,-ref_yaw)
@@ -352,13 +352,13 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	recovery = maxf(0.0,recovery-dt*6.0)
 	# Look into a turn first. A heavier chest and the lowered weapon catch
 	# up independently, even when the next turn reverses before settling.
-	var delta_yaw := angle_difference(p.yaw,_heading)
+	var delta_yaw := angle_difference(ref_yaw,_heading)
 	var turning := clampf(delta_yaw/maxf(dt,0.0001),-6.0,6.0)
-	drift = clampf((drift+delta_yaw)*exp(-13.0*dt),-0.44,0.44)
-	shoulder_turn = follow(shoulder_turn,turning*0.036,35.0,dt)
+	drift = lerpf(drift,turning*0.043,1.0-exp(-13.0*dt))
+	shoulder_turn = follow(shoulder_turn,turning*0.026,35.0,dt)
 	gaze = follow(gaze,turning*0.012,65.0,dt)
 	carry_turn = follow(carry_turn,turning*0.052,26.0,dt)
-	_heading = p.yaw
+	_heading = ref_yaw
 	if p.recoil_kick>0.025 or p.input_buf.is_fire_held():
 		firing = 0.24
 	firing = maxf(0.0,firing-dt)

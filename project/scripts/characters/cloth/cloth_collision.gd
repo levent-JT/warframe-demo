@@ -31,6 +31,10 @@ var _coat_r_free_idx := PackedInt32Array()
 var _back_sheet_free_idx := PackedInt32Array()
 var _outer_skirt_clear_idx := PackedInt32Array()
 
+const HAIR_FACE_GAP := 0.034
+const HAIR_EDGE_MARGIN := 0.009
+const HAIR_MAX_PUSH := 0.008
+
 func _setup_collision(count: int) -> void:
 	_effective_inv_mass.resize(count)
 	_contact.resize(pos.size())
@@ -147,6 +151,88 @@ func _solve_skirt_separation(skirt_top: Vector3,skirt_axis: Vector3,skirt_len: f
 			if floor_up.dot(cand)>=floor_dist+floor_clear[idx]:
 				if not dirty_only: _record_contact(idx,cand-p)
 				pos[idx] = cand
+
+# The spacing of the sheet vertices exceeds the hair thickness. Test each
+# free hair segment against the two faces of a cell, including the pinned row.
+# The strand ends are consecutive by construction (first free index >= 2).
+func _separate_hair(surfaces: Array[Dictionary], up: Vector3, floor_dist: float, motion: float) -> void:
+	if motion <= 0.0 or _hair_free_idx.is_empty() or surfaces.is_empty(): return
+	const PAD := Vector3.ONE * (HAIR_FACE_GAP + HAIR_EDGE_MARGIN)
+	var hair_lo := Vector3.INF
+	var hair_hi := -Vector3.INF
+	for end in _hair_free_idx:
+		hair_lo = hair_lo.min(pos[end-1]).min(pos[end])
+		hair_hi = hair_hi.max(pos[end-1]).max(pos[end])
+	for sheet in surfaces:
+		var cols: int = sheet.cols
+		var first: int = sheet.first_p
+		var rows: int = sheet.rows
+		for row in rows - 1:
+			for col in cols - 1:
+				var i := first + row * cols + col
+				var a := pos[i]
+				var b := pos[i+1]
+				var c := pos[i+cols]
+				var d := pos[i+cols+1]
+				var lo := a.min(b).min(c).min(d) - PAD
+				var hi := a.max(b).max(c).max(d) + PAD
+				if hi.y < hair_lo.y or lo.y > hair_hi.y or hi.z < hair_lo.z or lo.z > hair_hi.z: continue
+				if hi.x < hair_lo.x or lo.x > hair_hi.x: continue
+				for end in _hair_free_idx:
+					if _effective_inv_mass[end] <= 0.0: continue
+					var p := pos[end-1]
+					var q := pos[end]
+					if minf(p.y,q.y)>hi.y or maxf(p.y,q.y)<lo.y: continue
+					if minf(p.z,q.z)>hi.z or maxf(p.z,q.z)<lo.z: continue
+					if minf(p.x,q.x)>hi.x or maxf(p.x,q.x)<lo.x: continue
+					_hair_face(end, a, b, c, up, floor_dist, motion)
+					_hair_face(end, d, c, b, up, floor_dist, motion)
+
+func _hair_face(end: int, a: Vector3, b: Vector3, c: Vector3, up: Vector3, floor_dist: float, motion: float) -> void:
+	# Clip the projected segment against the three inward edge planes. This
+	# catches a crossing even when neither endpoint is over the triangle.
+	var normal := (b-a).cross(c-a)
+	if normal.length_squared() < 1e-10: return
+	normal = normal.normalized()
+	var p := pos[end-1]
+	var delta := pos[end] - p
+	var height := (p-a).dot(normal)
+	var slope := delta.dot(normal)
+	if minf(height,height+slope) >= HAIR_FACE_GAP or maxf(height,height+slope) < -HAIR_FACE_GAP: return
+	var low := 0.0
+	var high := 1.0
+	for edge in 3:
+		var inward := normal.cross(b-a)
+		var offset := (p-a).dot(inward) + HAIR_EDGE_MARGIN * inward.length()
+		var rate := delta.dot(inward)
+		if rate > 1e-8:
+			low = maxf(low, -offset/rate)
+		elif rate < -1e-8:
+			high = minf(high, -offset/rate)
+		elif offset < 0.0:
+			return
+		if low > high: return
+		var tmp := a
+		a = b
+		b = c
+		c = tmp
+	var t := low if slope > 0.0 else high
+	var penetration := HAIR_FACE_GAP - (height + t*slope)
+	if penetration <= 0.0: return
+	# Distribute the normal correction along the strand. Limit it when a
+	# cloth edge sweeps in from the side, leaving the subsequent length and
+	# body constraints room to settle without snapping the tips.
+	var w0 := (1.0-t)*_effective_inv_mass[end-1]
+	var w1 := t*_effective_inv_mass[end]
+	var weight := (1.0-t)*w0 + t*w1
+	if weight < 1e-6: return
+	var push := normal * (motion * minf(penetration / weight, HAIR_MAX_PUSH / maxf(w0,w1)))
+	if w0 > 0.0 and up.dot(p + push*w0) >= floor_dist + floor_clear[end-1]:
+		pos[end-1] += push*w0
+		_record_contact(end-1, push*w0)
+	if w1 > 0.0 and up.dot(pos[end] + push*w1) >= floor_dist + floor_clear[end]:
+		pos[end] += push*w1
+		_record_contact(end, push*w1)
 
 func _solve_self_collision(floor_up: Vector3,floor_dist: float) -> void:
 	# 1. Twin swallowtails repel each other so TailCoatL never ghosts through TailCoatR on turns

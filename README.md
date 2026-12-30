@@ -34,6 +34,7 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 
 ### 造型来源与布料物理
 
+- **跑动时的头发与裙摆**：小跑、冲刺和急转时，长发会沿披风和燕尾的布面滑动，减少发束从布料网格间穿过的情况。迈大步时，裙摆给抬起的膝盖留出空间，换腿时逐渐收回。保留 240 Hz 发束与披风仿真、120 Hz 裙摆仿真。
 - **模型资产**：全部 9 名出战角色均为官方原版建模资产——刻晴与纳西妲取自项目内 [刻晴 GLB](project/assets/genshin/keqing/keqing.glb) 与 [纳西妲 FBX](project/assets/models/Avatar_Loli_Catalyst_Nahida.fbx)；阿哈由官方 PMX 重构并配专属 [hsr_aha_toon.gdshader](project/shaders/hsr_aha_toon.gdshader)；流萤、卡芙卡、黄泉、芙宁娜、雷电将军、胡桃由官方 MMD `.pmx` 离线烘焙为 `_play.res` / `_detail.res`（含 `CUSTOM0` 平滑描边法线、官方眨眼向量与校准 Face SDF），搭配通用 Forward+ 赛璐璐着色器 [official_toon.gdshader](project/shaders/official_toon.gdshader)。角色及贴图版权归 HoYoverse / miHoYo 所有，仅作学习与同人演示用途。
 - **次世代头发与布料仿真**：全部九名官方角色的裙摆/下摆由 [16 列 × 4 行周期性 PBD 布料网格](project/scripts/characters/panel_solver.gd) 驱动，所有长发、飘带、燕尾与披风由 [240 Hz 动量守恒 XPBD 求解器](project/scripts/characters/xpbd_cloth.gd) 与 [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) 驱动——支持根稳梢柔刚度/阻尼梯度、每束发丝与燕尾独立相移与风阻方差（多缕自然分束不粘板）、二倍频 Strouhal 涡街波、跑酷气浪脉冲与着陆径向绽放（子弹跳/二段跳/蹬墙/落地/Aim Glide 悬空上升气流）、蒙德城实时滚动微风场（[mondstadt_ambient.gd](project/scripts/world/maps/mondstadt_ambient.gd)）、外层披风与内层裙摆实时分离、子步无关布片法线平滑、以及全 9 角色静置零漂移休眠（`0.0000 mm`）。
 - **GPU 高频微颤、贴体防穿插与次世代发丝/丝绸着色**：[顶点着色器](project/shaders/garment_fit.gdshaderinc) 通过全局 `cloth_flutter` 在碰撞投影前驱动主体/描边/边缘光三通道完全锁定的高频发梢与裙梢丝绸微颤，再结合 [贴墙检测](project/scripts/characters/garment_obstacles.gd) 对躯干、四肢、武器、地面和附近墙体做防穿插修正；全 9 名角色着色器（`official_toon` / `hsr_aha_toon` / `keqing_toon` / `toon_common`）实装实时形变发束切向双叶 Kajiya-Kay 天使环、阳光逆光发丝透光晕、掠角丝绒/缎面高光、深褶皱 AO 阴影与 GPU 微颤法线偏折。第一人称和对手战甲跳过该查询。
@@ -122,7 +123,7 @@ HUD 始终保持窗口原生分辨率，第三人称自动停用独立武器视�
 ## 第三人称动作和战甲
 
 共享的 15 关节骨架负责动作求解，全部九名官方出战角色通过解析 2-Bone 腿部与手臂 IK 重定向（骨长零拉伸、全角色布料静置 `0.0000 mm` 零漂移）。全套移动与动作对标 **Warframe Parkour 2.0 + Conclave PvP** 逐帧重做：
-- **地面奔跑与 3P 自由面向**：非瞄准/非开火时角色身体平滑朝向行进方向并随转弯动态向心压弯，开镜/开火瞬时锁定准星；采用真实运动学步频、三关节充分伸展蹬地、正向 Trendelenburg 骨盆/肩部反相平衡、高折腿抬膝步态、无死区 `Idle → 双持低姿跑 → 单手冲刺` 平滑过渡、起跑前倾/急停制动惯性与贴地零滑步蹲走。
+- **地面奔跑与第三人称转身**：自由跑动时身体跟随行进方向，肩膀与骨盆交替转动，手臂带动摆幅，头部保持相对稳定。急停和反向起步时会短暂保持朝向，避免身体突然扭回镜头方向。双手持枪小跑、单手冲刺和贴地蹲走平滑过渡，开镜或开火时立即跟随准星。
 - **全套跑酷逐帧动作**：地面与空中双子弹跳精准 `360°` 螺旋钻、紧凑抱膝二段跳前空翻、忍者跪滑滑铲与飞踢空中滑铲、45° 对角战术后滚/三段反弓滞空后空翻/纯横向桶滚侧翻、失重悬浮 Aim Glide、节奏蹬墙跳、左手真实撑台越顶的自动翻越 Mantle 与经典左手拍地三点跪姿重落地；所有动作与 3P 镜头支持连段无缝取消衔接。
 
 战甲网格已随项目提供：近景 `runner.res`（72,666 面）、远景 `runner_far.res`（5,816 面，电脑对手 9 m 内切近景、超过 12 m 切远景）。内衬基于 [MakeHuman Community hm08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) 的 `helper-tights`（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），外甲与程序化动作均为本项目独立制作。

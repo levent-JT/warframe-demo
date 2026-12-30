@@ -130,8 +130,9 @@ wargame/
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
-  - **地面奔跑与 3P 自由面向**：非瞄准/非开火/非近战移动时，`_facing_yaw` 平滑转向实际速度方向并带动全身向心转弯压弯（`lean` + 骨盆侧倾），开镜/开火/近战/贴墙/滑翔瞬时锁定相机朝向；`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8793 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
+  - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，减速穿过低速区时保留 90 ms 朝向，开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8792 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
   - **全套 Parkour 2.0 逐帧动作**：事件驱动 `on_double_jump()` 彻底消除空中子弹跳自取消；地面/空中子弹跳统一 48 ms 快速对齐飞行矢量 + 精准 `360°`（`1.0×TAU`）螺旋钻与胸盆扭转滞后；二段跳紧凑抱膝团身前空翻（沿速度轴翻转）；忍者跪滑滑铲（前腿伸展 + 后膝收于髋下 + 警觉前视 + 左手低姿平衡）与飞踢空中滑铲；45° 对角右肩前滚翻（去枪口垫高浮空，尾段滑铲取消平滑旋转回正）、三段反弓滞空后空翻（起跳 `5.4*sqrt(M)` 精确对齐 `0.46 s` 落地）、纯横向桶滚侧翻；修正侧倾方向的失重悬浮 Aim Glide；节拍交替蹬墙跳、左手真实撑台越顶的 Ledge Mantle 与经典左手拍地三点跪姿 Hard Landing。
+  - `runner_lower_body.gd` 的滑铲后脚目标位于髋下（局部 Z = 0.085 m），滑铲起身接冲刺时应检查右膝最低点。回放用归档 `verify_motion.gd` 配合 `--fixed-fps 120`，同目录还需恢复 `gpu_contacts.gd` 供脚本解析，无头测试不传 `--gpu-contacts`。
   - `cloth_topology.gd` 只在初始化时写入求解器持有的 SoA 数组，骨骼顺序由 `AvatarLayout` 定义。
 - `avatar_material_library.gd` 按 `Roster.source(id)` 缓存刻晴/纳西妲/阿哈模板，6 名扩展官方角色通过 `official_material_builder.gd` 直接按烘焙表面名绑定 `official_toon.gdshader` + 平滑法线描边 + 深度边缘光 + 眉睫透发渲染链，并登记面向与 `garment_obstacles` 贴墙约束。`garment_obstacles.bind()` 只收集引用，`sync()` 发布与渲染姿态配对的盒体快照。
 - 场地使用 20 张 2K 颜色和 ARM 贴图、9 张 2K OpenGL 法线及 2 张 512×512 箭头贴图。Windows Forward+ 重导入目标为颜色、ARM 和箭头 BC7，法线 BC5，均使用 Mipmaps。各地图独立创建 `StandardMaterial3D`，多个材质槽共用同一张 ORM 贴图（R 为 AO，G 为粗糙度，B 为金属度），实际采样次数由渲染器决定。钢构件保留 AO 和法线，暗钢、钢、金属包边分别使用 0.38、0.35、0.32 的固定粗糙度。`mesh_batcher.gd` 通过 `geometry/` 写入世界坐标 UV 与正交切线，斜坡使用坡宽和真实坡长，圆柱使用弧长和轴向距离。竞技地图交战区按 28 m 网格划分静态大件，远景按方向分组，训练场保留原批次。特效只共享静态资源，烟雾、枪焰与刀光的可变参数由实例持有。曳光弹使用 `tracer.gdshader` 的 `UV.y` 和 `bolt_fade`。
@@ -245,6 +246,8 @@ wargame/
    - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧 + 子步无关四元数角速度平滑（`sheet_slew`），防止 153°–179° 扭转爆跳与急弯褶皱闪烁。
    - **发丝与织物次世代着色链**：`npr_lighting.gdshaderinc` 通过 `live_hair_up()` 依据 `rest_y` 屏幕空间梯度重建实时形变后的发束切向，使双叶 Kajiya-Kay 天使环高光随奔跑/子弹跳中飘扬的发丝无缝弯曲，并叠加 `hair_backlit_rim()` 逆光发丝透光轮廓；`cloth_shading.gdshaderinc` 提供双叶掠角丝绒/缎面高光 `velvet_sheen()`、深褶皱 AO 阴影与受 `v_contact_shift` 驱动的 GPU 微颤法线偏折（`fold_cloth_normal()`），全面覆盖 `official_toon.gdshader`、`hsr_aha_toon.gdshader`、`keqing_toon.gdshader` 与 `toon_common.gdshaderinc`（注意 Godot 4.4 规则：`fragment()` 写入的 `v_live_hair_up` 必须由 `light()` 显式传参进入辅助函数，不得在辅助函数体内直接作为 `in` 实参读取）。
    - **防撕裂与层间隔离**：二维布片包含多列水平拱弯约束（`c ↔ c+2`）与根部对称宽幅稳定；外层披风/飘带与内层实时 `16×4 Panel` 裙摆做逐子步层间推离；`OuterSheet` 启用冠状面后背保护，防止 360° 空中转体时披风甩穿胸口或步枪。
+   - **跑动发束与背部布面**：`fabric_motion.gd` 向 XPBD 分开传入角色速度与世界风。空气动力使用相对风速，发束接触按平滑水平速度（1.5–3.5 m/s）或转身角速度（1.5–3.5 rad/s）渐入。保留原粒子间排斥，`cloth_collision.gd` 额外按布格包围盒筛选，将发束线段投影裁剪到两个三角面上，沿朝外法线留出 34 mm 间距，单次接触每端最多修正 8 mm。新增背部布片须保持运行时列向量叉乘行向量朝外。
+   - **跨步时的裙摆支撑**：`panel_solver.gd` 用两侧大腿夹角驱动快起慢收的支撑量，髋部离地低于 72 cm 或双膝抬高时减弱，给滑铲和翻滚留出空间。约束求解前，仅将腰带以下的目标点向外偏移最多 25 mm，保持腰线、骨骼缩放与现有布料约束。
    - **静止零漂移**：风场相位与 Strouhal 涡街扰动受角色运动速度门控（静止漂移 < 0.06 mm）；轴向应变率采用阈值化 Rayleigh 阻尼，地面贴地滑行采用速度混合各向异性库仑摩擦。
    - **性能与掉帧安全**：9 个身体变径胶囊采用预分配 SoA + 保守 AABB 宽相裁剪，热循环严禁动态分配数组/字典；掉帧时 `fabric_motion.gd` 按 240 Hz 插值全 15 根骨骼（含双臂与双腿），防止摆臂/抬膝隧穿布料。
 
@@ -277,10 +280,12 @@ wargame/
 $ErrorActionPreference = 'Stop'
 $tmp = Join-Path $env:TEMP ('verify_cloth_' + [guid]::NewGuid().ToString('N') + '.gd')
 try {
-    & 'C:\Program Files\Git\cmd\git.exe' show 'tools-archive:tools/verify_cloth.gd' | Set-Content -Path $tmp -Encoding UTF8
+    # 归档脚本默认枚举当前为空的 CUSTOM。全员回归改用 NAMES，避免空跑。
+    $src = & 'C:\Program Files\Git\cmd\git.exe' show 'tools-archive:tools/verify_cloth.gd' | Out-String
+    $src.Replace('var heroes := Roster.CUSTOM.keys()', 'var heroes := Roster.NAMES.keys()') | Set-Content -Path $tmp -Encoding UTF8
     $env:APPDATA = (Resolve-Path 'tools\godot\appdata').Path
     $env:LOCALAPPDATA = (Resolve-Path 'tools\godot\localappdata').Path
-    & '.\tools\godot\Godot_v4.4.1-stable_win64_console.exe' --path project --headless --audio-driver Dummy --script $tmp -- --layers
+    & '.\tools\godot\Godot_v4.4.1-stable_win64_console.exe' --path project --headless --audio-driver Dummy --script $tmp
 } finally {
     if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Force }
 }

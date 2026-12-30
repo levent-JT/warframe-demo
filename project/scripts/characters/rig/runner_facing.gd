@@ -1,18 +1,26 @@
 class_name CharacterFacingController
 extends RefCounted
 
+const Pose = preload("res://scripts/characters/parkour_pose.gd")
+
 # Owns Warframe 3P free-run body yaw rotation & natural subtle head-glance tracking
 # (extracted from RunnerRig so combat-locked vs free-running orientation stays modular).
 
 var facing_yaw: float = 0.0
 var prev_facing_yaw: float = 0.0
 var head_gaze_yaw: float = 0.0
+var _yaw_speed := 0.0
+var _hold_time := 0.0
+var _glance_speed := 0.0
 
 
 func reset() -> void:
 	facing_yaw = 0.0
 	prev_facing_yaw = 0.0
 	head_gaze_yaw = 0.0
+	_yaw_speed = 0.0
+	_hold_time = 0.0
+	_glance_speed = 0.0
 
 
 func sample_player(p: PlayerController, firing_timer: float, sampled: bool, dt: float) -> void:
@@ -32,24 +40,37 @@ func sample_player(p: PlayerController, firing_timer: float, sampled: bool, dt: 
 	)
 	var target_yaw := p.yaw
 	var free_facing := (not combat_locked) and flat_spd > 0.55 and p.locomotion in ["RUN", "SPRINT", "CROUCH", "SLIDE", "AIR_SLIDE", "ROLL", "DOUBLE_JUMP", "AIR"]
+	# Briefly keep the last heading while braking or crossing zero on a reversal.
+	_hold_time = maxf(0.0, _hold_time - dt) if sampled and not combat_locked else 0.0
 	if free_facing:
 		target_yaw = atan2(-flat_vel.x, -flat_vel.z)
+		_hold_time = 0.09
+	elif _hold_time > 0.0 and flat_spd <= 0.55:
+		target_yaw = facing_yaw
 	if not sampled:
 		facing_yaw = target_yaw
 		prev_facing_yaw = target_yaw
+		_yaw_speed = 0.0
 	else:
 		prev_facing_yaw = facing_yaw
 		var diff := angle_difference(facing_yaw, target_yaw)
-		if (not free_facing) and absf(diff) < 0.015:
-			facing_yaw = target_yaw
-		else:
-			var yaw_rate_k := 17.5 if p.locomotion in ["SLIDE", "AIR_SLIDE", "ROLL"] else (14.5 if free_facing else (28.0 if combat_locked else 11.0))
-			var max_step := (22.0 if combat_locked else 16.0) * dt
-			facing_yaw = wrapf(facing_yaw + clampf(diff * (1.0 - exp(-yaw_rate_k * dt)), -max_step, max_step), -PI, PI)
+		# At the antipode, small velocity noise must not swap the turning side.
+		if free_facing and absf(diff) > PI - 0.10 and absf(_yaw_speed) > 0.5:
+			diff = signf(_yaw_speed) * absf(diff)
+		# Bound the spring's target offset so a 180-degree reversal cannot
+		# inject a full turn's worth of angular velocity into the first tick.
+		var response := 56.0 if combat_locked else (26.0 if free_facing else 16.0)
+		var max_speed := 22.0 if combat_locked else (11.0 if free_facing else 6.0)
+		var reach := 2.0 * max_speed / response
+		var turn := Pose.follow(Vector2(0.0, _yaw_speed), clampf(diff, -reach, reach), response, dt)
+		_yaw_speed = turn.y
+		facing_yaw = wrapf(facing_yaw + turn.x, -PI, PI)
 
 	var cam_rel := angle_difference(facing_yaw, p.yaw)
 	var glance_goal := clampf(cam_rel * 0.45, -0.56, 0.56) * (1.0 - smoothstep(1.65, 2.35, absf(cam_rel))) if free_facing else 0.0
-	head_gaze_yaw = lerpf(head_gaze_yaw, glance_goal, 1.0 - exp(-12.0 * dt))
+	var glance := Pose.follow(Vector2(head_gaze_yaw, _glance_speed), glance_goal, 20.0, dt)
+	head_gaze_yaw = glance.x
+	_glance_speed = glance.y
 
 
 func interpolated_yaw(alpha: float) -> float:

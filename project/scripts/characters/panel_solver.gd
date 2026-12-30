@@ -32,6 +32,7 @@ var old_goal := PackedVector3Array()
 var smooth_wind := Vector3.ZERO
 var smooth_turn := 0.0
 var smooth_bloom := 0.0
+var stride := 0.0
 
 func setup(plan: Layout) -> void:
 	profile = plan
@@ -224,7 +225,16 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 		smooth_wind = Vector3.ZERO
 		smooth_turn = 0.0
 		smooth_bloom = 0.0
+		stride = 0.0
 	var aero_blend := 1.0-exp(-10.5*dt)
+	# Give the lining space during long strides, independent of wind.
+	# Ease out through the passing pose when both knees briefly line up.
+	var split := smoothstep(0.14,0.58,1.0-axis_l.dot(axis_r))
+	stride = lerpf(stride,split,1.0-exp(-dt*(32.0 if split>stride else 4.0)))
+	# Yield to slide and tuck constraints as the hips drop or both knees rise.
+	var standing := smoothstep(0.40,0.72,up.dot(body[0].origin)-ground)
+	var support := smoothstep(0.35,0.80,maxf(axis_l.dot(down),axis_r.dot(down)))
+	var clearance := stride*standing*support*(1.0-maxf(fold_l,fold_r))
 	smooth_wind = smooth_wind.lerp(wind,aero_blend)
 	smooth_turn = lerpf(smooth_turn,turn_rate,aero_blend)
 	smooth_bloom = lerpf(smooth_bloom,clampf(bloom,0.0,1.0),aero_blend)
@@ -290,6 +300,9 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 				var l := maxf(0.0,0.136-(wanted-left).dot(lift_l))
 				var r := maxf(0.0,0.136-(wanted-right).dot(lift_r))
 				wanted += (lift_l*l*fold_l*t.x+lift_r*r*fold_r*(1.0-t.x))*weight
+			# Layout.TURN reverses the horizontal rest radii in hip space.
+			# Offset the free guides before constraints, preserving the folds.
+			wanted -= out_rad*(clearance*0.025)
 			if not warm:
 				point[i] = wanted
 				rate[i] = Vector3.ZERO
