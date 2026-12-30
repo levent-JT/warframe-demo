@@ -1,0 +1,10 @@
+{
+	"id": "service",
+	"weapon": "glock",
+	"name": "制式黑钢",
+	"author": "tevy (CC0) / WARGAME",
+	"description": "哑黑聚合物握把、斜纹钢制滑套和三点式机械瞄具。",
+	"sort_order": 10,
+	"glb": "sidearm.glb",
+	"use_glb_materials": true
+}

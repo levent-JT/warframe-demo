@@ -69,10 +69,10 @@ wargame/
    │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
    │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 49 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
-   │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 12 张 PBR 贴图
+   │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 27 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 161 个运行时 GDScript，按职责组织为 7 个一级目录
+   ├─ shaders/                         # 28 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
+   └─ scripts/                         # 167 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -97,7 +97,8 @@ wargame/
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, melee_weapons, weapon_skins)
       │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, awp_geometry, barrett_geometry, ak_geometry,
-      │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry)
+      │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
+      │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
       ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
@@ -131,7 +132,9 @@ wargame/
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
-- `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
+- `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
+- `standard_weapons.gd` 的 `atlas` 与 `fittings` 分别声明枪身贴图和附加网格。第一人称保留枪机、扳机、弹匣和拉机柄节点，世界模型合批时先写入枪身 UV 与切线，再给无贴图配件写入负 U。图集枪在远近切换时复用同一模型。`weapon_finish.gdshader` 接管枪械表面，保留顶点色透明通道的材质编号。角色、弓与刀沿用原材质。
+- `rifle_profiles.gd`、`pistol_parts.gd` 和 `precision_fittings.gd` 共用 `weapon_mesh_builder.gd` 的几何接口。全息镜补件只随外壳移动，瞄准镜片由独立视差材质控制。手枪原生 GLB 皮肤可提供 `Slide`、`Magazine` 和 `Trigger`，切回原厂时恢复原动画节点。
 - 战弓由 `BowChargeController.draw_fraction()` 提供蓄力比例。`BowGeometry.draw_mesh()` 分开缓存第一人称、第三人称及远景网格，每个实例独立驱动 `StringDraw`，箭尾行程 0.155 m。`RunnerRig.render_grip` 与弓弦按同一帧插值，`bow_hold` 使拉弓中的子弹跳与二段跳保持双手持弓，`bow_transfer` 控制空手支撑、翻滚及落地时的换手。单手撑地期间弓弦暂时放松，独立于逻辑蓄力计时。缺少该形态键的外观保留原始握点。翻滚中断蓄力后，持续按住开火不会再次拉弓，松开也不会误射，重新按下才可蓄力。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
   - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，减速穿过低速区时保留 90 ms 朝向，开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8792 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
@@ -237,7 +240,7 @@ wargame/
 
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
-- **全量 Git 跟踪**：全部 `215` 处去重 `res://` 引用 0 缺失、0 漏跟踪、0 孤立 `.uid`；`project/.godot/imported/` 内 `117/117` 份预导入缓存 100% 对齐 `.import`（0 孤立冗余缓存），无任何外部盘符或网络依赖。
+- **离线资源**：`project/.godot/imported/` 随仓分发，当前 169 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
 - **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、161 个运行时 GDScript。
 

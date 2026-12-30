@@ -143,6 +143,7 @@ project/skins/weapons/<weapon_id>/<skin_id>/
    }
    ```
    - `use_glb_materials` 默认 `true`，直接保留 GLB 内部 PBR 材质与贴图；若设为 `false` 或同时提供 `shader`，则合批为单网格并用 Shader/调色板渲染。
+   - 手枪皮肤可参考 [制式黑钢](glock/service/skin.json)。把尺寸、方向与位置烘焙到模型，根节点变换保持单位矩阵。根下同时提供名为 `Slide` 和 `Magazine` 的直接网格子节点，第一人称就能驱动滑套后坐和换弹。可选的 `Trigger` 网格以扳机轴为原点。缺少上述活动件时继续按静态外观显示。
 
 2. **程序化几何脚本（`geometry.gd`）**：
    - 继承 `res://scripts/weapons/weapon_mesh_builder.gd`，实现 `func generate() -> void:`，参考 [phantom_geometry.gd](../../scripts/weapons/phantom_geometry.gd) 或 [long_dagger_geometry.gd](../../scripts/weapons/geometry/long_dagger_geometry.gd)；

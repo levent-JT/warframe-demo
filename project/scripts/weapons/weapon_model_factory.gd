@@ -32,7 +32,15 @@ func build_all(rig: Node3D) -> Dictionary:
 		if WeaponSpecs.GUN_SPECS.has(gun_id):
 			gun_inst = _mount_glb(root, spec.glb_path, spec.glb_scale, spec.glb_offset, spec.glb_rot_y)
 			if gun_inst:
-				apply_material_map(gun_inst, _mats.weapon_mats)
+				if spec.has("atlas"):
+					apply_uniform_material(gun_inst, Foundry.material_for_skin(gun_id))
+				else:
+					apply_material_map(gun_inst, _mats.weapon_mats)
+				if spec.has("fittings"):
+					var extra := MeshInstance3D.new()
+					extra.name = "Fittings"
+					gun_inst.add_child(extra)
+					apply_fittings(extra,gun_id,WeaponSpecs.get_weapon_skin(gun_id))
 				glb_guns[gun_id] = gun_inst
 		else:
 			var custom := MeshInstance3D.new()
@@ -165,6 +173,12 @@ func _mount_eotech_optic(parent: Node3D, spec: Dictionary) -> ShaderMaterial:
 	var riser := optic.find_child("CarbineRiser", true, false) as Node3D
 	if riser != null:
 		riser.visible = bool(spec["eotech_riser"])
+	var details := MeshInstance3D.new()
+	details.mesh = Foundry.optic_fittings()
+	var coating := ShaderMaterial.new()
+	coating.shader = Foundry.GUN_FINISH
+	details.material_override = coating
+	optic.add_child(details)
 	var holo_mat := _mats.create_holo_mat(spec)
 	apply_material_map(optic, {
 		"hardware_pbr": _mats.hardware_mat,
@@ -246,6 +260,10 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 
 	return {"forehand": hand_pivot, "rearhand": right_hand, "pump": pump_node}
 
+
+static func apply_fittings(extra: MeshInstance3D, gun_id: String, skin_id: String) -> void:
+	extra.mesh = Foundry.fittings(WeaponSpecs.GUN_SPECS[gun_id],gun_id,skin_id)
+	extra.material_override = Foundry.material_for_skin(gun_id,skin_id)
 
 static func apply_material_map(node: Node, mat_by_name: Dictionary) -> void:
 	if node is MeshInstance3D:

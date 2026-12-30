@@ -169,7 +169,8 @@ func _apply_weapon_mesh() -> void:
 			_weapon_skin_node = glb_node
 	if _weapon_skin_node == null:
 		weapon.mesh = foundry.build(wid, _distant, skin_id)
-		var use_default := enemy or desc.is_empty() or bool(desc.get("is_default", true)) or not SkinRegistry.has_custom_visual(desc)
+		var firearm := WeaponSpecs.STATS.has(wid) and not WeaponSpecs.is_bow(wid)
+		var use_default := not firearm and (enemy or not SkinRegistry.has_custom_visual(desc))
 		weapon.material_override = _gun_material if use_default else Foundry.material_for_skin(wid, skin_id, false)
 	if _flash_mat != null:
 		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):

@@ -281,6 +281,8 @@ static func get_gun_spec(gun_id: String) -> Dictionary:
 	if not _derived.has(gun_id):
 		var stats: Dictionary = STATS.get(gun_id, Standard.M4)
 		var spec: Dictionary = GUN_SPECS[DEFAULT_GUN].duplicate()
+		spec.erase("fittings")
+		spec.erase("atlas")
 		spec.peq_enabled = false
 		if not uses_optic_1x(gun_id):
 			spec.optic_type = "integral"
@@ -291,6 +293,8 @@ static func get_gun_spec(gun_id: String) -> Dictionary:
 			spec.hip_pos = Vector3(0.142, -0.206, -0.405)
 			spec.sight = Vector3(0.0, 0.146, 0.042)
 			spec.ads_depth = 0.464
+			spec.bolt_travel = 0.039
+			spec.mag_drop = Vector3(0.0,-0.183,0.076)
 			spec.muzzle_scale = 0.56
 			spec.muzzle_light_energy = 0.62
 		elif bow:

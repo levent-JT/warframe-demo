@@ -14,7 +14,9 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 	var id := player.selected_gun
 	var pistol := WeaponSpecs.is_pistol(id)
 	var bow := WeaponSpecs.is_bow(id)
-	var front: Vector3 = spec.front_grip
+	# The support palm already includes the wrist offset below. Bring the
+	# thumb to the side of the grip without moving the world-model hand IK.
+	var front: Vector3 = Vector3(-0.005,-0.018,0.108) if pistol else spec.front_grip
 	var rear: Vector3 = spec.rear_grip
 	var twist := 0.18 if pistol else 1.04
 	var relax := 0.0
@@ -65,6 +67,10 @@ static func _magazine(parts: Dictionary, pistol: bool, t: float) -> Vector3:
 	return socket + Vector3(-0.024, -0.162, 0.035) * out
 
 static func _charging_handle(parts: Dictionary, pistol: bool) -> Vector3:
+	if pistol and parts.bolt is MeshInstance3D:
+		var slide := parts.bolt as MeshInstance3D
+		var bounds := slide.get_aabb()
+		return slide.transform * Vector3(bounds.position.x,bounds.get_center().y,bounds.end.z-0.026)
 	var handle := parts.charging_handle as MeshInstance3D
 	if handle:
 		var contact := handle.get_aabb().get_center()

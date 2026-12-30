@@ -16,43 +16,12 @@ func _reflex_optic(z: float, y_base: float, accent: Color, winged := false) -> v
 			if winged:
 				_prism(Vector3(0.021*s,y_base+0.033,z-0.010),Vector3(0.004,0.024,0.024),IRON,Vector3(-0.22,0,0.12*s),0.22)
 	_prism(Vector3(0,y_base+0.052,z-0.004),Vector3(0.036,0.0055,0.048),ANODIZED,Vector3.ZERO,0.22)
-	# Recessed dark anti-reflective lens + pin-point reticle dot.
-	_prism(Vector3(0,y_base+0.036,z-0.018),Vector3(0.024,0.021,0.003),LENS,Vector3(0.08,0,0),0.25)
+	# Seat all four edges of the tilted lens inside the hood.
+	_prism(Vector3(0,y_base+0.036,z-0.018),Vector3(0.030,0.029,0.003),LENS,Vector3(0.08,0,0),0.25)
 	if not low:
-		_cyl(Vector3(0,y_base+0.036,z-0.015),Vector3(0,y_base+0.036,z-0.013),0.0018,0.0018,GLOW,6)
-		_cyl(Vector3(0.017,y_base+0.011,z+0.014),Vector3(0.022,y_base+0.011,z+0.014),0.0045,0.0045,EDGE,8)
+		_cyl(Vector3(0,y_base+0.036,z-0.017),Vector3(0,y_base+0.036,z-0.013),0.0018,0.0018,GLOW,6)
+		_cyl(Vector3(0.012,y_base+0.011,z+0.014),Vector3(0.022,y_base+0.011,z+0.014),0.0045,0.0045,EDGE,8)
 		_cyl(Vector3(0.018,y_base+0.024,z+0.012),Vector3(0.022,y_base+0.024,z+0.012),0.0035,0.0035,IRON,8)
-
-# Full long-range precision sniper scope with twin rings, 3 turrets, objective bell & sunshade.
-func _sniper_scope(y_base: float, accent: Color) -> void:
-	var y := y_base+0.048
-	# Cantilever rail base and twin machined 34mm scope rings.
-	_prism(Vector3(0,y_base+0.009,0.0),Vector3(0.026,0.012,0.185),ANODIZED,Vector3.ZERO,0.18)
-	for rz: float in [0.068,-0.072]:
-		_prism(Vector3(0,y_base+0.026,rz),Vector3(0.022,0.028,0.022),BLACK,Vector3.ZERO,0.18)
-		_cyl(Vector3(0,y,rz+0.012),Vector3(0,y,rz-0.012),0.0225,0.0225,ANODIZED,14)
-		if not low:
-			for s: float in [-1.0,1.0]:
-				_prism(Vector3(0.021*s,y,rz),Vector3(0.007,0.010,0.020),IRON,Vector3.ZERO,0.20)
-	# Ocular eyepiece bell, throw ring, main tube, flared objective bell & sunshade.
-	_cyl(Vector3(0,y,0.205),Vector3(0,y,0.155),0.022,0.0215,ANODIZED,16)
-	_cyl(Vector3(0,y,0.155),Vector3(0,y,0.125),0.021,0.017,BLACK,16)
-	_cyl(Vector3(0,y,0.145),Vector3(0,y,0.132),0.0235,0.0235,accent,14)
-	_cyl(Vector3(0,y,0.125),Vector3(0,y,-0.105),0.0165,0.0165,BLACK,16)
-	_cyl(Vector3(0,y,-0.105),Vector3(0,y,-0.185),0.0165,0.0275,ANODIZED,16)
-	_cyl(Vector3(0,y,-0.185),Vector3(0,y,-0.275),0.0275,0.0275,BLACK,16)
-	_cyl(Vector3(0,y,-0.268),Vector3(0,y,-0.276),0.0285,0.0285,IRON,16)
-	# Coated dark glass lenses at eyepiece and recessed inside sunshade.
-	_cyl(Vector3(0,y,0.204),Vector3(0,y,0.208),0.017,0.017,LENS,12)
-	_cyl(Vector3(0,y,-0.240),Vector3(0,y,-0.244),0.023,0.023,LENS,12)
-	# Elevation, windage and parallax turret knobs.
-	_prism(Vector3(0,y,-0.004),Vector3(0.036,0.036,0.034),ANODIZED,Vector3.ZERO,0.20)
-	_cyl(Vector3(0,y+0.017,-0.004),Vector3(0,y+0.039,-0.004),0.0125,0.012,IRON,12)
-	_cyl(Vector3(0,y+0.034,-0.004),Vector3(0,y+0.038,-0.004),0.0132,0.0132,accent,12)
-	_cyl(Vector3(0.017,y,-0.004),Vector3(0.036,y,-0.004),0.011,0.0105,IRON,10)
-	_cyl(Vector3(-0.017,y,-0.004),Vector3(-0.033,y,-0.004),0.0115,0.011,BLACK,10)
-	if not low:
-		_cyl(Vector3(0,y+0.021,0.138),Vector3(0.010,y+0.030,0.138),0.003,0.0022,EDGE,6)
 
 # Class-specific machined muzzle brakes / compensators pinned to z_tip.
 func _muzzle_brake(z_tip: float, y: float, style_kind: int, accent: Color) -> void:

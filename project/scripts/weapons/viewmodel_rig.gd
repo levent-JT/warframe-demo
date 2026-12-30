@@ -78,6 +78,8 @@ func set_avatar(hero: String, detail: bool) -> void:
 
 func _clear_skin_node(gun_id: String) -> void:
 	if _skin_nodes.has(gun_id):
+		if WeaponSpecs.is_pistol(gun_id):
+			_animator.set_pistol_model(gun_id,null)
 		var old := _skin_nodes[gun_id] as Node
 		if is_instance_valid(old):
 			old.queue_free()
@@ -106,7 +108,10 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				glb_inst.visible = true
 		else:
 			glb_inst.visible = true
-			if String(desc.get("shader", "")) != "":
+			var spec: Dictionary = WeaponSpecs.GUN_SPECS[gun_id]
+			if spec.has("fittings"):
+				WeaponModelFactory.apply_fittings(glb_inst.get_node("Fittings"),gun_id,normalized)
+			if spec.has("atlas") or String(desc.get("shader", "")) != "":
 				WeaponModelFactory.apply_uniform_material(glb_inst, Foundry.material_for_skin(gun_id, normalized, false))
 			else:
 				var mat_map := _base_weapon_mats.duplicate()
@@ -127,6 +132,8 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				root.add_child(glb_node)
 				WeaponModelFactory.set_layer_recursive(glb_node, 2)
 				_skin_nodes[gun_id] = glb_node
+				if WeaponSpecs.is_pistol(gun_id):
+					_animator.set_pistol_model(gun_id,glb_node)
 				return
 		mi.visible = true
 		mi.mesh = Foundry.new().build(gun_id, false, normalized, true)

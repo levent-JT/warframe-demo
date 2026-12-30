@@ -13,6 +13,7 @@ const Grip = preload("res://scripts/weapons/first_person_grip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 var _arms: Arms
 var _parts: Dictionary = {}
+var _base_pistols := {}
 var _blade_root: Node3D
 var _katana_edge_mat: StandardMaterial3D
 
@@ -26,6 +27,30 @@ func setup(parts: Dictionary, blade_root: Node3D, katana_edge_mat: StandardMater
 	_blade_root = blade_root
 	_katana_edge_mat = katana_edge_mat
 
+
+# Pistol skins may supply direct, weapon-space slide and magazine meshes.
+# Keep the factory dictionary intact so swapping back never retains a freed node.
+func set_pistol_model(gun_id: String, model: Node3D) -> void:
+	if _base_pistols.has(gun_id):
+		_parts[gun_id] = _base_pistols[gun_id]
+		_base_pistols.erase(gun_id)
+	if not model or not model.transform.is_equal_approx(Transform3D.IDENTITY):
+		return
+	var slide := model.get_node_or_null("Slide") as MeshInstance3D
+	var mag := model.get_node_or_null("Magazine") as MeshInstance3D
+	if not slide or not mag:
+		return
+	_base_pistols[gun_id] = _parts[gun_id]
+	var gp: Dictionary = _parts[gun_id].duplicate()
+	gp.bolt = slide
+	gp.bolt_rest = slide.position
+	gp.magazine = mag
+	gp.mag_rest = mag.position
+	gp.mag_rest_rot = mag.rotation
+	gp.trigger = model.get_node_or_null("Trigger") as Node3D
+	if gp.trigger:
+		gp.trig_rest_rot = gp.trigger.rotation
+	_parts[gun_id] = gp
 
 func set_arms(arms: Arms) -> void:
 	_arms = arms
@@ -174,7 +199,7 @@ func _animate_articulated_parts(
 	# 1. Flat-face Trigger rotation around real top trigger pin
 	if trig != null:
 		var t_rest: Vector3 = gp["trig_rest_rot"]
-		trig.rotation = Vector3(t_rest.x + sin(minf(1.0, _trigger_pull) * PI * 0.5) * 0.36, t_rest.y, t_rest.z)
+		trig.rotation = Vector3(t_rest.x - sin(minf(1.0, _trigger_pull) * PI * 0.5) * 0.30, t_rest.y, t_rest.z)
 
 	# 2. BoltCarrier blowback + physical bolt lock-open at ammo == 0
 	if bolt != null:

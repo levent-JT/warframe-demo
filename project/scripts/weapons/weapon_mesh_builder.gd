@@ -28,13 +28,25 @@ var c := PackedColorArray()
 var idx := PackedInt32Array()
 var low := false
 
-func commit_mesh() -> ArrayMesh:
+func append_geometry(other: RefCounted, origin := Vector3.ZERO, scale := 1.0) -> void:
+	var base := v.size()
+	for point: Vector3 in other.v:
+		v.append(origin+point*scale)
+	n.append_array(other.n)
+	c.append_array(other.c)
+	for index: int in other.idx:
+		idx.append(base+index)
+
+func commit_mesh(uv := PackedVector2Array(), tangents := PackedFloat32Array()) -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = n
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_INDEX] = idx
+	if not uv.is_empty():
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TANGENT] = tangents
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	v.clear()
@@ -43,53 +55,53 @@ func commit_mesh() -> ArrayMesh:
 	idx.clear()
 	return mesh
 
-# Hard-surface chamfered rectangular prism with crisp 45-degree beveled corners.
+# Tangent arcs meet flat sides with identical normals. The two end fillets
+# contract about the corner centres, so long rails keep a constant edge width.
 func _prism(center: Vector3, size: Vector3, col: Color, rot := Vector3.ZERO, chamfer := 0.16) -> void:
 	var b := Basis.from_euler(rot)
-	var hx := size.x*0.5
-	var hy := size.y*0.5
-	var hz := size.z*0.5
-	var ch := minf(minf(hx,hz)*clampf(chamfer,0.04,0.40),hy*0.35)
+	var h := size * 0.5
 	if low:
-		_loft(center,[Vector4(-hy,hx,hz,0.0),Vector4(hy,hx,hz,0.0)],col,rot,4,0.25)
+		_loft(center,[Vector4(-h.y,h.x,h.z,0.0),Vector4(h.y,h.x,h.z,0.0)],col,rot,8,0.25)
 		return
-	var prof: Array[Vector2] = [
-		Vector2(hx,hz-ch),Vector2(hx-ch,hz),
-		Vector2(-hx+ch,hz),Vector2(-hx,hz-ch),
-		Vector2(-hx,-hz+ch),Vector2(-hx+ch,-hz),
-		Vector2(hx-ch,-hz),Vector2(hx,-hz+ch)]
-	var pnorm: Array[Vector2] = [
-		Vector2(0.92,0.38),Vector2(0.38,0.92),
-		Vector2(-0.38,0.92),Vector2(-0.92,0.38),
-		Vector2(-0.92,-0.38),Vector2(-0.38,-0.92),
-		Vector2(0.38,-0.92),Vector2(0.92,-0.38)]
-	var ys := PackedFloat32Array([-hy,-hy+ch,hy-ch,hy])
-	var sc := PackedFloat32Array([1.0-ch/maxf(hx,0.002)*0.45,1.0,1.0,1.0-ch/maxf(hx,0.002)*0.45])
-	var sz := PackedFloat32Array([1.0-ch/maxf(hz,0.002)*0.45,1.0,1.0,1.0-ch/maxf(hz,0.002)*0.45])
+	var radius := minf(minf(h.x,h.z)*clampf(chamfer,0.04,0.40),h.y*0.6)
+	var edge := minf(radius*0.72,0.0016)
+	var segments := 3 if radius >= 0.001 else 2
+	var steps := 4*(segments+1)
 	var start := v.size()
-	for j in 4:
-		var ny := -0.45 if j==0 else (0.45 if j==3 else 0.0)
-		for i in 8:
-			var pt := prof[i]
-			v.append(center+b*Vector3(pt.x*sc[j],ys[j],pt.y*sz[j]))
-			var pn := pnorm[i]
-			n.append((b*Vector3(pn.x,ny,pn.y)).normalized())
-			c.append(col)
-		if j>0:
-			for i in 8:
-				var k := start+(j-1)*8+i
-				var l := start+(j-1)*8+(i+1)%8
-				idx.append_array(PackedInt32Array([k,l,k+8,l,l+8,k+8]))
-	for end_i: int in [0,3]:
-		var base := v.size()
-		for i in 8:
-			v.append(v[start+end_i*8+i])
-			n.append(b.y if end_i==3 else -b.y)
-			c.append(col)
-		for i in range(1,7):
-			idx.append_array(PackedInt32Array([base,base+i,base+i+1] if end_i==3 else [base,base+i+1,base+i]))
+	for ring in 6:
+		var tilt := float(ring-2 if ring<3 else ring-3)*PI/4.0
+		var radial := cos(tilt)
+		var ny := sin(tilt)
+		var y := (-1.0 if ring<3 else 1.0)*(h.y-edge)+ny*edge
+		var r := radius-edge*(1.0-radial)
+		for corner in 4:
+			var x := (h.x-radius)*(-1.0 if corner in [1,2] else 1.0)
+			var z := (h.z-radius)*(1.0 if corner<2 else -1.0)
+			for j in segments+1:
+				var angle := (corner+float(j)/segments)*PI*0.5
+				var axis := Vector3(cos(angle),0,sin(angle))
+				v.append(center+b*(Vector3(x,y,z)+axis*r))
+				n.append(b*(axis*radial+Vector3.UP*ny))
+				c.append(col)
+		if ring>0:
+			_join_rings(v.size()-2*steps,steps)
+	_cap(start,steps,false)
+	_cap(start+5*steps,steps,true)
 
-# Tapered hard-surface cylinder / cone with true conical normals and flat machined end caps.
+func _join_rings(start: int, steps: int, gap := 0) -> void:
+	if gap == 0:
+		gap = steps
+	for i in steps:
+		var k := start+i
+		var l := start+(i+1)%steps
+		idx.append_array(PackedInt32Array([k,l,k+gap,l,l+gap,k+gap]))
+
+func _cap(base: int, steps: int, upper: bool) -> void:
+	for i in range(1,steps-1):
+		idx.append_array(PackedInt32Array([base,base+i,base+i+1] if upper else [base,base+i+1,base+i]))
+
+# Keep authored flats on screw heads. Turn a small lip on capped round parts,
+# leaving open ends exactly on their mating planes.
 func _cyl(a: Vector3, b: Vector3, ra: float, rb: float, col: Color, sides := 12, cap_a := true, cap_b := true) -> void:
 	var delta := b-a
 	var length := delta.length()
@@ -99,37 +111,44 @@ func _cyl(a: Vector3, b: Vector3, ra: float, rb: float, col: Color, sides := 12,
 	var right := up.cross(ref).normalized()
 	var fwd := right.cross(up).normalized()
 	var steps := maxi(6,sides/2) if low else sides
+	var largest := maxf(ra,rb)
+	var turned := not low and sides>=10
+	if turned:
+		steps = maxi(steps,32 if largest>=0.014 else (24 if largest>=0.007 else 16))
 	var slope := (ra-rb)/length
 	var start := v.size()
+	var gap := steps
 	for end_i in 2:
 		var org := a if end_i==0 else b
 		var r := ra if end_i==0 else rb
+		var capped := (cap_a if end_i==0 else cap_b) and r>0.0002
+		var axis := -up if end_i==0 else up
+		var edge := minf(0.00065,minf(length*0.20,r*0.09)) if turned and capped and absf(slope)<0.5 else 0.0
 		for i in steps:
 			var ang := TAU*float(i)/steps
 			var radial := right*cos(ang)+fwd*sin(ang)
-			v.append(org+radial*r)
+			v.append(org+radial*r-axis*edge)
 			n.append((radial+up*slope).normalized())
 			c.append(col)
-	for i in steps:
-		var k := start+i
-		var l := start+(i+1)%steps
-		idx.append_array(PackedInt32Array([k,l,k+steps,l,l+steps,k+steps]))
-	if cap_a and ra>0.0002:
-		var base := v.size()
-		for i in steps:
-			v.append(v[start+i])
-			n.append(-up)
-			c.append(col)
-		for i in range(1,steps-1):
-			idx.append_array(PackedInt32Array([base,base+i+1,base+i]))
-	if cap_b and rb>0.0002:
-		var base := v.size()
-		for i in steps:
-			v.append(v[start+steps+i])
-			n.append(up)
-			c.append(col)
-		for i in range(1,steps-1):
-			idx.append_array(PackedInt32Array([base,base+i,base+i+1]))
+		if capped:
+			var base := v.size()
+			for i in steps:
+				var radial := (v[base-steps+i]-org+axis*edge).normalized()
+				v.append(org+radial*(r-edge))
+				n.append(axis)
+				c.append(col)
+			_cap(base,steps,end_i==1)
+			if edge>0.0:
+				for i in steps:
+					var k := base+i
+					var l := base+(i+1)%steps
+					if end_i==0:
+						idx.append_array(PackedInt32Array([k,l,k-steps,l,l-steps,k-steps]))
+					else:
+						idx.append_array(PackedInt32Array([k-steps,l-steps,k,l-steps,l,k]))
+		if end_i==0 and capped:
+			gap += steps
+	_join_rings(start,steps,gap)
 
 # Each station is (height, lateral radius, depth radius, swept centre).
 func _loft(at: Vector3, rings: Array, color: Color, rot := Vector3.ZERO, count := 16, power := 0.68) -> void:

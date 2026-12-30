@@ -7,6 +7,12 @@ const SMG_SIGHT := Vector3(0.0, 0.156, -0.005)
 const GUN_SPECS := {
 	"m4": {
 		"index": 0,
+		"fittings": preload("res://scripts/weapons/geometry/carbine_fittings.gd"),
+		"atlas": {
+			"base_map": preload("res://assets/weapons/carbine_color.webp"),
+			"normal_map": preload("res://assets/weapons/carbine_normal.webp"),
+			"orm_map": preload("res://assets/weapons/carbine_orm.webp"),
+		},
 		"glb_path": "res://assets/weapons/carbine.glb",
 		"glb_scale": 1.0,
 		"glb_offset": Vector3.ZERO,
@@ -44,6 +50,7 @@ const GUN_SPECS := {
 	},
 	"wsp": {
 		"index": 1,
+		"fittings": preload("res://scripts/weapons/geometry/wsp_fittings.gd"),
 		"glb_path": "res://assets/weapons/smg.glb",
 		"glb_scale": 1.0,
 		"glb_offset": Vector3.ZERO,

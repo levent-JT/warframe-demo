@@ -4,10 +4,15 @@ extends "res://scripts/weapons/weapon_mesh_builder.gd"
 # Data-driven via WeaponSkinRegistry: supports L1 palette skins, L2 custom shaders,
 # and L3 custom procedural geometry scripts or external GLB models with zero hardcoding.
 
+const OpticFittings = preload("res://scripts/weapons/geometry/optic_fittings.gd")
+const GUN_FINISH = preload("res://shaders/weapon_finish.gdshader")
 const ALLOY = preload("res://shaders/runner_alloy.gdshader")
 const Geometry = preload("res://scripts/weapons/weapon_geometry.gd")
 const BowGeometry = preload("res://scripts/weapons/geometry/bow_geometry.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
+
+var _uv := PackedVector2Array()
+var _tangents := PackedFloat32Array()
 
 static var cache := {}
 static var mat_cache := {}
@@ -51,13 +56,31 @@ static func instantiate_glb_skin(weapon_id: String, skin_id: String = "") -> Nod
 	inst.rotation_degrees = desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
 	return inst
 
+static func _standard_finish(gun_id: String, desc: Dictionary) -> ShaderMaterial:
+	if not WeaponSpecs.STATS.has(gun_id) or WeaponSpecs.is_bow(gun_id):
+		return finish(false)
+	var mat := ShaderMaterial.new()
+	mat.shader = GUN_FINISH
+	var spec: Dictionary = WeaponSpecs.GUN_SPECS.get(gun_id, {})
+	if spec.has("atlas") and not desc.get("glb", "") and not desc.get("mesh_script", ""):
+		mat.set_shader_parameter("use_atlas",true)
+		for parameter: String in spec.atlas:
+			mat.set_shader_parameter(parameter,spec.atlas[parameter])
+		var palette: Dictionary = desc.get("palette",{})
+		for slot: String in ["primary","secondary"]:
+			if palette.has(slot):
+				var value: Variant = palette[slot]
+				if value is Dictionary:
+					value = value.get("color","")
+				mat.set_shader_parameter("tint_"+slot,true)
+				mat.set_shader_parameter(slot,SkinRegistry.parse_color(value))
+	return mat
+
 static func material_for_skin(gun_id: String, skin_id: String = "", enemy := false) -> ShaderMaterial:
 	if enemy or not (WeaponSpecs.STATS.has(gun_id) or WeaponSpecs.is_melee_weapon(gun_id)):
 		return finish(enemy)
 	var sid := WeaponSpecs.get_weapon_skin(gun_id) if skin_id == "" else WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
 	var desc := WeaponSpecs.get_skin_descriptor(gun_id, sid)
-	if bool(desc.get("is_default", false)):
-		return finish(false)
 	var ckey := gun_id + "|" + sid
 	if mat_cache.has(ckey):
 		return mat_cache[ckey]
@@ -71,8 +94,7 @@ static func material_for_skin(gun_id: String, skin_id: String = "", enemy := fal
 			mat.shader = sh
 			SkinRegistry.apply_shader_params(mat, desc)
 	if mat == null:
-		mat = finish(false)
-		mat.set_shader_parameter("livery", 0)
+		mat = _standard_finish(gun_id,desc)
 		var lc_raw := String(desc.get("light_color", ""))
 		if lc_raw == "":
 			var pal: Dictionary = desc.get("palette", {})
@@ -92,6 +114,23 @@ static func clear_caches() -> void:
 	cache.clear()
 	mat_cache.clear()
 
+static func optic_fittings() -> ArrayMesh:
+	if not cache.has("|optic"):
+		var builder := OpticFittings.new()
+		builder.generate()
+		cache["|optic"] = builder.commit_mesh()
+	return cache["|optic"]
+
+static func fittings(spec: Dictionary, gun_id: String, skin_id: String) -> ArrayMesh:
+	var key := gun_id+"|fittings|"+skin_id
+	if not cache.has(key):
+		var builder = spec.fittings.new()
+		builder.generate()
+		var mesh: ArrayMesh = builder.commit_mesh()
+		var desc := WeaponSpecs.get_skin_descriptor(gun_id,skin_id)
+		cache[key] = SkinRegistry.remap_vertex_colors(mesh,desc.get("palette",{}))
+	return cache[key]
+
 func build(part: String, distant := false, variant := "", viewmodel := false) -> ArrayMesh:
 	var resolved_part := WeaponSpecs.resolve_melee_id(part) if WeaponSpecs.is_melee(part) else part
 	var supports_skin := WeaponSpecs.STATS.has(resolved_part) or WeaponSpecs.is_melee_weapon(resolved_part)
@@ -103,6 +142,10 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 		desc = WeaponSpecs.get_skin_descriptor(resolved_part, resolved_variant)
 	var is_default := desc.is_empty() or bool(desc.get("is_default", true))
 	var sid := String(desc.get("id", "")) if not is_default else ""
+	var spec: Dictionary = WeaponSpecs.GUN_SPECS.get(resolved_part,{})
+	# Atlas guns retain the same textured silhouette on both sides of the LOD switch.
+	if spec.has("atlas") and not desc.get("mesh_script","") and not desc.get("glb",""):
+		distant = false
 	var key := resolved_part + ("_" + sid if sid != "" else "") + ("_lod" if distant else "")
 	# A first-person optic has a separate transparent lens. Never reuse its
 	# receiver for the world model, which includes an opaque distant sight.
@@ -138,14 +181,32 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 		cache[key] = mesh
 		return mesh
 	if mesh == null:
-		if not distant and WeaponSpecs.GUN_SPECS.has(resolved_part):
-			var spec: Dictionary = WeaponSpecs.GUN_SPECS[resolved_part]
-			_import_parts(spec.glb_path, spec.glb_offset, spec.glb_scale)
+		if not spec.is_empty() and not distant:
+			_import_parts(spec.glb_path, spec.glb_offset, spec.glb_scale, false, spec.has("atlas"))
 			var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type == "eotech" else WeaponSpecs.OPTIC_GHOST_GLB
 			_import_parts(optic, spec.sight, spec.optic_scale, spec.eotech_riser)
+			if spec.optic_type == "eotech":
+				var details := OpticFittings.new()
+				details.generate()
+				append_geometry(details,spec.sight,spec.optic_scale)
 			if spec.peq_enabled:
 				_import_parts(WeaponSpecs.PEQ15_GLB, spec.peq_pos, spec.peq_scale)
-			mesh = commit_mesh()
+			if spec.has("fittings"):
+				# Append unpainted fittings before the shared world palette pass.
+				var builder = spec.fittings.new()
+				builder.generate()
+				append_geometry(builder)
+			if not _uv.is_empty():
+				var first := _uv.size()
+				_uv.resize(v.size())
+				_tangents.resize(v.size()*4)
+				for i in range(first,v.size()):
+					_uv[i] = Vector2(-1.0,0.0)
+					_tangents[4*i] = 1.0
+					_tangents[4*i+3] = 1.0
+			mesh = commit_mesh(_uv,_tangents)
+			_uv.clear()
+			_tangents.clear()
 		else:
 			var geometry := Geometry.new()
 			geometry.low = distant
@@ -163,10 +224,10 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 
 # Flatten articulated high-poly GLB models into one cached world mesh
 # with clean tactical shading and zero oversized emissive blobs.
-func _import_parts(path: String, at: Vector3, scale: float, riser := false) -> void:
+func _import_parts(path: String, at: Vector3, scale: float, riser := false, atlas := false) -> void:
 	var scene := (load(path) as PackedScene).instantiate() as Node3D
 	var frame := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), at)
-	_collect(scene, frame, riser)
+	_collect(scene, frame, riser, atlas)
 	scene.free()
 
 func _import_parts_xform(path: String, at: Vector3, scale: float, rot_deg: Vector3) -> void:
@@ -181,7 +242,7 @@ func _import_parts_xform(path: String, at: Vector3, scale: float, rot_deg: Vecto
 	_collect(scene, frame, true)
 	scene.free()
 
-func _collect(node: Node3D, parent: Transform3D, riser: bool) -> void:
+func _collect(node: Node3D, parent: Transform3D, riser: bool, atlas := false) -> void:
 	var frame := parent * node.transform
 	if node is MeshInstance3D and node.mesh and (riser or node.name != &"CarbineRiser"):
 		var mesh := node.mesh as Mesh
@@ -203,6 +264,9 @@ func _collect(node: Node3D, parent: Transform3D, riser: bool) -> void:
 				"gun_accent_cyan": color = CYAN_TRIM
 				"tritium_glow", "peq_led": color = GLOW
 			var arr := mesh.surface_get_arrays(i)
+			if atlas:
+				_uv.append_array(arr[Mesh.ARRAY_TEX_UV])
+				_tangents.append_array(arr[Mesh.ARRAY_TANGENT])
 			var base := v.size()
 			var points: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -218,4 +282,4 @@ func _collect(node: Node3D, parent: Transform3D, riser: bool) -> void:
 					idx.append(base + k)
 	for child in node.get_children():
 		if child is Node3D:
-			_collect(child, frame, riser)
+			_collect(child, frame, riser, atlas)
