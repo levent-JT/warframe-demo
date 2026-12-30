@@ -1,0 +1,11 @@
+{
+	"id": "classic_wood",
+	"weapon": "ak",
+	"name": "赤木经典",
+	"author": "Stein Games (CC0) / WARGAME",
+	"description": "木纹枪托与双片护木，搭配黑钢机匣和压筋弹匣。",
+	"sort_order": 30,
+	"glb": "classic_wood.glb",
+	"use_glb_materials": true,
+	"mount_optic": true
+}
