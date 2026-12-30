@@ -1,0 +1,62 @@
+extends RefCounted
+
+const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
+
+var foundry := Foundry.new()
+var skin_node: Node3D
+var _descriptor := {}
+var _revision := -1
+var _distant := false
+
+func warm_meshes() -> void:
+	for id in WeaponSpecs.GUN_ORDER + WeaponSpecs.MELEE_ORDER:
+		if not Foundry.uses_native_glb(id):
+			foundry.build(id)
+
+func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
+		base_material: ShaderMaterial, flash_material: StandardMaterial3D) -> void:
+	if grip == "":
+		return
+	var wid := WeaponSpecs.resolve_melee_id(grip) if WeaponSpecs.is_melee(grip) else grip
+	var supports_skin := WeaponSpecs.STATS.has(wid) or WeaponSpecs.is_melee_weapon(wid)
+	var skin_id := ""
+	var desc := {}
+	if supports_skin:
+		skin_id = WeaponSpecs.Skins.default_skin_for_weapon(wid) if enemy else WeaponSpecs.get_weapon_skin(wid)
+		desc = WeaponSpecs.get_skin_descriptor(wid, skin_id)
+	if is_same(_descriptor, desc) and _distant == distant and _revision == Foundry.cache_revision:
+		return
+	_revision = Foundry.cache_revision
+	_descriptor = desc
+	_distant = distant
+	if is_instance_valid(skin_node):
+		skin_node.hide()
+		skin_node.queue_free()
+		skin_node = null
+	if not enemy and supports_skin and Foundry.uses_native_glb(wid, skin_id):
+		var glb_node := Foundry.instantiate_glb_skin(wid, skin_id)
+		if glb_node != null:
+			weapon.mesh = null
+			_set_showcase_layers(glb_node, weapon.layers)
+			weapon.add_child(glb_node)
+			skin_node = glb_node
+		else:
+			_descriptor = {} # Retry failed imports on the next refresh.
+	if skin_node == null:
+		weapon.mesh = foundry.build(wid, _distant, skin_id)
+		var firearm := WeaponSpecs.STATS.has(wid) and not WeaponSpecs.is_bow(wid)
+		var use_default := not firearm and (enemy or not SkinRegistry.has_custom_visual(desc))
+		weapon.material_override = base_material if use_default else Foundry.material_for_skin(wid, skin_id, false)
+	if flash_material != null:
+		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):
+			var mc := SkinRegistry.resolve_fx_color(desc, "muzzle_color", Color(1.0, 0.65, 0.22))
+			flash_material.albedo_color = Color(mc.r * 2.6, mc.g * 2.6, mc.b * 2.6)
+		else:
+			flash_material.albedo_color = Color(2.6, 1.7, 0.57)
+
+func _set_showcase_layers(node: Node, layer_mask: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = layer_mask
+	for child: Node in node.get_children():
+		_set_showcase_layers(child, layer_mask)

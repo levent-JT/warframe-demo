@@ -9,7 +9,7 @@ var detail := true
 var hero := "runner"
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
-const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
+const WeaponDisplay = preload("res://scripts/characters/rig/runner_weapon_display.gd")
 const CLOSE = preload("res://assets/models/runner.res")
 const FAR = preload("res://assets/models/runner_far.res")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
@@ -28,13 +28,12 @@ var _grip_anchor := Vector3.ZERO
 var _foregrip := Vector3.ZERO
 var _offhand := 0.0
 
-var foundry := Foundry.new()
+var _weapon_display := WeaponDisplay.new()
 var skeleton := Skeleton3D.new()
 var suit := MeshInstance3D.new()
 var weapon := MeshInstance3D.new()
 var _gun_material: ShaderMaterial
 var _flash_mat: StandardMaterial3D
-var _weapon_skin_node: Node3D
 var flash := MeshInstance3D.new()
 var _flash_time := 0.0
 var _bones: Array[Transform3D] = []
@@ -129,9 +128,7 @@ func setup(is_enemy := false) -> void:
 		weapon.layers |= 4
 		_key = Showcase.fill(self,Vector3(-1.4,2.65,1.38),Color("fff0d8"))
 		_rim = Showcase.fill(self,Vector3(1.35,2.17,-1.2),Color("b7dcff"))
-		for id in WeaponSpecs.GUN_ORDER + WeaponSpecs.MELEE_ORDER:
-			if not Foundry.uses_native_glb(id):
-				foundry.build(id)
+		_weapon_display.warm_meshes()
 
 func choose(id: String) -> void:
 	if enemy or id==hero or id not in Wardrobe.IDS: return
@@ -149,43 +146,7 @@ func choose(id: String) -> void:
 	weapon.basis = weapon.basis.orthonormalized()
 
 func _apply_weapon_mesh() -> void:
-	if grip == "":
-		return
-	if is_instance_valid(_weapon_skin_node):
-		_weapon_skin_node.hide()
-		_weapon_skin_node.queue_free()
-		_weapon_skin_node = null
-	var wid := WeaponSpecs.resolve_melee_id(grip) if WeaponSpecs.is_melee(grip) else grip
-	var supports_skin := WeaponSpecs.STATS.has(wid) or WeaponSpecs.is_melee_weapon(wid)
-	var skin_id := ""
-	var desc := {}
-	if supports_skin:
-		skin_id = WeaponSpecs.Skins.default_skin_for_weapon(wid) if enemy else WeaponSpecs.get_weapon_skin(wid)
-		desc = WeaponSpecs.get_skin_descriptor(wid, skin_id)
-	if (not enemy) and supports_skin and Foundry.uses_native_glb(wid, skin_id):
-		var glb_node := Foundry.instantiate_glb_skin(wid, skin_id)
-		if glb_node != null:
-			weapon.mesh = null
-			_set_showcase_layers(glb_node, weapon.layers)
-			weapon.add_child(glb_node)
-			_weapon_skin_node = glb_node
-	if _weapon_skin_node == null:
-		weapon.mesh = foundry.build(wid, _distant, skin_id)
-		var firearm := WeaponSpecs.STATS.has(wid) and not WeaponSpecs.is_bow(wid)
-		var use_default := not firearm and (enemy or not SkinRegistry.has_custom_visual(desc))
-		weapon.material_override = _gun_material if use_default else Foundry.material_for_skin(wid, skin_id, false)
-	if _flash_mat != null:
-		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):
-			var mc := SkinRegistry.resolve_fx_color(desc, "muzzle_color", Color(1.0, 0.65, 0.22))
-			_flash_mat.albedo_color = Color(mc.r * 2.6, mc.g * 2.6, mc.b * 2.6)
-		else:
-			_flash_mat.albedo_color = Color(2.6, 1.7, 0.57)
-
-func _set_showcase_layers(node: Node, layer_mask: int) -> void:
-	if node is VisualInstance3D:
-		(node as VisualInstance3D).layers = layer_mask
-	for child: Node in node.get_children():
-		_set_showcase_layers(child, layer_mask)
+	_weapon_display.apply(grip, _distant, enemy, weapon, _gun_material, _flash_mat)
 
 func refresh_weapon_skin() -> void:
 	if grip != "" and (WeaponSpecs.STATS.has(grip) or WeaponSpecs.is_melee(grip)):

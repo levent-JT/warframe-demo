@@ -25,6 +25,8 @@ var _custom_meshes: Dictionary = {}
 var _glb_guns: Dictionary = {}
 var _base_weapon_mats: Dictionary = {}
 var _skin_nodes: Dictionary = {}
+var _applied_skins := {}
+var _cache_revision := -1
 var _melee_mesh: MeshInstance3D
 var _melee_skin_node: Node3D
 
@@ -87,13 +89,24 @@ func _clear_skin_node(gun_id: String) -> void:
 		_skin_nodes.erase(gun_id)
 
 
+# Reapplying the same descriptor must leave a live reload or bolt cycle
+# untouched. A registry rescan replaces descriptors, even for identical IDs.
+func _already_equipped(id: String, desc: Dictionary) -> bool:
+	if _cache_revision != Foundry.cache_revision:
+		_cache_revision = Foundry.cache_revision
+		_applied_skins.clear()
+	return is_same(_applied_skins.get(id), desc)
+
 func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 	if not roots.has(gun_id):
 		return
 	var normalized := WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
 	var desc := WeaponSpecs.get_skin_descriptor(gun_id, normalized)
+	if _already_equipped(gun_id, desc):
+		return
 	var root := roots[gun_id] as Node3D
 	_clear_skin_node(gun_id)
+	_applied_skins[gun_id] = desc
 
 	if _glb_guns.has(gun_id):
 		var glb_inst := _glb_guns[gun_id] as Node3D
@@ -107,6 +120,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				_skin_nodes[gun_id] = custom_node
 				_animator.set_skin_model(gun_id,custom_node)
 			else:
+				_applied_skins.erase(gun_id)
 				glb_inst.visible = true
 		else:
 			glb_inst.visible = true
@@ -136,6 +150,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				_skin_nodes[gun_id] = glb_node
 				_animator.set_skin_model(gun_id,glb_node)
 				return
+			_applied_skins.erase(gun_id)
 		mi.visible = true
 		mi.mesh = Foundry.new().build(gun_id, false, normalized, true)
 		mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
@@ -164,7 +179,12 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 		return
 	var mspec := WeaponSpecs.get_melee_stats(mid)
 	var sid := WeaponSpecs.get_weapon_skin(mid) if skin_id == "" else WeaponSpecs.Skins.validate_weapon_skin(mid, skin_id)
+	var desc := WeaponSpecs.get_skin_descriptor(mid, sid)
+	if _already_equipped("blade", desc):
+		return
+	_applied_skins["blade"] = desc
 	if is_instance_valid(_melee_skin_node):
+		_melee_skin_node.hide()
 		_melee_skin_node.queue_free()
 		_melee_skin_node = null
 
@@ -181,6 +201,7 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 			_melee_skin_node = glb_node
 			return
 
+		_applied_skins.erase("blade")
 	_melee_mesh.visible = true
 	_melee_mesh.mesh = Foundry.new().build(mid, false, sid)
 	_melee_mesh.material_override = Foundry.material_for_skin(mid, sid, false)

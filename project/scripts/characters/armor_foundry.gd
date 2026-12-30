@@ -19,7 +19,10 @@ static var cache := {}
 static var mat_cache := {}
 # Keep recent packed scenes alive across loadout previews. Instances own
 # their animation state, while the heavy texture resources stay shared.
-const SKIN_CACHE_SIZE := 4
+# Five bundled GLBs plus room for drop-ins. Never retain an unbounded
+# catalog of user textures, and never load a scene before it is requested.
+const SKIN_CACHE_SIZE := 8
+static var cache_revision := 0
 static var _skin_scenes := {}
 
 static func _skin_scene(path: String) -> PackedScene:
@@ -159,6 +162,7 @@ static func material_for_skin(gun_id: String, skin_id: String = "", enemy := fal
 	return mat
 
 static func clear_caches() -> void:
+	cache_revision += 1
 	cache.clear()
 	mat_cache.clear()
 	_skin_scenes.clear()
