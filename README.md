@@ -52,6 +52,7 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 - **模型资产**：全部 9 名出战角色均为官方原版建模资产——刻晴与纳西妲取自项目内 [刻晴 GLB](project/assets/genshin/keqing/keqing.glb) 与 [纳西妲 FBX](project/assets/models/Avatar_Loli_Catalyst_Nahida.fbx)；阿哈由官方 PMX 重构并配专属 [hsr_aha_toon.gdshader](project/shaders/hsr_aha_toon.gdshader)；流萤、卡芙卡、黄泉、芙宁娜、雷电将军、胡桃由官方 MMD `.pmx` 离线烘焙为 `_play.res` / `_detail.res`（含 `CUSTOM0` 平滑描边法线、官方眨眼向量与校准 Face SDF），搭配通用 Forward+ 赛璐璐着色器 [official_toon.gdshader](project/shaders/official_toon.gdshader)。角色及贴图版权归 HoYoverse / miHoYo 所有，仅作学习与同人演示用途。
 - **次世代头发与布料仿真**：全部九名官方角色的裙摆/下摆由 [16 列 × 4 行周期性 PBD 布料网格](project/scripts/characters/panel_solver.gd) 驱动，所有长发、飘带、燕尾与披风由 [240 Hz 动量守恒 XPBD 求解器](project/scripts/characters/xpbd_cloth.gd) 与 [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) 驱动——支持根稳梢柔刚度/阻尼梯度、每束发丝与燕尾独立相移与风阻方差（多缕自然分束不粘板）、二倍频 Strouhal 涡街波、跑酷气浪脉冲与着陆径向绽放（子弹跳/二段跳/蹬墙/落地/Aim Glide 悬空上升气流）、蒙德城实时滚动微风场（[mondstadt_ambient.gd](project/scripts/world/maps/mondstadt_ambient.gd)）、外层披风与内层裙摆实时分离、子步无关布片法线平滑、以及全 9 角色静置零漂移休眠（`0.0000 mm`）。
 - **GPU 高频微颤、贴体防穿插与次世代发丝/丝绸着色**：[顶点着色器](project/shaders/garment_fit.gdshaderinc) 通过全局 `cloth_flutter` 在碰撞投影前驱动主体/描边/边缘光三通道完全锁定的高频发梢与裙梢丝绸微颤，再结合 [贴墙检测](project/scripts/characters/garment_obstacles.gd) 对躯干、四肢、武器、地面和附近墙体做防穿插修正；全 9 名角色着色器（`official_toon` / `hsr_aha_toon` / `keqing_toon` / `toon_common`）实装实时形变发束切向双叶 Kajiya-Kay 天使环、阳光逆光发丝透光晕、掠角丝绒/缎面高光、深褶皱 AO 阴影与 GPU 微颤法线偏折。第一人称和对手战甲跳过该查询。
+- 长发、宽袖和衣摆在加速时会落后于身体，急停后继续摆动再回落。高速翻滚时可能有短暂的局部穿插。调校时优先处理明显穿透、衣料僵直和动作结束后仍卡在身体里的情况。
 
 ## 对局
 
