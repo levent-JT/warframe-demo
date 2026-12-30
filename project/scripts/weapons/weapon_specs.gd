@@ -123,6 +123,9 @@ static func get_skin_fx_color(gun_id: String, key: String, fallback: Color, over
 	return Skins.Registry.resolve_fx_color(get_skin_descriptor(gun_id, override_skin), key, fallback)
 
 # --- Weapon Capability Queries (Data-Driven, Zero Scattered ID Hardcoding) ---
+static func get_gun_stats(id: String) -> Dictionary:
+	return STATS.get(id, Standard.M4)
+
 static func pellet_count(id: String) -> int:
 	return int(STATS[id].pellets) if STATS.has(id) else 1
 
@@ -163,11 +166,11 @@ static func scope_style(id: String) -> String:
 	return String(STATS.get(id, {}).get("scope_style", "classic"))
 
 static func spread(id: String, ads: float) -> float:
-	var stats: Dictionary = STATS.get(id, Standard.M4)
+	var stats := get_gun_stats(id)
 	return lerpf(float(stats.spread_hip), float(stats.spread_ads), clampf(ads, 0.0, 1.0))
 
 static func dynamic_spread(id: String, ads: float, h_speed: float, airborne: bool, crouching: bool, bloom: float) -> float:
-	var stats: Dictionary = STATS.get(id, Standard.M4)
+	var stats := get_gun_stats(id)
 	var a := clampf(ads, 0.0, 1.0)
 	var hip := 1.0 - a
 	# ADS is strictly pinpoint accurate across all weapons (0.0 rad spread, zero bloom/move/air penalty).
@@ -181,21 +184,29 @@ static func dynamic_spread(id: String, ads: float, h_speed: float, airborne: boo
 	var stance_mult := 0.78 if (crouching and not airborne) else 1.0
 	return (base + (move_pen + air_pen + bloom_pen) * hip) * lerpf(stance_mult, 1.0, a)
 
-static func damage_at(id: String, distance_m: float) -> float:
-	var stats: Dictionary = STATS.get(id, Standard.M4)
-	var base: float = float(stats.damage)
-	var min_mult: float = float(stats.get("falloff_min", 1.0))
-	if min_mult >= 0.999:
-		return base
-	var d0: float = float(stats.get("falloff_start", 100.0))
-	var d1: float = float(stats.get("falloff_end", 200.0))
-	if distance_m <= d0 or d1 <= d0:
-		return base
-	var t := clampf((distance_m - d0) / (d1 - d0), 0.0, 1.0)
-	return base * lerpf(1.0, min_mult, t)
+# Per-weapon distances are metres. falloff_min is the retained fraction, not the loss.
+static func falloff_multiplier(stats: Dictionary, distance_m: float) -> float:
+	var retained := float(stats.get("falloff_min", 1.0))
+	if retained >= 1.0 or retained < 0.0 or not is_finite(retained):
+		return 1.0
+	var start_m := float(stats.get("falloff_start", -1.0))
+	var end_m := float(stats.get("falloff_end", -1.0))
+	if start_m < 0.0 or end_m <= start_m or not is_finite(start_m) or not is_finite(end_m):
+		return 1.0
+	if distance_m <= start_m:
+		return 1.0
+	if distance_m >= end_m:
+		return retained
+	return lerpf(1.0, retained, (distance_m - start_m) / (end_m - start_m))
+
+# Charge replaces only the base damage. Headshot and AI modifiers apply after distance.
+static func damage_at(id: String, distance_m: float, override_damage: float = -1.0) -> float:
+	var stats := get_gun_stats(id)
+	var base := override_damage if override_damage >= 0.0 else float(stats.damage)
+	return base * falloff_multiplier(stats, distance_m)
 
 static func headshot_mult(id: String) -> float:
-	var stats: Dictionary = STATS.get(id, Standard.M4)
+	var stats := get_gun_stats(id)
 	return float(stats.get("hs_mult", 2.0))
 
 static func uses_optic_1x(id: String) -> bool:

@@ -247,8 +247,12 @@ func _resolve_raycast_pattern(
 					shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
 				var is_head: bool = bool(col_obj.get_meta("is_head"))
-				var dist_m: float = origin.distance_to(pt) if not _cam_rig.third_person else start.distance_to(pt)
-				var base_dmg: float = override_damage if override_damage > 0.0 else WeaponSpecs.damage_at(selected_gun, dist_m)
+				# Use the final hit ray, excluding the third-person camera boom.
+				var dist_m := _shot_ray.global_position.distance_to(pt)
+				var base_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage)
+				if base_dmg <= 0.0:
+					shot_fired.emit(muzzle, pt, nrm, false, "")
+					continue
 				var hs_mult: float = WeaponSpecs.headshot_mult(selected_gun) + bonus_hs_mult
 				var final_dmg: float = base_dmg * (hs_mult if is_head else 1.0)
 				var idx: int = 0

@@ -132,6 +132,7 @@ func setup(manager: LoadoutManager) -> void:
 		_primary_btns[gid] = pb
 
 	_pri_stats_lbl = HudStyles.make_label("", 11, HudStyles.MENU_PALE)
+	_pri_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_pri_stats_lbl)
 
 	var pri_skin_row := HBoxContainer.new()
@@ -379,9 +380,16 @@ func _sync_ui() -> void:
 		_status_lbl.add_theme_color_override("font_color", HudStyles.MENU_ICE if is_active else HudStyles.MENU_PALE)
 
 func _format_weapon_stats(gid: String) -> String:
-	var st: Dictionary = WeaponSpecs.STATS.get(gid, {})
-	if st.is_empty():
+	if not WeaponSpecs.STATS.has(gid):
 		return ""
+	var st := WeaponSpecs.get_gun_stats(gid)
+	var end_m := float(st.get("falloff_end", 0.0))
+	var retained := WeaponSpecs.falloff_multiplier(st, end_m)
+	var range_text := "\n全距离满伤"
+	if retained < 1.0:
+		range_text = "\n%s m 内满伤，至 %s m 线性衰减，之后保留 %s%%" % [
+			String.num(float(st.falloff_start), 2), String.num(end_m, 2), String.num(retained * 100.0, 2)
+		]
 	var rpm_f: float = float(st.get("effective_rpm", st.get("rpm", 600.0)))
 	var extra := ""
 	if WeaponSpecs.is_bolt_action(gid):
@@ -389,9 +397,9 @@ func _format_weapon_stats(gid: String) -> String:
 	elif WeaponSpecs.is_scoped(gid):
 		extra = " · %.1f×镜" % float(st.get("zoom_mult", 3.0))
 	elif WeaponSpecs.is_bow(gid):
-		return "伤害 50–300 (拉弓 2.5s 每 0.5s +50) · 箭袋 %d · 换弹 %.1fs" % [int(st.mag), float(st.reload)]
+		return "伤害 50–300 (拉弓 2.5s 每 0.5s +50) · 箭袋 %d · 换弹 %.1fs" % [int(st.mag), float(st.reload)] + range_text
 	elif WeaponSpecs.is_smart_aim(gid):
 		extra = " · 50m 视野自瞄"
 	elif WeaponSpecs.has_recoil(gid):
 		extra = " · 三连发(带后坐力)"
-	return "伤害 %d · %.0f RPM · 弹匣 %d · 换弹 %.1fs%s" % [int(st.damage), rpm_f, int(st.mag), float(st.reload), extra]
+	return "伤害 %d · %.0f RPM · 弹匣 %d · 换弹 %.1fs%s" % [int(st.damage), rpm_f, int(st.mag), float(st.reload), extra] + range_text

@@ -22,7 +22,8 @@ const ALLOWED_TOP_KEYS: Array[String] = [
 ]
 const FORBIDDEN_STAT_KEYS: Array[String] = [
 	"damage", "rpm", "effective_rpm", "mag", "reload", "spread", "spread_hip", "spread_ads",
-	"zoom_mult", "ads_time", "reach", "mobility", "hp", "shield", "falloff_min", "hs_mult",
+	"zoom_mult", "ads_time", "reach", "mobility", "hp", "shield", "hs_mult",
+	"falloff_start", "falloff_end", "falloff_min",
 ]
 
 static var _loaded := false

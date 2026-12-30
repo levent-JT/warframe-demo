@@ -186,7 +186,6 @@ func _fire(
 	world.spawn_tracer(tip if _clear(space, from, tip) else from, end)
 	if audio_bus:
 		audio_bus.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
-	var amount := WeaponSpecs.damage_at(bot.weapon_id, range_m) * (0.68 if heavy else 0.78)
 	if hit.is_empty():
 		return
 	var obj: Object = hit.collider
@@ -194,6 +193,11 @@ func _fire(
 		var metal := str(obj.get_meta("surface", "")) == "metal"
 		if audio_bus:
 			audio_bus.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
+		return
+	# Another combatant can intercept a shot aimed at a more distant target.
+	var amount := WeaponSpecs.damage_at(bot.weapon_id, from.distance_to(end)) * (0.68 if heavy else 0.78)
+	if amount <= 0.0:
+		return
 	if obj == player and bool(is_alive_cb.call(0)):
 		damage_player_cb.call(amount, bot.slot)
 	elif obj.has_meta("bot"):
