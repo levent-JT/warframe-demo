@@ -1,0 +1,11 @@
+{
+	"id": "nightshift",
+	"weapon": "wsp",
+	"name": "夜巡",
+	"author": "Stein Games (CC0) / WARGAME",
+	"description": "MP5 风格伸缩托和环形准星，保留侧置激光模块。",
+	"sort_order": 30,
+	"glb": "nightshift.glb",
+	"use_glb_materials": true,
+	"mount_optic": true
+}
