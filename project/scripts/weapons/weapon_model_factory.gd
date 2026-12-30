@@ -18,6 +18,7 @@ func build_all(rig: Node3D) -> Dictionary:
 	var laser_beams: Array[MeshInstance3D] = []
 	var holo_mats: Array[ShaderMaterial] = []
 	var custom_meshes: Dictionary = {}
+	var glb_guns: Dictionary = {}
 
 	for gun_id: String in WeaponSpecs.GUN_ORDER:
 		var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
@@ -31,7 +32,8 @@ func build_all(rig: Node3D) -> Dictionary:
 		if WeaponSpecs.GUN_SPECS.has(gun_id):
 			gun_inst = _mount_glb(root, spec.glb_path, spec.glb_scale, spec.glb_offset, spec.glb_rot_y)
 			if gun_inst:
-				_apply_material_map(gun_inst, _mats.weapon_mats)
+				apply_material_map(gun_inst, _mats.weapon_mats)
+				glb_guns[gun_id] = gun_inst
 		else:
 			var custom := MeshInstance3D.new()
 			var skin_id := WeaponSpecs.get_weapon_skin(gun_id)
@@ -70,10 +72,11 @@ func build_all(rig: Node3D) -> Dictionary:
 
 	var kspec: Dictionary = WeaponSpecs.KATANA_SPEC
 	var mspec: Dictionary = WeaponSpecs.get_melee_stats(WeaponSpecs.DEFAULT_MELEE)
+	var default_mskin := WeaponSpecs.get_weapon_skin(WeaponSpecs.DEFAULT_MELEE)
 	var melee_mesh := MeshInstance3D.new()
 	melee_mesh.name = "MeleeMesh"
-	melee_mesh.mesh = Foundry.new().build(WeaponSpecs.DEFAULT_MELEE, false)
-	melee_mesh.material_override = Foundry.finish(false)
+	melee_mesh.mesh = Foundry.new().build(WeaponSpecs.DEFAULT_MELEE, false, default_mskin)
+	melee_mesh.material_override = Foundry.material_for_skin(WeaponSpecs.DEFAULT_MELEE, default_mskin, false)
 	melee_mesh.scale = Vector3.ONE * float(mspec.get("vm_scale", 0.84))
 	melee_mesh.position = mspec.get("vm_offset", Vector3(0.0, 0.0, -0.02)) as Vector3
 	blade_root.add_child(melee_mesh)
@@ -86,7 +89,7 @@ func build_all(rig: Node3D) -> Dictionary:
 		0.0
 	)
 	if khand != null:
-		_apply_material_map(khand, {"hands_pbr": _mats.hands_mat})
+		apply_material_map(khand, {"hands_pbr": _mats.hands_mat})
 
 	# 7. Dedicated Layer-2 studio viewmodel lighting + visibility layer restriction
 	_add_viewmodel_lights(rig)
@@ -101,6 +104,8 @@ func build_all(rig: Node3D) -> Dictionary:
 		"laser_beams": laser_beams,
 		"holo_mats": holo_mats,
 		"custom_meshes": custom_meshes,
+		"glb_guns": glb_guns,
+		"weapon_mats": _mats.weapon_mats,
 	}
 
 
@@ -159,7 +164,7 @@ func _mount_eotech_optic(parent: Node3D, spec: Dictionary) -> ShaderMaterial:
 	if riser != null:
 		riser.visible = bool(spec["eotech_riser"])
 	var holo_mat := _mats.create_holo_mat(spec)
-	_apply_material_map(optic, {
+	apply_material_map(optic, {
 		"hardware_pbr": _mats.hardware_mat,
 		"eotech_glass": holo_mat,
 	})
@@ -170,7 +175,7 @@ func _mount_ghost_sight(parent: Node3D, spec: Dictionary) -> void:
 	var ghost := _mount_glb(parent, WeaponSpecs.OPTIC_GHOST_GLB, float(spec["optic_scale"]), spec["sight"] as Vector3, 0.0)
 	if ghost == null:
 		return
-	_apply_material_map(ghost, {
+	apply_material_map(ghost, {
 		"hardware_pbr": _mats.hardware_mat,
 		"tritium_glow": _mats.tritium_mat,
 	})
@@ -181,7 +186,7 @@ func _mount_peq15(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 	if peq == null:
 		return null
 	var accent: Color = spec["peq_color"]
-	_apply_material_map(peq, {
+	apply_material_map(peq, {
 		"hardware_pbr": _mats.hardware_mat,
 		"peq_led": _mats.create_peq_led_mat(accent),
 	})
@@ -220,7 +225,7 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 		0.0
 	)
 	if left_hand != null:
-		_apply_material_map(left_hand, {
+		apply_material_map(left_hand, {
 			"hands_pbr": _mats.hands_mat,
 			"watch_dial": _mats.watch_dial_mat,
 		})
@@ -235,17 +240,19 @@ func _mount_tactical_hands(gun: Node3D, spec: Dictionary) -> Dictionary:
 		0.0
 	)
 	if right_hand != null:
-		_apply_material_map(right_hand, {"hands_pbr": _mats.hands_mat})
+		apply_material_map(right_hand, {"hands_pbr": _mats.hands_mat})
 
 	return {"forehand": hand_pivot, "pump": pump_node}
 
 
-func _apply_material_map(node: Node, mat_by_name: Dictionary) -> void:
+static func apply_material_map(node: Node, mat_by_name: Dictionary) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.mesh != null:
 			for i: int in range(mi.mesh.get_surface_count()):
-				var src := mi.get_active_material(i)
+				var src := mi.mesh.surface_get_material(i)
+				if src == null:
+					src = mi.get_active_material(i)
 				var mname: String = src.resource_name if src != null else ""
 				var sname: String = (mi.mesh as ArrayMesh).surface_get_name(i) if mi.mesh is ArrayMesh else ""
 				if mat_by_name.has(mname):
@@ -257,7 +264,21 @@ func _apply_material_map(node: Node, mat_by_name: Dictionary) -> void:
 				elif mat_by_name.size() == 1:
 					mi.set_surface_override_material(i, mat_by_name.values()[0] as Material)
 	for child: Node in node.get_children():
-		_apply_material_map(child, mat_by_name)
+		apply_material_map(child, mat_by_name)
+
+
+static func apply_uniform_material(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for i: int in range(mi.mesh.get_surface_count()):
+				var src := mi.mesh.surface_get_material(i)
+				var mname: String = src.resource_name if src != null else ""
+				if mname == "eotech_glass" or mi.name == "ReticleGlass":
+					continue
+				mi.set_surface_override_material(i, mat)
+	for child: Node in node.get_children():
+		apply_uniform_material(child, mat)
 
 
 func _add_viewmodel_lights(rig: Node3D) -> void:

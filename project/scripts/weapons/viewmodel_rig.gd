@@ -2,10 +2,11 @@ class_name ViewmodelRig
 extends Node3D
 
 # Thin Gen-2 First-Person Weapon Rig Orchestrator:
-# Coordinates WeaponModelFactory, WeaponAnimator, ViewmodelRecoilSpring, and ViewmodelVfx
-# while strictly preserving the frozen ViewmodelRig public API contract.
+# Coordinates WeaponModelFactory, WeaponAnimator, ViewmodelRecoilSpring, ViewmodelVfx,
+# and dynamic L1/L2/L3 drop-in skins for ALL firearms (GLB & procedural) + melee weapons.
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const VIEW_FOV := WeaponSpecs.VIEW_FOV
 
 var roots: Dictionary
@@ -17,7 +18,11 @@ var _vfx: ViewmodelVfx
 var _laser_beams: Array[MeshInstance3D] = []
 var _holo_mats: Array[ShaderMaterial] = []
 var _custom_meshes: Dictionary = {}
+var _glb_guns: Dictionary = {}
+var _base_weapon_mats: Dictionary = {}
+var _skin_nodes: Dictionary = {}
 var _melee_mesh: MeshInstance3D
+var _melee_skin_node: Node3D
 
 
 func setup() -> void:
@@ -31,6 +36,8 @@ func setup() -> void:
 	_laser_beams = built["laser_beams"]
 	_holo_mats = built.get("holo_mats", [])
 	_custom_meshes = built.get("custom_meshes", {})
+	_glb_guns = built.get("glb_guns", {})
+	_base_weapon_mats = built.get("weapon_mats", {})
 
 	_animator = WeaponAnimator.new()
 	_animator.setup(
@@ -44,26 +51,115 @@ func setup() -> void:
 	add_child(_vfx)
 	_vfx.setup()
 
+	for gid: String in WeaponSpecs.GUN_ORDER:
+		var sid := WeaponSpecs.get_weapon_skin(gid)
+		if sid != WeaponSpecs.Skins.default_skin_for_weapon(gid):
+			set_weapon_skin(gid, sid)
+	var default_mskin := WeaponSpecs.get_weapon_skin(WeaponSpecs.DEFAULT_MELEE)
+	if default_mskin != WeaponSpecs.Skins.default_skin_for_weapon(WeaponSpecs.DEFAULT_MELEE):
+		set_melee_weapon(WeaponSpecs.DEFAULT_MELEE, default_mskin)
+
+
+func _clear_skin_node(gun_id: String) -> void:
+	if _skin_nodes.has(gun_id):
+		var old := _skin_nodes[gun_id] as Node
+		if is_instance_valid(old):
+			old.queue_free()
+		_skin_nodes.erase(gun_id)
+
 
 func set_weapon_skin(gun_id: String, skin_id: String) -> void:
-	if not _custom_meshes.has(gun_id):
-		return
-	var mi := _custom_meshes[gun_id] as MeshInstance3D
-	if mi == null:
+	if not roots.has(gun_id):
 		return
 	var normalized := WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
-	mi.mesh = Foundry.new().build(gun_id, false, normalized)
-	mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
+	var desc := WeaponSpecs.get_skin_descriptor(gun_id, normalized)
+	var root := roots[gun_id] as Node3D
+	_clear_skin_node(gun_id)
+
+	if _glb_guns.has(gun_id):
+		var glb_inst := _glb_guns[gun_id] as Node3D
+		var has_custom_geom := String(desc.get("mesh_script", "")) != "" or String(desc.get("glb", "")) != ""
+		if has_custom_geom:
+			glb_inst.visible = false
+			var custom_node := _build_override_node(gun_id, normalized)
+			if custom_node != null:
+				root.add_child(custom_node)
+				WeaponModelFactory.set_layer_recursive(custom_node, 2)
+				_skin_nodes[gun_id] = custom_node
+			else:
+				glb_inst.visible = true
+		else:
+			glb_inst.visible = true
+			if String(desc.get("shader", "")) != "":
+				WeaponModelFactory.apply_uniform_material(glb_inst, Foundry.material_for_skin(gun_id, normalized, false))
+			else:
+				var mat_map := _base_weapon_mats.duplicate()
+				var overrides := SkinRegistry.build_glb_material_overrides(_base_weapon_mats, desc)
+				for k: String in overrides.keys():
+					mat_map[k] = overrides[k]
+				WeaponModelFactory.apply_material_map(glb_inst, mat_map)
+		return
+
+	if _custom_meshes.has(gun_id):
+		var mi := _custom_meshes[gun_id] as MeshInstance3D
+		if mi == null:
+			return
+		if Foundry.uses_native_glb(gun_id, normalized):
+			var glb_node := Foundry.instantiate_glb_skin(gun_id, normalized)
+			if glb_node != null:
+				mi.visible = false
+				root.add_child(glb_node)
+				WeaponModelFactory.set_layer_recursive(glb_node, 2)
+				_skin_nodes[gun_id] = glb_node
+				return
+		mi.visible = true
+		mi.mesh = Foundry.new().build(gun_id, false, normalized)
+		mi.material_override = Foundry.material_for_skin(gun_id, normalized, false)
 
 
-func set_melee_weapon(melee_id: String) -> void:
+func _build_override_node(weapon_id: String, skin_id: String) -> Node3D:
+	if Foundry.uses_native_glb(weapon_id, skin_id):
+		return Foundry.instantiate_glb_skin(weapon_id, skin_id)
+	var mesh := Foundry.new().build(weapon_id, false, skin_id)
+	if mesh == null:
+		return null
+	var mi := MeshInstance3D.new()
+	mi.name = "SkinMeshOverride"
+	mi.mesh = mesh
+	mi.material_override = Foundry.material_for_skin(weapon_id, skin_id, false)
+	return mi
+
+
+func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 	if _melee_mesh == null:
 		return
 	var mid := WeaponSpecs.resolve_melee_id(melee_id)
+	if WeaponSpecs.is_gun_butt(mid):
+		return
 	var mspec := WeaponSpecs.get_melee_stats(mid)
-	_melee_mesh.mesh = Foundry.new().build(mid, false)
-	_melee_mesh.scale = Vector3.ONE * float(mspec.get("vm_scale", 0.84))
-	_melee_mesh.position = mspec.get("vm_offset", Vector3(0.0, 0.0, -0.02)) as Vector3
+	var sid := WeaponSpecs.get_weapon_skin(mid) if skin_id == "" else WeaponSpecs.Skins.validate_weapon_skin(mid, skin_id)
+	if is_instance_valid(_melee_skin_node):
+		_melee_skin_node.queue_free()
+		_melee_skin_node = null
+
+	var vm_scale := Vector3.ONE * float(mspec.get("vm_scale", 0.84))
+	var vm_pos := mspec.get("vm_offset", Vector3(0.0, 0.0, -0.02)) as Vector3
+	if Foundry.uses_native_glb(mid, sid):
+		var glb_node := Foundry.instantiate_glb_skin(mid, sid)
+		if glb_node != null:
+			_melee_mesh.visible = false
+			glb_node.scale *= vm_scale
+			glb_node.position += vm_pos
+			blade_root.add_child(glb_node)
+			WeaponModelFactory.set_layer_recursive(glb_node, 2)
+			_melee_skin_node = glb_node
+			return
+
+	_melee_mesh.visible = true
+	_melee_mesh.mesh = Foundry.new().build(mid, false, sid)
+	_melee_mesh.material_override = Foundry.material_for_skin(mid, sid, false)
+	_melee_mesh.scale = vm_scale
+	_melee_mesh.position = vm_pos
 
 
 func set_sniper_skin(skin_id: String) -> void:
@@ -114,7 +210,7 @@ func world_muzzle(gun_id: String, camera: Camera3D) -> Vector3:
 
 func update_rig(player: PlayerController, dt: float) -> void:
 	var impact := player.cam_rig.visual_impact
-	position = Vector3(impact.x,-impact.y,0.0)*0.036
+	position = Vector3(impact.x, -impact.y, 0.0) * 0.036
 	_spring.step(player, dt)
 
 	var gun_id: String = player.selected_gun

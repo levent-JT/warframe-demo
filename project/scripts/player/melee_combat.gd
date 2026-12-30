@@ -163,7 +163,8 @@ func _emit_world_slash(kind: String, ms: Dictionary) -> void:
 	if _body == null or _cam_rig == null:
 		return
 	var is_heavy := kind in ["MELEE_3", "MELEE_SPIN", "MELEE_WALL", "MELEE_SLAM_DIVE"]
-	var col: Color = (ms.get("heavy_color", Color(1.0, 0.78, 0.16)) if is_heavy else ms.get("slash_color", Color(0.20, 0.90, 1.0))) as Color
+	var base_col: Color = (ms.get("heavy_color", Color(1.0, 0.78, 0.16)) if is_heavy else ms.get("slash_color", Color(0.20, 0.90, 1.0))) as Color
+	var col: Color = WeaponSpecs.get_skin_fx_color(selected_melee, "heavy_color" if is_heavy else "slash_color", base_col)
 	var fwd := _cam_rig.get_horizontal_forward()
 	var basis := Basis.looking_at(fwd, Vector3.UP)
 	var fwd_pad: float = float(ms.get("slash_fwd", 0.45))

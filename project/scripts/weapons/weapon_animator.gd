@@ -72,8 +72,8 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 
 	vfx.hide_slash()
 	var edge_glow: float = 0.0
-	var glow_col: Color = mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color
-	var heavy_col: Color = mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color
+	var glow_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "slash_color", mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color)
+	var heavy_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "heavy_color", mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color)
 
 	if player.combat != "NONE":
 		var t: float = clampf(player.combat_timer / maxf(0.01, player.combat_duration), 0.0, 1.0)

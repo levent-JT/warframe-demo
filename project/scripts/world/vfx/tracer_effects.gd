@@ -25,7 +25,7 @@ func setup(parent: Node3D) -> void:
 			"tail": 0.0,
 		})
 
-func spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
+func spawn_tracer(start_pos: Vector3, end_pos: Vector3, tint: Color = Color(1.0, 1.0, 1.0, 0.0)) -> void:
 	var dist := start_pos.distance_to(end_pos)
 	if dist < 0.25:
 		return
@@ -42,6 +42,7 @@ func spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
 	_tracers_active.life[index] = flight + float(slot["tail"])
 	mi.transform = Transform3D(Basis.looking_at(axis, Vector3.RIGHT if absf(axis.y) > 0.98 else Vector3.UP), start_pos)
 	mi.set_instance_shader_parameter("bolt_fade", 1.0)
+	mi.set_instance_shader_parameter("bolt_tint", tint)
 	mi.visible = true
 	_advance_tracer(index, minf(0.004, float(slot["tail"]) * 0.5))
 

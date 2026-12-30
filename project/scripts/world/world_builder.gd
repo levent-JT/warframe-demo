@@ -71,9 +71,9 @@ func get_zone_name(pos: Vector3) -> String:
 			return z["name"]
 	return "PROVING GROUND // 外围通道"
 
-func spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
+func spawn_tracer(start_pos: Vector3, end_pos: Vector3, tint: Color = Color(1.0, 1.0, 1.0, 0.0)) -> void:
 	if _vfx_pool:
-		_vfx_pool.spawn_tracer(start_pos, end_pos)
+		_vfx_pool.spawn_tracer(start_pos, end_pos, tint)
 
 func spawn_bullet_hole(point: Vector3, normal: Vector3, surface: String) -> void:
 	if _vfx_pool:

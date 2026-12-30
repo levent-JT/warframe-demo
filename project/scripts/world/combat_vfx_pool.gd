@@ -28,8 +28,8 @@ func set_slam_preview(show_ring: bool, world_pos: Vector3) -> void:
 func spawn_bullet_hole(point: Vector3, normal: Vector3, _surface: String) -> void:
 	_impacts.spawn_bullet_hole(point, normal, _surface)
 
-func spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
-	_tracers.spawn_tracer(start_pos, end_pos)
+func spawn_tracer(start_pos: Vector3, end_pos: Vector3, tint: Color = Color(1.0, 1.0, 1.0, 0.0)) -> void:
+	_tracers.spawn_tracer(start_pos, end_pos, tint)
 
 func begin_discharge() -> void:
 	_impacts.begin_discharge()

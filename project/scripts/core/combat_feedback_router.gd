@@ -7,6 +7,7 @@ const Surface = CombatVfxPool.Surface
 var world: WorldBuilder
 var hud: TacticalHud
 var audio: TacticalAudio
+var _player: PlayerController
 var _impact_frame := -1
 
 func bind_world(arena: WorldBuilder) -> void:
@@ -14,6 +15,7 @@ func bind_world(arena: WorldBuilder) -> void:
 	_impact_frame = -1
 
 func connect_player(player: PlayerController, display: TacticalHud, sound: TacticalAudio) -> void:
+	_player = player
 	hud = display
 	audio = sound
 	player.combat_sys.ballistics.discharge_started.connect(_begin_discharge)
@@ -43,7 +45,11 @@ func _victim(_target: TargetBot,kind: int,point: Vector3) -> void:
 
 func _shot(a: Vector3,b: Vector3,n: Vector3,hit_world: bool,surf: String) -> void:
 	if not world: return
-	world.spawn_tracer(a,b)
+	var tint := Color(1.0, 1.0, 1.0, 0.0)
+	if _player != null and WeaponSpecs.has_skin_fx_color(_player.selected_gun, "tracer_color"):
+		var tc := WeaponSpecs.get_skin_fx_color(_player.selected_gun, "tracer_color", Color.WHITE)
+		tint = Color(tc.r, tc.g, tc.b, 1.0)
+	world.spawn_tracer(a, b, tint)
 	if hit_world:
 		world.spawn_bullet_hole(b,n,surf)
 		var metal := surf=="metal"

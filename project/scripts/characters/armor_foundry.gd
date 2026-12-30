@@ -1,12 +1,15 @@
 extends "res://scripts/weapons/weapon_mesh_builder.gd"
 
-# Hard-surface third-person weapon foundry. One shared indexed mesh per weapon and LOD.
+# Hard-surface weapon foundry (3rd-person + procedural 1st-person).
+# Data-driven via WeaponSkinRegistry: supports L1 palette skins, L2 custom shaders,
+# and L3 custom procedural geometry scripts or external GLB models with zero hardcoding.
+
 const ALLOY = preload("res://shaders/runner_alloy.gdshader")
-const M200_PHANTOM = preload("res://shaders/m200_phantom.gdshader")
 const Geometry = preload("res://scripts/weapons/weapon_geometry.gd")
-const Phantom = preload("res://scripts/weapons/phantom_geometry.gd")
+const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 
 static var cache := {}
+static var mat_cache := {}
 
 static func finish(enemy := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -21,71 +24,153 @@ static func suit_finish(enemy: bool, distant: bool) -> ShaderMaterial:
 	mat.set_shader_parameter(&"far_suit",distant)
 	return mat
 
-static func finish_m200_phantom() -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = M200_PHANTOM
-	mat.set_shader_parameter("core_color_a", Color(0.10, 0.85, 1.0))
-	mat.set_shader_parameter("core_color_b", Color(0.24, 0.52, 1.0))
-	mat.set_shader_parameter("crest_color", Color(1.0, 0.30, 0.42))
-	mat.set_shader_parameter("gold_accent", Color(0.95, 0.76, 0.30))
-	mat.set_shader_parameter("pulse_speed", 4.2)
-	return mat
+static func uses_native_glb(weapon_id: String, skin_id: String = "") -> bool:
+	if not (WeaponSpecs.STATS.has(weapon_id) or WeaponSpecs.is_melee_weapon(weapon_id)):
+		return false
+	var desc := WeaponSpecs.get_skin_descriptor(weapon_id, skin_id)
+	return (
+		String(desc.get("glb", "")) != ""
+		and bool(desc.get("use_glb_materials", true))
+		and String(desc.get("shader", "")) == ""
+	)
+
+static func instantiate_glb_skin(weapon_id: String, skin_id: String = "") -> Node3D:
+	var desc := WeaponSpecs.get_skin_descriptor(weapon_id, skin_id)
+	var glb_path := String(desc.get("glb", ""))
+	if glb_path == "" or not ResourceLoader.exists(glb_path):
+		return null
+	var scene := load(glb_path) as PackedScene
+	if scene == null:
+		return null
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return null
+	inst.scale = Vector3.ONE * float(desc.get("glb_scale", 1.0))
+	inst.position = desc.get("glb_offset", Vector3.ZERO) as Vector3
+	inst.rotation_degrees = desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
+	return inst
 
 static func material_for_skin(gun_id: String, skin_id: String = "", enemy := false) -> ShaderMaterial:
-	if not enemy and WeaponSpecs.STATS.has(gun_id):
-		var desc := WeaponSpecs.get_skin_descriptor(gun_id, skin_id)
-		if String(desc.get("shader", "")) == "m200_phantom":
-			return finish_m200_phantom()
-	return finish(enemy)
+	if enemy or not (WeaponSpecs.STATS.has(gun_id) or WeaponSpecs.is_melee_weapon(gun_id)):
+		return finish(enemy)
+	var sid := WeaponSpecs.get_weapon_skin(gun_id) if skin_id == "" else WeaponSpecs.Skins.validate_weapon_skin(gun_id, skin_id)
+	var desc := WeaponSpecs.get_skin_descriptor(gun_id, sid)
+	if bool(desc.get("is_default", false)):
+		return finish(false)
+	var ckey := gun_id + "|" + sid
+	if mat_cache.has(ckey):
+		return mat_cache[ckey]
+
+	var mat: ShaderMaterial
+	var shader_path := String(desc.get("shader", ""))
+	if shader_path != "" and ResourceLoader.exists(shader_path):
+		var sh := load(shader_path) as Shader
+		if sh != null:
+			mat = ShaderMaterial.new()
+			mat.shader = sh
+			SkinRegistry.apply_shader_params(mat, desc)
+	if mat == null:
+		mat = finish(false)
+		mat.set_shader_parameter("livery", 0)
+		var lc_raw := String(desc.get("light_color", ""))
+		if lc_raw == "":
+			var pal: Dictionary = desc.get("palette", {})
+			if pal.has("glow"):
+				var glow_v: Variant = pal["glow"]
+				lc_raw = String(glow_v.get("color", "")) if glow_v is Dictionary else String(glow_v)
+		if lc_raw != "":
+			mat.set_shader_parameter("light_color", SkinRegistry.parse_color(lc_raw, Color("83d7cc")))
+		var en_raw := String(desc.get("enamel", ""))
+		if en_raw != "":
+			var ec := SkinRegistry.parse_color(en_raw, Color.WHITE)
+			mat.set_shader_parameter("enamel", Vector3(ec.r, ec.g, ec.b))
+	mat_cache[ckey] = mat
+	return mat
+
+static func clear_caches() -> void:
+	cache.clear()
+	mat_cache.clear()
 
 func build(part: String, distant := false, variant := "") -> ArrayMesh:
+	var resolved_part := WeaponSpecs.resolve_melee_id(part) if WeaponSpecs.is_melee(part) else part
+	var supports_skin := WeaponSpecs.STATS.has(resolved_part) or WeaponSpecs.is_melee_weapon(resolved_part)
 	var resolved_variant := variant
-	var mesh_variant := ""
-	if WeaponSpecs.STATS.has(part):
+	var desc := {}
+	if supports_skin:
 		if resolved_variant == "":
-			resolved_variant = WeaponSpecs.get_weapon_skin(part)
-		var desc := WeaponSpecs.get_skin_descriptor(part, resolved_variant)
-		mesh_variant = String(desc.get("mesh_variant", ""))
-	var key := part + ("_" + mesh_variant if mesh_variant != "" else "") + ("_lod" if distant else "")
+			resolved_variant = WeaponSpecs.get_weapon_skin(resolved_part)
+		desc = WeaponSpecs.get_skin_descriptor(resolved_part, resolved_variant)
+	var is_default := desc.is_empty() or bool(desc.get("is_default", true))
+	var sid := String(desc.get("id", "")) if not is_default else ""
+	var key := resolved_part + ("_" + sid if sid != "" else "") + ("_lod" if distant else "")
 	if cache.has(key):
 		return cache[key]
 	low = distant
 	var mesh: ArrayMesh
-	if mesh_variant == "m200_phantom":
-		var phantom := Phantom.new()
-		phantom.low = distant
-		phantom.generate()
-		mesh = phantom.commit_mesh()
-	elif not distant and WeaponSpecs.GUN_SPECS.has(part):
-		var spec: Dictionary = WeaponSpecs.GUN_SPECS[part]
-		_import_parts(spec.glb_path,spec.glb_offset,spec.glb_scale)
-		var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type=="eotech" else WeaponSpecs.OPTIC_GHOST_GLB
-		_import_parts(optic,spec.sight,spec.optic_scale,spec.eotech_riser)
-		if spec.peq_enabled:
-			_import_parts(WeaponSpecs.PEQ15_GLB,spec.peq_pos,spec.peq_scale)
+	var mesh_script := String(desc.get("mesh_script", ""))
+	var custom_glb := String(desc.get("glb", ""))
+	if mesh_script != "" and ResourceLoader.exists(mesh_script):
+		var sc := load(mesh_script) as Script
+		if sc != null:
+			var builder = sc.new()
+			if builder != null and builder.has_method("generate") and builder.has_method("commit_mesh"):
+				builder.low = distant
+				builder.generate()
+				mesh = builder.commit_mesh()
+	if mesh == null and custom_glb != "" and ResourceLoader.exists(custom_glb):
+		_import_parts_xform(
+			custom_glb,
+			desc.get("glb_offset", Vector3.ZERO) as Vector3,
+			float(desc.get("glb_scale", 1.0)),
+			desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
+		)
 		mesh = commit_mesh()
-	else:
-		var geometry := Geometry.new()
-		geometry.low = distant
-		if WeaponSpecs.is_melee(part):
-			geometry.blade(WeaponSpecs.resolve_melee_id(part))
+	if mesh == null:
+		if not distant and WeaponSpecs.GUN_SPECS.has(resolved_part):
+			var spec: Dictionary = WeaponSpecs.GUN_SPECS[resolved_part]
+			_import_parts(spec.glb_path, spec.glb_offset, spec.glb_scale)
+			var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type == "eotech" else WeaponSpecs.OPTIC_GHOST_GLB
+			_import_parts(optic, spec.sight, spec.optic_scale, spec.eotech_riser)
+			if spec.peq_enabled:
+				_import_parts(WeaponSpecs.PEQ15_GLB, spec.peq_pos, spec.peq_scale)
+			mesh = commit_mesh()
 		else:
-			geometry.generate(part)
-		mesh = geometry.commit_mesh()
+			var geometry := Geometry.new()
+			geometry.low = distant
+			if WeaponSpecs.is_melee(resolved_part):
+				geometry.blade(WeaponSpecs.resolve_melee_id(resolved_part))
+			else:
+				geometry.generate(resolved_part)
+			mesh = geometry.commit_mesh()
+	var palette: Dictionary = desc.get("palette", {})
+	if mesh != null and not palette.is_empty():
+		mesh = SkinRegistry.remap_vertex_colors(mesh, palette)
 	cache[key] = mesh
 	return mesh
 
-# Flatten the articulated high-poly GLB viewmodels into one cached world mesh
+# Flatten articulated high-poly GLB models into one cached world mesh
 # with clean tactical shading and zero oversized emissive blobs.
-func _import_parts(path: String,at: Vector3,scale: float,riser := false) -> void:
+func _import_parts(path: String, at: Vector3, scale: float, riser := false) -> void:
 	var scene := (load(path) as PackedScene).instantiate() as Node3D
-	var frame := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*scale),at)
-	_collect(scene,frame,riser)
+	var frame := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), at)
+	_collect(scene, frame, riser)
 	scene.free()
 
-func _collect(node: Node3D,parent: Transform3D,riser: bool) -> void:
-	var frame := parent*node.transform
-	if node is MeshInstance3D and node.mesh and (riser or node.name!=&"CarbineRiser"):
+func _import_parts_xform(path: String, at: Vector3, scale: float, rot_deg: Vector3) -> void:
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return
+	var scene := packed.instantiate() as Node3D
+	if scene == null:
+		return
+	var rot_rad := Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))
+	var frame := Transform3D(Basis.from_euler(rot_rad).scaled(Vector3.ONE * scale), at)
+	_collect(scene, frame, true)
+	scene.free()
+
+func _collect(node: Node3D, parent: Transform3D, riser: bool) -> void:
+	var frame := parent * node.transform
+	if node is MeshInstance3D and node.mesh and (riser or node.name != &"CarbineRiser"):
 		var mesh := node.mesh as Mesh
 		for i in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(i)
@@ -95,29 +180,29 @@ func _collect(node: Node3D,parent: Transform3D,riser: bool) -> void:
 				"eotech_glass": continue
 				"gun_dark_chamber": color = SEAL
 				"gun_titanium": color = ANODIZED
-				"gun_polymer","hardware_pbr": color = SUIT
+				"gun_polymer", "hardware_pbr": color = SUIT
 				"gun_steel": color = IRON
 				"gun_chrome": color = EDGE
 				"gun_white": color = PLATE
 				"gun_brass": color = GOLD
-				"gun_accent_crimson","gun_shell_red": color = CRIMSON
+				"gun_accent_crimson", "gun_shell_red": color = CRIMSON
 				"gun_accent_gold": color = AMBER
 				"gun_accent_cyan": color = CYAN_TRIM
-				"tritium_glow","peq_led": color = GLOW
+				"tritium_glow", "peq_led": color = GLOW
 			var arr := mesh.surface_get_arrays(i)
 			var base := v.size()
 			var points: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 			for k in points.size():
-				v.append(frame*points[k])
-				n.append((frame.basis*normals[k]).normalized())
+				v.append(frame * points[k])
+				n.append((frame.basis * normals[k]).normalized())
 				c.append(color)
-			if arr[Mesh.ARRAY_INDEX]==null:
+			if arr[Mesh.ARRAY_INDEX] == null:
 				for k in points.size():
-					idx.append(base+k)
+					idx.append(base + k)
 			else:
 				for k: int in arr[Mesh.ARRAY_INDEX]:
-					idx.append(base+k)
+					idx.append(base + k)
 	for child in node.get_children():
 		if child is Node3D:
-			_collect(child,frame,riser)
+			_collect(child, frame, riser)

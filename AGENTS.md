@@ -64,6 +64,7 @@ wargame/
    ├─ project.godot                    # 引擎配置（Forward+, 120 Hz, 8192 阴影）
    ├─ scenes/                          # main.tscn 与 nahida.tscn
    ├─ materials/                       # 17 个纳西妲主材质、描边与边缘光 .tres
+   ├─ skins/weapons/                   # 开放式 Drop-In 武器皮肤插件目录（<weapon_id>/<skin_id>/skin.json）与 README.md 创作规范
    ├─ assets/
    │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
    │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 49 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
@@ -90,7 +91,7 @@ wargame/
       │  ├─ rig/     (runner_facing, runner_pose_solver, runner_weapon_pose, melee_pose_library, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
-      ├─ weapons/    (weapon_specs, weapon_model_factory, weapon_materials, weapon_animator,
+      ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, melee_weapons, weapon_skins)
@@ -116,7 +117,7 @@ wargame/
 ### 3.1 运行时资源与状态归属
 
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
-- `WeaponSpecs.STATS` 汇合 12 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（首发 `long_dagger` 长匕首，位于 `long_dagger_geometry.gd`）二选一**：带近战副武器时按 `E`/`2`/滚轮使用该近战武器；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把枪与长匕首均由 `geometry/` 程序化构建）。所有主副武器涂装由 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一管理（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`，默认 `classic`，可选 `m200_phantom`），对手狙击固定使用经典款。
+- `WeaponSpecs.STATS` 汇合 12 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（首发 `long_dagger` 长匕首，位于 `long_dagger_geometry.gd`）二选一**：带近战副武器时按 `E`/`2`/滚轮使用该近战武器；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把枪与长匕首均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。瞄具在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
@@ -154,7 +155,7 @@ wargame/
    - **武器与皮肤**：新增武器、近战武器或涂装只在 `weapons/definitions/`（`standard_weapons`、`special_weapons`、`melee_weapons`、`weapon_skins`）、`weapons/geometry/` 与 `WeaponSpecs` 登记完整数据标量与能力标志（严禁在 `melee_combat.gd`/`mobility_effects.gd` 中硬编码武器类型特判或字符串前缀编码）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
    - **地图注册表（`CircuitMaps.MAP_SPECS`）**：每张地图通过 `MapSpec` 统一声明 `id`、`tag`、`name`、`menu_label`、`tip`、`theme`、`has_match`、`restrict_loadout`、`default_spawn` 与 `layout_key`。`main.gd`、`WorldBuilder`、`CircuitTheme`、`OfflineMapPanel` 一律查询 `MapSpec`，严禁散落 `map_id == 0` / `idx == 1` / `== "MONDSTADT"` 二元特判。
    - **角色元数据**：`Roster` 是角色显示名、副标题、主题色与展示棚构图参数（`Roster.showcase_profile(id)`）的唯一真源；新增角色不得修改 `main.gd` 或 `start_overlay.gd`。
-   - **皮肤多武器通用化**：`WeaponSpecs.weapon_skins` 按 `gun_id -> skin_id` 字典统一管理全部主副武器当前涂装，渲染与 1P/3P 模型工厂统一通过 `WeaponSkins.get_skin_descriptor(gun_id, skin_id)` 驱动，新增任意枪械皮肤零耦合接入。
+   - **开放式 Drop-In 武器皮肤体系（零冲突多人并行 MR）**：所有主/副/近战武器皮肤通过 `project/skins/weapons/<weapon_id>/<skin_id>/skin.json` 自动发现（`weapon_skin_registry.gd`，`export_presets.cfg` 已放行 `*.json`），支持 **L1 纯 JSON 调色板/特效配色**、**L2 自定义 `.gdshader` 与贴图**、**L3 自定义程序化 `geometry.gd` 或外部 `model.glb` 与瞄具样式**，1P/3P/展示棚自动同步且严格屏蔽一切数值字段（契合 32-tick 权威服只同步 `(weapon_id, skin_id)`）。外部协作者与 AI 直接阅读 [project/skins/weapons/README.md](project/skins/weapons/README.md) 即可独立新增皮肤目录并无冲突提交 MR，无需改动任何公共脚本。
 
 2. **高内聚单职责拆分与文件体量上限（防止巨型文件拖垮协作）**
    - **文件体量红线**：新增或迭代 GDScript 应保持单一职责，**软上限 `~350` 行、硬警戒线 `500` 行**；达到警戒线时优先按职责抽离独立子模块，禁止向现有协调器不断堆叠分支。新增 helper 类一律通过 `const X = preload("res://...")` 显式引入，不依赖编辑器生成的 `global_script_class_cache.cfg`，确保仓库克隆后双击即玩零失败。

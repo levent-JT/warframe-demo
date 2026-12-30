@@ -132,8 +132,7 @@ func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
 	WeaponSpecs.set_weapon_skin(pri, String(slot.primary_skin))
-	if not WeaponSpecs.is_melee_weapon(sec):
-		WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
+	WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
 	config.lance_skin = WeaponSpecs.lance_skin
 	if Skins.uses_optic_1x(pri):
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)

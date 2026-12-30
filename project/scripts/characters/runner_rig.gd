@@ -6,6 +6,7 @@ var detail := true
 var hero := "runner"
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const CLOSE = preload("res://assets/models/runner.res")
 const FAR = preload("res://assets/models/runner_far.res")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
@@ -27,7 +28,8 @@ var skeleton := Skeleton3D.new()
 var suit := MeshInstance3D.new()
 var weapon := MeshInstance3D.new()
 var _gun_material: ShaderMaterial
-var _phantom_material: ShaderMaterial
+var _flash_mat: StandardMaterial3D
+var _weapon_skin_node: Node3D
 var flash := MeshInstance3D.new()
 var _flash_time := 0.0
 var _bones: Array[Transform3D] = []
@@ -97,8 +99,6 @@ func setup(is_enemy := false) -> void:
 	_poses.setup()
 	_ground_probe.collision_mask = 1
 	_gun_material = Foundry.finish(enemy)
-	if not enemy:
-		_phantom_material = Foundry.finish_m200_phantom()
 	weapon.material_override = _gun_material
 	add_child(weapon)
 	var burst := SphereMesh.new()
@@ -108,10 +108,10 @@ func setup(is_enemy := false) -> void:
 	burst.rings = 5
 	flash.mesh = burst
 	flash.rotation.x = PI/2
-	var flare := StandardMaterial3D.new()
-	flare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flare.albedo_color = Color(2.6,1.7,0.57)
-	flash.material_override = flare
+	_flash_mat = StandardMaterial3D.new()
+	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_mat.albedo_color = Color(2.6,1.7,0.57)
+	flash.material_override = _flash_mat
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flash.visible = false
 	weapon.add_child(flash)
@@ -140,11 +140,39 @@ func choose(id: String) -> void:
 func _apply_weapon_mesh() -> void:
 	if grip == "":
 		return
-	var skin_id := WeaponSpecs.Skins.default_skin_for_weapon(grip) if (enemy and WeaponSpecs.STATS.has(grip)) else (WeaponSpecs.get_weapon_skin(grip) if WeaponSpecs.STATS.has(grip) else "")
-	var desc := WeaponSpecs.get_skin_descriptor(grip, skin_id) if WeaponSpecs.STATS.has(grip) else {}
-	var use_phantom := (not enemy) and String(desc.get("shader", "")) == "m200_phantom"
-	weapon.mesh = foundry.build(grip, _distant, skin_id)
-	weapon.material_override = _phantom_material if use_phantom else _gun_material
+	if is_instance_valid(_weapon_skin_node):
+		_weapon_skin_node.queue_free()
+		_weapon_skin_node = null
+	var wid := WeaponSpecs.resolve_melee_id(grip) if WeaponSpecs.is_melee(grip) else grip
+	var supports_skin := WeaponSpecs.STATS.has(wid) or WeaponSpecs.is_melee_weapon(wid)
+	var skin_id := ""
+	var desc := {}
+	if supports_skin:
+		skin_id = WeaponSpecs.Skins.default_skin_for_weapon(wid) if enemy else WeaponSpecs.get_weapon_skin(wid)
+		desc = WeaponSpecs.get_skin_descriptor(wid, skin_id)
+	if (not enemy) and supports_skin and Foundry.uses_native_glb(wid, skin_id):
+		var glb_node := Foundry.instantiate_glb_skin(wid, skin_id)
+		if glb_node != null:
+			weapon.mesh = null
+			_set_showcase_layers(glb_node, weapon.layers)
+			weapon.add_child(glb_node)
+			_weapon_skin_node = glb_node
+	if _weapon_skin_node == null:
+		weapon.mesh = foundry.build(wid, _distant, skin_id)
+		var use_default := enemy or desc.is_empty() or bool(desc.get("is_default", true)) or not SkinRegistry.has_custom_visual(desc)
+		weapon.material_override = _gun_material if use_default else Foundry.material_for_skin(wid, skin_id, false)
+	if _flash_mat != null:
+		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):
+			var mc := SkinRegistry.resolve_fx_color(desc, "muzzle_color", Color(1.0, 0.65, 0.22))
+			_flash_mat.albedo_color = Color(mc.r * 2.6, mc.g * 2.6, mc.b * 2.6)
+		else:
+			_flash_mat.albedo_color = Color(2.6, 1.7, 0.57)
+
+func _set_showcase_layers(node: Node, layer_mask: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = layer_mask
+	for child: Node in node.get_children():
+		_set_showcase_layers(child, layer_mask)
 
 func refresh_weapon_skin() -> void:
 	if grip != "" and (WeaponSpecs.STATS.has(grip) or WeaponSpecs.is_melee(grip)):

@@ -40,7 +40,7 @@ void fragment() {
 	float ndv = clamp(dot(geo_n, VIEW), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndv, 3.6);
 	float enamel_chroma = max(enamel.r, max(enamel.g, enamel.b)) - min(enamel.r, min(enamel.g, enamel.b));
-	bool is_enemy_livery = (livery == 0) && (enamel_chroma > 0.5);
+	bool is_enemy_livery = (livery == 0) && (enamel_chroma > 1.5);
 	// Draw-uniform LOD. No seam derivatives, microstructure or depth fetch on the far mesh.
 	if (!far_suit) {
 		float suit_uv = has_uv ? 1.0 : 0.0;

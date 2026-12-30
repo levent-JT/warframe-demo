@@ -1,0 +1,24 @@
+{
+	"id": "ashen_gold",
+	"weapon": "m4",
+	"name": "曜金战术",
+	"author": "WARGAME",
+	"description": "L1 纯配置换肤示例：哑光曜石枪身搭配拉丝香槟金导轨与炽金枪口曳光",
+	"sort_order": 10,
+	"title_override": "M4 · 曜金战术",
+	"light_color": "#ffbe3b",
+	"palette": {
+		"primary": "#1d222b",
+		"secondary": "#e4c268",
+		"metal": "#3a404c",
+		"grip": "#14171d",
+		"chrome": "#f2d680",
+		"brass": "#f0b83a",
+		"accent": "#ff9e2c",
+		"glow": "#ffd466"
+	},
+	"fx": {
+		"muzzle_color": "#ffbb44",
+		"tracer_color": "#ffcf66"
+	}
+}

@@ -80,6 +80,21 @@ func trigger_muzzle(gun_transform: Transform3D, gun_id: String, ads_blend: float
 	_muzzle_max_duration = clampf(float(spec["muzzle_duration"]) * 0.78, 0.024, 0.046)
 	_muzzle_timer = _muzzle_max_duration
 	_muzzle_roll = _rng.randf() * TAU
+	if WeaponSpecs.has_skin_fx_color(gun_id, "muzzle_color"):
+		var mc := WeaponSpecs.get_skin_fx_color(gun_id, "muzzle_color", Color(1.0, 0.80, 0.42))
+		var star_c := mc.lerp(Color.WHITE, 0.45)
+		var plume_c := mc.lerp(Color.WHITE, 0.25)
+		_muzzle_star_mat.albedo_color = Color(star_c.r, star_c.g, star_c.b, _muzzle_star_mat.albedo_color.a)
+		_muzzle_star_mat.emission = mc
+		_muzzle_plume_mat.albedo_color = Color(plume_c.r, plume_c.g, plume_c.b, _muzzle_plume_mat.albedo_color.a)
+		_muzzle_plume_mat.emission = mc
+		_muzzle_light.light_color = mc
+	else:
+		_muzzle_star_mat.albedo_color = Color(1.0, 0.95, 0.82, _muzzle_star_mat.albedo_color.a)
+		_muzzle_star_mat.emission = Color(1.0, 0.80, 0.42)
+		_muzzle_plume_mat.albedo_color = Color(1.0, 0.90, 0.66, _muzzle_plume_mat.albedo_color.a)
+		_muzzle_plume_mat.emission = Color(1.0, 0.72, 0.28)
+		_muzzle_light.light_color = Color(1.0, 0.78, 0.42)
 	_update_muzzle_pose(gun_transform, gun_id, ads_blend, visible_now)
 
 

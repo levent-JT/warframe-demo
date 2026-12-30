@@ -95,7 +95,7 @@ const STATS := {
 
 static var _derived := {}
 
-# --- Active Skin Queries (Generic across ALL primary & secondary weapons) ---
+# --- Active Skin Queries (Generic across ALL primary, secondary & melee weapons) ---
 static func get_weapon_skin(gun_id: String) -> String:
 	if weapon_skins.has(gun_id):
 		return Skins.validate_weapon_skin(gun_id, weapon_skins[gun_id])
@@ -111,6 +111,16 @@ static func set_weapon_skin(gun_id: String, skin_id: String) -> String:
 static func get_skin_descriptor(gun_id: String, override_skin: String = "") -> Dictionary:
 	var sid := Skins.validate_weapon_skin(gun_id, override_skin) if override_skin != "" else get_weapon_skin(gun_id)
 	return Skins.get_skin_descriptor(gun_id, sid)
+
+static func has_skin_fx_color(gun_id: String, key: String, override_skin: String = "") -> bool:
+	if not (STATS.has(gun_id) or MELEE_STATS.has(gun_id)):
+		return false
+	return Skins.Registry.has_fx_color(get_skin_descriptor(gun_id, override_skin), key)
+
+static func get_skin_fx_color(gun_id: String, key: String, fallback: Color, override_skin: String = "") -> Color:
+	if not (STATS.has(gun_id) or MELEE_STATS.has(gun_id)):
+		return fallback
+	return Skins.Registry.resolve_fx_color(get_skin_descriptor(gun_id, override_skin), key, fallback)
 
 # --- Weapon Capability Queries (Data-Driven, Zero Scattered ID Hardcoding) ---
 static func pellet_count(id: String) -> int:
@@ -232,6 +242,10 @@ static func get_melee_stats(id: String = DEFAULT_MELEE) -> Dictionary:
 	return MeleeDefs.get_stats(id)
 
 static func get_melee_title(id: String = DEFAULT_MELEE) -> String:
+	if MELEE_STATS.has(id):
+		var title_override := String(get_skin_descriptor(id).get("title_override", ""))
+		if title_override != "":
+			return title_override
 	return String(get_melee_stats(id).get("title", "长匕首"))
 
 static func get_melee_short_name(id: String = DEFAULT_MELEE) -> String:
