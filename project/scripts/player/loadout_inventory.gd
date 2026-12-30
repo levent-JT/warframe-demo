@@ -35,6 +35,8 @@ func current_max_ammo() -> int:
 
 
 func set_loadout(pri: String, sec: String, restrict: bool, equip_primary: bool = true) -> Dictionary:
+	var old_primary := primary_gun
+	var old_secondary := secondary_gun
 	if WeaponSpecs.STATS.has(pri):
 		primary_gun = pri
 	if WeaponSpecs.STATS.has(sec) or WeaponSpecs.is_melee_weapon(sec):
@@ -43,11 +45,11 @@ func set_loadout(pri: String, sec: String, restrict: bool, equip_primary: bool =
 	restrict_loadout = restrict
 	var sec_is_gun := WeaponSpecs.STATS.has(secondary_gun)
 	var current_allowed := selected_gun == primary_gun or (sec_is_gun and selected_gun == secondary_gun)
-	var reset_needed := equip_primary or (restrict_loadout and not current_allowed)
+	var changed := old_primary != primary_gun or old_secondary != secondary_gun
+	var reset_needed := equip_primary or changed or (restrict_loadout and not current_allowed)
 	if reset_needed:
 		active_weapon = "rifle"
 		selected_gun = primary_gun
-		fill_magazines()
 	return {
 		"selected_melee": resolved_melee,
 		"reset_needed": reset_needed,

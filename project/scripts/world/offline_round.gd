@@ -94,7 +94,7 @@ func record(source: int, victim: int) -> void:
 	feed_time = 2.0
 	# Kill restores Health to full (shield regenerates independently after 5s out of combat at 30/s).
 	if source == 0 and victim != 0 and respawn <= 0.0 and not awaiting_respawn_confirm and player_vitals.alive:
-		_sync_player_max_hp()
+		sync_player_max_hp()
 		player_vitals.heal_full_hp()
 		heal_flash = 0.45
 	elif source > 0 and source < fighters.size():
@@ -109,7 +109,7 @@ func record(source: int, victim: int) -> void:
 		player.mouse_captured = false
 		finished.emit()
 
-func _sync_player_max_hp() -> void:
+func sync_player_max_hp() -> void:
 	if player == null or player.config == null:
 		return
 	player_vitals.sync_max_hp(player.config.get_max_health(), respawn <= 0.0 and not awaiting_respawn_confirm)
@@ -154,7 +154,7 @@ func _physics_process(dt: float) -> void:
 	hurt = maxf(0.0, hurt - dt)
 	shield_broken_flash = maxf(0.0, shield_broken_flash - dt)
 	heal_flash = maxf(0.0, heal_flash - dt)
-	_sync_player_max_hp()
+	sync_player_max_hp()
 	if respawn > 0.0:
 		respawn = maxf(0.0, respawn - dt)
 	elif not awaiting_respawn_confirm:

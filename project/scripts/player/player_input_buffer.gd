@@ -10,6 +10,7 @@ var crouch_toggled: bool = false
 var coyote_timer: float = 0.0
 var jump_buffer: float = 0.0
 var _next_jump := false
+var _jumps_before_crouch := 0
 var roll_after_jump_pair := false
 var crouch_tap_timer: float = 0.0
 var crouch_edge_timer: float = 0.0
@@ -26,6 +27,7 @@ func reset() -> void:
 
 func clear_pending_actions() -> void:
 	_next_jump = false
+	_jumps_before_crouch = 0
 	roll_after_jump_pair = false
 	coyote_timer = 0.0
 	jump_buffer = 0.0
@@ -38,6 +40,7 @@ func tick_buffers(dt: float) -> void:
 	jump_buffer = maxf(0.0, jump_buffer - dt)
 	if jump_buffer<=0:
 		_next_jump = false
+		_jumps_before_crouch = 0
 		roll_after_jump_pair = false
 	crouch_tap_timer = maxf(0.0, crouch_tap_timer - dt)
 	crouch_edge_timer = maxf(0.0, crouch_edge_timer - dt)
@@ -53,6 +56,7 @@ func update_coyote(grounded: bool, dt: float) -> void:
 func consume_jump() -> void:
 	# Two physical presses can arrive before the first physics step on a slow frame.
 	jump_buffer = config.input_buffer_time if _next_jump else 0.0
+	_jumps_before_crouch = maxi(0, _jumps_before_crouch - 1) if _next_jump else 0
 	_next_jump = false
 	coyote_timer = 0.0
 
@@ -63,6 +67,16 @@ func consume_bullet_jump() -> void:
 
 func consume_crouch_edge() -> void:
 	crouch_edge_timer = 0.0
+
+func _begin_crouch() -> void:
+	# A later crouch must not retroactively turn pending jumps into bullet jumps.
+	if jump_buffer > 0.0 and crouch_tap_timer <= 0.0:
+		_jumps_before_crouch = 2 if _next_jump else 1
+	crouch_tap_timer = config.crouch_jump_grace
+	crouch_edge_timer = config.jump_to_bj_grace
+
+func wants_bullet_jump(low_stance: bool) -> bool:
+	return _jumps_before_crouch == 0 and (low_stance or crouch_tap_timer > 0.0)
 
 func consume_wall_hop() -> void:
 	consume_jump()
@@ -108,14 +122,12 @@ func handle_event(event: InputEvent, viewport: Viewport) -> String:
 	elif keybinds.matches_event("fire", event):
 		return "fire_tap"
 	elif keybinds.matches_event("crouch_slide", event):
-		crouch_tap_timer = config.crouch_jump_grace
-		crouch_edge_timer = config.jump_to_bj_grace
+		_begin_crouch()
 		crouch_toggled = false
 	elif keybinds.matches_event("crouch_toggle", event):
 		crouch_toggled = not crouch_toggled
 		if crouch_toggled:
-			crouch_tap_timer = config.crouch_jump_grace
-			crouch_edge_timer = config.jump_to_bj_grace
+			_begin_crouch()
 	elif keybinds.matches_event("roll", event):
 		roll_after_jump_pair = _next_jump
 		roll_buffer = 0.14

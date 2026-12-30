@@ -116,6 +116,9 @@ wargame/
 
 ### 3.1 运行时资源与状态归属
 
+- 暂停恢复保留现有武器、弹匣及换弹计时。展示棚只在首次部署前借用玩家模型。开局、切图、复活和主动出战分别应用配装，`LoadoutInventory.set_loadout()` 不补弹，弹匣在初始化及 `reset()` 时补满。`LoadoutManager.sync_live_tuning()` 只回写实际修改过的机动性或瞄具，避免覆盖「仅保存槽位」的内容。生命上限变更统一经 `OfflineRound.sync_player_max_hp()` 按比例同步。
+- `PlayerInputBuffer` 保留同一物理帧内跳跃与蹲下的先后次序，先跳后蹲不能反向触发子弹跳。重落地取消依据碰撞前的实际 `AIM_GLIDE` 状态，滑翔能量耗尽后按住右键仍会触发重落地。
+
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
 - `WeaponSpecs.STATS` 汇合 12 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（首发 `long_dagger` 长匕首，位于 `long_dagger_geometry.gd`）二选一**：带近战副武器时按 `E`/`2`/滚轮使用该近战武器；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把枪与长匕首均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
@@ -255,6 +258,8 @@ wargame/
   `verify_walls.gd`、`verify_motion.gd -- --gpu-contacts`、`gpu_contacts.gd`、`bench.gd`、`inspect_runner.gd`、`inspect_wardrobe.gd`、`inspect_grip.gd`、`bake_avatars.gd`（Godot 4.4 无头后端无法读取 FBX 眼部 BlendShape）。
 
 归档的 `verify_avatars.gd` 仍按四档断言。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
+
+归档的 `verify_motor.gd` 在空中用 `Vector3.BACK` 验证前滚反向转弯，当前默认视角会触发后空翻。验证原前滚断言时，可在临时副本的 `tick()` 内、`buffer.tick_buffers(DT)` 前设置 `camera.yaw = PI if direction == Vector3.BACK and buffer.roll_buffer > 0.0 else 0.0`。另用默认视角验证空中后退翻滚进入 `BACKFLIP`，保留两种动作的区别。
 
 ### 标准无头临时运行模板（PowerShell，零弹窗 + 自动清理）
 

@@ -386,7 +386,7 @@ func _physics_process(dt: float) -> void:
 
 	movement.begin_move_and_slide()
 	move_and_slide()
-	if movement.finish_move_and_slide(crouch_held, combat_sys.combat, _on_slam_landing, aim_held):
+	if movement.finish_move_and_slide(crouch_held, combat_sys.combat, _on_slam_landing):
 		reset_position()
 		return
 

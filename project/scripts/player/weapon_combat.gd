@@ -194,6 +194,8 @@ func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary
 	var res := inventory.set_loadout(pri, sec, restrict, equip_primary)
 	selected_melee = String(res["selected_melee"])
 	if bool(res["reset_needed"]):
+		if melee.combat != "NONE":
+			melee.cancel_combat_state()
 		reload_timer = 0.0
 		overdrive = 0.0
 		knell_stacks = 0

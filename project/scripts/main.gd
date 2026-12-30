@@ -90,20 +90,19 @@ func _apply_loadout(slot_idx: int, restrict_loadout: bool, equip_primary: bool =
 		return
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
-	var mel := LoadoutManager.resolve_melee_for_secondary(sec)
 	player.avatar.choose(String(slot.hero))
 	player.viewmodel.set_weapon_skin(pri, String(slot.primary_skin))
 	if WeaponSpecs.is_melee_weapon(sec):
 		player.viewmodel.set_melee_weapon(sec, String(slot.secondary_skin))
 	else:
 		player.viewmodel.set_weapon_skin(sec, String(slot.secondary_skin))
-	player.combat_sys.selected_melee = mel
 	player.avatar.refresh_weapon_skin()
 	player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
 	player.combat_sys.set_loadout_weapons(pri, sec, restrict_loadout, equip_primary)
 
 func _preview_loadout(hero_id: String, gun_id: String, gun_skin: String, optic_id: String) -> void:
-	if player == null:
+	# The showroom shares the player rig and is hidden after first deployment.
+	if not _first_deployment or player == null:
 		return
 	if hero_id != "":
 		player.avatar.choose(hero_id)
@@ -214,9 +213,7 @@ func _connect_signals() -> void:
 	hud.settings_changed.connect(func():
 		loadouts.sync_live_tuning(config)
 		if session:
-			var next_max := config.get_max_health()
-			session.max_hp = next_max
-			session.hp = minf(session.hp, next_max)
+			session.sync_player_max_hp()
 		_queue_save()
 	)
 	hud.audio_changed.connect(func():
@@ -239,7 +236,9 @@ func _connect_signals() -> void:
 	)
 	hud.loadout_equipped.connect(func(slot_idx: int, _data: Dictionary):
 		var in_arena := world != null and Maps.restricts_loadout(world.map_id)
-		_apply_loadout(slot_idx, in_arena, true)
+		_apply_loadout(slot_idx, in_arena, _first_deployment)
+		if session:
+			session.sync_player_max_hp()
 		keybinds.save_all(config, loadouts)
 	)
 	hud.respawn_confirmed.connect(_on_respawn_confirmed)
@@ -275,18 +274,18 @@ func _enter_play_mode() -> void:
 	_flush_save()
 	_settings_from_menu = false
 	_showcase.deactivate(player.camera, player.avatar, world)
-	_first_deployment = false
 	player.avatar.preview = false
 	_is_playing = true
 	hud.show_inspection(false)
 	if session and session.winner >= 0:
 		load_arena(world.map_id)
-	var fresh_start := session == null or session.seconds <= 0.0
-	_apply_loadout(loadouts.active_index, world != null and Maps.restricts_loadout(world.map_id), fresh_start)
-	if session and fresh_start:
-		session.max_hp = config.get_max_health()
-		session.hp = session.max_hp
-		session.shield = session.max_shield
+	# Map loads and respawns already deploy their own loadout. A resume must
+	# preserve the current weapon, reload and magazines, including in the range.
+	if _first_deployment:
+		_apply_loadout(loadouts.active_index, Maps.restricts_loadout(world.map_id))
+		if session:
+			session.sync_player_max_hp()
+		_first_deployment = false
 	world.process_mode = Node.PROCESS_MODE_INHERIT
 	if session:
 		session.active = true

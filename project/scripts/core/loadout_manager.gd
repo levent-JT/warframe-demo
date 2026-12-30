@@ -25,6 +25,9 @@ const DEFAULT_PRESETS := [
 
 var slots: Array[Dictionary] = []
 var active_index: int = 0
+# A saved slot can differ from what is currently equipped until deployment.
+var _live_mobility := 1.0
+var _live_optic := Skins.DEFAULT_OPTIC_1X
 
 func _init() -> void:
 	reset_defaults()
@@ -137,16 +140,20 @@ func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 	if Skins.uses_optic_1x(pri):
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)
 		WeaponSpecs.optic_1x = config.optic_1x
+	_live_mobility = config.mobility
+	_live_optic = config.optic_1x
 	return slot
 
 func sync_live_tuning(config: ParkourConfig) -> void:
 	if slots.is_empty():
 		return
-	var ci := clampi(active_index, 0, MAX_SLOTS - 1)
-	var cur: Dictionary = slots[ci]
-	cur["mobility"] = ParkourConfig.snap_mobility(config.mobility)
-	cur["optic_1x"] = Skins.validate_optic_1x(config.optic_1x)
-	slots[ci] = cur
+	var cur: Dictionary = slots[clampi(active_index, 0, MAX_SLOTS - 1)]
+	if not is_equal_approx(_live_mobility, config.mobility):
+		_live_mobility = ParkourConfig.snap_mobility(config.mobility)
+		cur["mobility"] = _live_mobility
+	if _live_optic != config.optic_1x:
+		_live_optic = Skins.validate_optic_1x(config.optic_1x)
+		cur["optic_1x"] = _live_optic
 
 func to_dict() -> Dictionary:
 	var out_slots: Array = []

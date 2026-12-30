@@ -251,7 +251,7 @@ func process_priority_maneuvers(wish_dir: Vector3, grounded: bool, crouch_held: 
 	var can_ground_jump: bool = grounded or _input.coyote_timer > 0.0
 	# Bullet Jump triggers strictly by pressing Jump while crouching or sliding (ground crouch,
 	# ground slide, OR mid-air crouch / air slide). Pressing Jump then Crouch performs Air Slide!
-	var is_crouch_jumping: bool = crouch_held or _input.crouch_tap_timer > 0.0 or crouching or locomotion in ["SLIDE", "AIR_SLIDE"]
+	var is_crouch_jumping := _input.wants_bullet_jump(crouch_held or crouching or locomotion in ["SLIDE", "AIR_SLIDE"])
 	var h_speed: float = get_horizontal_speed()
 	var linked_jump := maneuvers.chain_window > 0.0 and _input.jump_buffer > 0.0 and double_jump_available
 	# A press against a contacted face can redirect a launch immediately.
@@ -491,7 +491,7 @@ func begin_move_and_slide() -> void:
 	_body.floor_stop_on_slope = _was_grounded or get_horizontal_speed() < 0.1
 	_body.floor_snap_length = 0.35 if (_was_grounded and _body.velocity.y <= 0.15 and not mantle.active) else 0.0
 
-func finish_move_and_slide(crouch_held: bool, combat_state: String, slam_land_cb: Callable, aim_held: bool = false) -> bool:
+func finish_move_and_slide(crouch_held: bool, combat_state: String, slam_land_cb: Callable) -> bool:
 	if _body.global_position.y < -28.0:
 		return true
 	# Guard against GodotPhysics3D single-tick shallow GJK miss on high-speed oblique landings.
@@ -513,7 +513,7 @@ func finish_move_and_slide(crouch_held: bool, combat_state: String, slam_land_cb
 		wall.clear_contact()
 		_settle = 0.22
 		_refresh_air_resources()
-		var landed_loco: String = maneuvers.handle_landing(_pre_land_vy, crouch_held, get_horizontal_speed(), combat_state, slam_land_cb, aim_held)
+		var landed_loco := maneuvers.handle_landing(_pre_land_vy, crouch_held, get_horizontal_speed(), combat_state, slam_land_cb, locomotion == "AIM_GLIDE")
 		if landed_loco != "":
 			locomotion = landed_loco
 	return false

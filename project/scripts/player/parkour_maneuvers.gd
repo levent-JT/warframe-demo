@@ -398,7 +398,7 @@ func land_in_slide(hard: bool) -> void:
 	if flat.length_squared() > 16.0:
 		slide_fx.emit(_body.global_position, flat.normalized())
 
-func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_state: String, slam_land_cb: Callable, aim_held: bool = false) -> String:
+func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_state: String, slam_land_cb: Callable, gliding: bool = false) -> String:
 	# Grounding consumes the vertical impulse, but must not freeze a
 	# reversing roll halfway through its turn.
 	var keep_roll_turn := roll_timer > 0.0 and combat_state == "NONE" and not (crouch_held and h_speed > _config.slide_min_speed * 0.80 and not steering())
@@ -411,7 +411,7 @@ func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_sta
 		return "IDLE"
 
 	var impact := smoothstep(3.0, 25.0, -pre_vy)
-	var hard := pre_vy < -_config.hard_landing_velocity and not aim_held
+	var hard := pre_vy < -_config.hard_landing_velocity and not gliding
 	_cam_rig.add_dip_impulse(-impact * 1.9)
 	# Warframe Roll-to-Slide: holding crouch while touching down out of a mid-air roll flows straight into slide!
 	if roll_timer > 0.0:
