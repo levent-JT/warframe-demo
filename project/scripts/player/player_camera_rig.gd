@@ -11,6 +11,7 @@ const THIRD_PERSON_CROUCH_EYE := 1.08
 const LAUNCH_BANK := 0.024
 const LAUNCH_RATE := 18.0
 const WALL_CLEARANCE := 0.30
+const Boom = preload("res://scripts/player/camera_boom.gd")
 const AdsTransition = preload("res://scripts/player/ads_transition.gd")
 
 var third_person := true
@@ -30,16 +31,14 @@ var boom_length := 0.0
 # Keep the actor at the rendered body sample. Stance smoothing and camera
 # follow must never translate the avatar or its feet.
 var render_body_position := Vector3.ZERO
+var _boom := Boom.new()
 var _reach := 1.0
-var _reach_velocity := 0.0
-var _release_delay := 0.0
 var _side_velocity := 0.0
 var _wall_shift := Vector3.ZERO
 var _previous_wall_shift := Vector3.ZERO
 var _wall_velocity := Vector3.ZERO
 var _boom_pull := Vector2.ZERO
 var _previous_boom_pull := 0.0
-var _head_drop := Vector2.ZERO
 var _check_headroom := false
 var _previous_body := Vector3.ZERO
 var _vertical_lag := 0.0
@@ -53,7 +52,6 @@ var _launch_rate := LAUNCH_RATE
 var _was_launching := false
 var _pitch_velocity := 0.0
 var _fov_velocity := 0.0
-var _probe := PhysicsShapeQueryParameters3D.new()
 var config: ParkourConfig
 var camera: Camera3D
 
@@ -84,10 +82,6 @@ var _previous_tilt: Vector2 = Vector2.ZERO
 var _previous_fov: float = 74.0
 
 func setup(cfg: ParkourConfig, cam: Camera3D, body_pos: Vector3) -> void:
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.17
-	_probe.shape = sphere
-	_probe.collision_mask = 1
 	config = cfg
 	camera = cam
 	current_fov = config.base_fov
@@ -116,7 +110,7 @@ func reset(body_pos: Vector3) -> void:
 	_bank = Vector2.ZERO
 	_was_launching = false
 	_fov_velocity = 0.0
-	_head_drop = Vector2.ZERO
+	_boom.reset_headroom()
 	_check_headroom = false
 	_reset_samples(body_pos)
 
@@ -124,8 +118,7 @@ func _reset_samples(body_pos: Vector3) -> void:
 	_ads.reset_focus()
 	_ads.sample(1.0, third_person)
 	_reach = 1.0
-	_reach_velocity = 0.0
-	_release_delay = 0.0
+	_boom.reset_reach()
 	side = shoulder
 	_side_velocity = 0.0
 	_wall_shift = Vector3.ZERO
@@ -226,14 +219,6 @@ func add_screen_shake(amount: float, override_current: bool = false) -> void:
 	_shake_age = 0.0
 	screen_shake = amount if override_current else maxf(screen_shake, amount)
 
-# Exact critically damped response to a constant target. Retain velocity
-# across cancellation, e.g. slide -> launch -> air roll -> landing.
-static func _spring(value: float, speed: float, goal: float, rate: float, dt: float) -> Vector2:
-	var x := value-goal
-	var term := (speed+rate*x)*dt
-	var decay := exp(-rate*dt)
-	return Vector2(goal+(x+term)*decay,(speed-rate*term)*decay)
-
 # Exact first-order follow of a linearly moving body. Vertical inertia affects
 # only the shoulder camera. Aim, shot origin and lateral movement stay direct.
 func _follow_vertical(delta_y: float, dt: float) -> float:
@@ -259,7 +244,7 @@ func _launch_impulse(dt: float, launching: bool, aiming: bool) -> void:
 		# small leading impulse to the lens spring, never a direct FOV step.
 		_fov_velocity += config.bullet_jump_fov_kick*7.0
 	_was_launching = launching
-	_launch = _spring(_launch.x,_launch.y,0.0,_launch_rate,dt)
+	_launch = Boom.spring(_launch.x,_launch.y,0.0,_launch_rate,dt)
 
 # Keep clearance in world space so a mouse turn on a latch cannot drag
 # the shoulder back into the wall. Carry velocity through adjacent walls.
@@ -313,10 +298,10 @@ func update_physics_feel(
 				target_eye = (1.52 if aim_held else 1.46) - drop * sin(PI * phase)
 		elif crouching and locomotion in ["AIR","AIR_SLIDE","BULLET_JUMP","DOUBLE_JUMP","AIM_GLIDE","WALL_HOP"]:
 			target_eye = 1.44
-		var height := _spring(eye_height,_eye_velocity,target_eye,22.0,dt)
+		var height := Boom.spring(eye_height,_eye_velocity,target_eye,22.0,dt)
 		eye_height = height.x
 		_eye_velocity = height.y
-		var tilt := _spring(cam_pitch_offset,_pitch_velocity,0.0,25.0,dt)
+		var tilt := Boom.spring(cam_pitch_offset,_pitch_velocity,0.0,25.0,dt)
 		cam_pitch_offset = tilt.x
 		_pitch_velocity = tilt.y
 	else:
@@ -325,7 +310,7 @@ func update_physics_feel(
 		cam_pitch_offset *= exp(-16.0*dt)
 		_pitch_velocity = 0.0
 
-	var dip := _spring(cam_dip,_cam_dip_vel,0.0,14.0,dt)
+	var dip := Boom.spring(cam_dip,_cam_dip_vel,0.0,14.0,dt)
 	cam_dip = clampf(dip.x,-0.22,0.06)
 	_cam_dip_vel = dip.y if cam_dip==dip.x else 0.0
 
@@ -359,7 +344,7 @@ func update_physics_feel(
 	elif combat == "MELEE_SPIN":
 		target_roll += 0.072
 
-	_bank = _spring(_bank.x,_bank.y,target_roll,31.0,dt)
+	_bank = Boom.spring(_bank.x,_bank.y,target_roll,31.0,dt)
 	_launch_impulse(dt,locomotion=="BULLET_JUMP",aim_held)
 	cam_roll = _bank.x+LAUNCH_BANK*shoulder*_launch.x
 
@@ -381,7 +366,7 @@ func update_physics_feel(
 	var spd := Vector2(velocity.x,velocity.z).length()
 	var spd_ratio := clampf((spd - config.walk_speed) / 19.5, 0.0, 1.0)
 	var hip := clampf(config.base_fov + spd_ratio*config.max_speed_fov_bonus + mid_kick, 18.0, 134.0)
-	var lens := _spring(_hip_fov,_fov_velocity,hip,29.0,dt)
+	var lens := Boom.spring(_hip_fov,_fov_velocity,hip,29.0,dt)
 	_hip_fov = clampf(lens.x, 18.0, 136.0)
 	_fov_velocity = lens.y
 	current_fov = _ads.tick(dt, _ads_progress, _hip_fov, ads_target_fov(selected_gun, locomotion))
@@ -390,7 +375,7 @@ func update_physics_feel(
 	var speed_pull := clampf((spd - config.sprint_speed * 0.96) / 18.0, 0.0, 1.0) * 0.34
 	var state_pull := 0.22 if locomotion == "BULLET_JUMP" else (0.17 if locomotion == "ROLL" else (0.12 if locomotion in ["SLIDE", "AIR_SLIDE"] else (0.09 if locomotion == "DOUBLE_JUMP" else 0.0)))
 	var target_pull := minf(0.48, speed_pull + state_pull) * (1.0 - mid_ads) if third_person else 0.0
-	_boom_pull = _spring(_boom_pull.x, _boom_pull.y, target_pull, 18.0, dt)
+	_boom_pull = Boom.spring(_boom_pull.x, _boom_pull.y, target_pull, 18.0, dt)
 
 	var target_lines := clampf((spd - 13.0) / 12.0 + (0.38 if locomotion == "BULLET_JUMP" else (0.24 if locomotion == "ROLL" and spd > 14.0 else (0.18 if locomotion == "AIR_SLIDE" else 0.0))), 0.0, 1.0)
 	speed_lines_intensity = lerpf(speed_lines_intensity,target_lines,1.0-exp(-10.0*dt))
@@ -425,21 +410,8 @@ func _render_sample(body_pos: Vector3,recoil_offset: Vector2,recoil_roll: float,
 # Sweep from inside the short capsule, even if the old standing eye is already
 # above the lintel. Apply the safety correction before choosing a perspective.
 func _safe_eye(dt: float, extra: float) -> float:
-	var top := INF
-	if _check_headroom:
-		var low := render_body_position+Vector3.UP*0.66
-		_probe.transform = Transform3D(Basis.IDENTITY,low)
-		_probe.motion = eye_origin-low+Vector3.UP*maxf(0.0,extra)
-		var clearance := camera.get_world_3d().direct_space_state.cast_motion(_probe)[0]
-		if clearance<1.0: top = low.y+_probe.motion.y*clearance-0.01
-	if _head_drop.x>0.0:
-		_head_drop = _spring(_head_drop.x,_head_drop.y,0.0,26.0,dt)
-		if _head_drop.x<0.00001: _head_drop = Vector2.ZERO
-	var required := maxf(0.0,eye_origin.y-top)
-	if required>=_head_drop.x:
-		_head_drop = Vector2(required,0.0)
-	var available := maxf(0.0,eye_origin.y-render_body_position.y-CROUCH_EYE_HEIGHT)
-	eye_origin.y -= maxf(required,minf(available,_head_drop.x))
+	var top := _boom.safe_eye(camera, render_body_position, _check_headroom, CROUCH_EYE_HEIGHT, dt, extra)
+	eye_origin = _boom.eye_origin
 	return top
 
 # Sweep the entire shoulder offset, retract immediately and damp only the return.
@@ -450,7 +422,7 @@ func _apply_boom(dt: float, lag := 0.0, alpha := 1.0) -> void:
 		_safe_eye(dt,0.0)
 		camera.global_position = eye_origin
 		return
-	var change := _spring(side,_side_velocity,shoulder,34.0,dt)
+	var change := Boom.spring(side,_side_velocity,shoulder,34.0,dt)
 	side = change.x
 	_side_velocity = change.y
 	if render_ads >= 1.0:
@@ -466,33 +438,7 @@ func _apply_boom(dt: float, lag := 0.0, alpha := 1.0) -> void:
 	var space := camera.get_world_3d().direct_space_state
 	var top := _safe_eye(dt,offset.y)
 	offset.y = minf(offset.y,top-eye_origin.y)
-	_probe.transform = Transform3D(Basis.IDENTITY,eye_origin)
-	_probe.motion = offset
-	var safe := space.cast_motion(_probe)[0]
-	var goal := safe
-	# A shoulder boom can lose half its travel in one frame when a strafe
-	# crosses the edge of cover. Ease in before reaching that edge. The real
-	# sweep remains the final hard limit even when the player suddenly turns.
-	var cross_speed := absf(_travel.dot(get_horizontal_right()))
-	if cross_speed>1.5:
-		var ahead := (_travel*0.13).limit_length(1.72)
-		_probe.transform = Transform3D(Basis.IDENTITY,eye_origin+ahead)
-		goal = minf(goal,space.cast_motion(_probe)[0])
-	if safe<=_reach and safe<1.0:
-		_reach = safe
-		_reach_velocity = 0.0
-		_release_delay = 0.035
-	else:
-		# A seam or a single clear frame should not fling the boom out and back.
-		var closer := goal<_reach
-		var free_time := dt if closer else maxf(0.0,dt-_release_delay)
-		_release_delay = maxf(0.0,_release_delay-dt)
-		var retract_rate := maxf(34.0,_travel.length()*4.2)
-		var response := _spring(_reach,_reach_velocity,goal,retract_rate if closer else 19.0,free_time)
-		# Rate limit the forecast only. The measured contact always wins.
-		var limit := 29.0/maxf(0.1,offset.length())
-		_reach = clampf(maxf(response.x,_reach-limit*free_time),0.0,safe)
-		_reach_velocity = maxf(response.y,-limit) if _reach<safe else 0.0
+	_reach = _boom.sweep(space, offset, _travel, get_horizontal_right(), dt)
 	camera.global_position = eye_origin+offset*_reach
 	boom_length = offset.length()*_reach
 	_ads.converge(camera, offset * _reach)

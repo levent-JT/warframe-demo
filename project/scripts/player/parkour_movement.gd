@@ -18,6 +18,7 @@ const PLAYER_RADIUS := 0.42
 const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.06
 
+const Priority = preload("res://scripts/player/maneuver_priority.gd")
 const LedgeMantle = preload("res://scripts/player/ledge_mantle_solver.gd")
 const GroundSolver = preload("res://scripts/player/ground_slide_solver.gd")
 const AirSolver = preload("res://scripts/player/air_control_solver.gd")
@@ -188,7 +189,7 @@ func update_grounded_resources(grounded: bool, dt: float) -> void:
 		wall.wall_latch_energy = aim_glide_energy
 		wall.recharge_latch(dt)
 
-func _refresh_air_resources() -> void:
+func refresh_air_resources() -> void:
 	bullet_jump_available = true
 	double_jump_available = true
 	air_roll_available = true
@@ -242,113 +243,8 @@ func probe_nearby_wall() -> void:
 	wall.update_wall_probe(current_height, PLAYER_RADIUS)
 
 func process_priority_maneuvers(wish_dir: Vector3, grounded: bool, crouch_held: bool, space_held: bool, aim_held: bool = false) -> bool:
-	# The latch correction is not player momentum. Discard it before
-	# rolls choose a heading or jumps sample the incoming speed.
-	if locomotion == "WALL_LATCH":
-		var inbound := minf(0.0, _body.velocity.dot(last_wall_normal))
-		_body.velocity -= last_wall_normal * inbound
-	wall.update_hold(wish_dir, space_held)
-	var can_ground_jump: bool = grounded or _input.coyote_timer > 0.0
-	# Bullet Jump triggers strictly by pressing Jump while crouching or sliding (ground crouch,
-	# ground slide, OR mid-air crouch / air slide). Pressing Jump then Crouch performs Air Slide!
-	var is_crouch_jumping := _input.wants_bullet_jump(crouch_held or crouching or locomotion in ["SLIDE", "AIR_SLIDE"])
-	var h_speed: float = get_horizontal_speed()
-	var linked_jump := maneuvers.chain_window > 0.0 and _input.jump_buffer > 0.0 and double_jump_available
-	# A press against a contacted face can redirect a launch immediately.
-	# A nearby probe alone must not eat a queued double jump.
-	var wall_redirect := not grounded and locomotion == "BULLET_JUMP" and _input.jump_buffer > 0.0 and wall.wall_probe_hit and _body.is_on_wall()
-	var auto_hop := space_held and not wall.pulling_away(wish_dir) and roll_timer <= 0.0 and _input.roll_buffer <= 0.0 and not maneuvers.steering()
-
-	# Warframe non-locking mantle cancel: jump or roll straight out of a ledge vault.
-	if mantle.active:
-		if _input.jump_buffer > 0.0:
-			mantle.cancel()
-			if is_crouch_jumping and bullet_jump_available and maneuvers.bullet_jump_cooldown <= 0.0:
-				maneuvers.perform_bullet_jump(true, maxf(h_speed, mantle.exit_velocity.length()))
-				bullet_jump_available = false
-				air_roll_available = true
-				locomotion = "BULLET_JUMP"
-				wall.lockout_after_bullet_jump()
-			else:
-				_emit_cancel_cb.call("VAULT", "JUMP")
-				_body.velocity.x = mantle.exit_velocity.x * 1.08
-				_body.velocity.z = mantle.exit_velocity.z * 1.08
-				maneuvers.perform_ground_jump()
-				air_roll_available = true
-				locomotion = "AIR"
-			return false
-		if _input.roll_buffer > 0.0 and maneuvers.roll_timer <= 0.0 and maneuvers.roll_cooldown <= 0.0:
-			var roll_dir := wish_dir if wish_dir.length_squared() > 0.01 else -mantle.ledge_normal
-			var into_ledge := roll_dir.dot(-mantle.ledge_normal) > 0.25
-			if into_ledge and _body.global_position.y < mantle.ledge_point.y - 0.12:
-				# Finish vaulting rapidly over the lip, then explode immediately into a full-speed Vault Roll on top!
-				mantle.queue_vault_roll(wish_dir)
-				_input.consume_roll()
-				return false
-			mantle.cancel()
-			_emit_cancel_cb.call("VAULT", "ROLL")
-			maneuvers.perform_roll(wish_dir, false, maxf(h_speed, mantle.exit_velocity.length()), aim_held, aim_glide_energy)
-			air_roll_available = false
-			update_capsule_stance(crouch_held)
-			locomotion = "ROLL"
-			return false
-
-	# Warframe exact jump economy:
-	# - Ground Bullet Jump consumes BJ only (Double Jump remains available in air).
-	# - Mid-Air Bullet Jump consumes BOTH BJ & Double Jump (1 air jump total).
-	# - Mid-Air Double Jump consumes BOTH Double Jump & BJ (cannot BJ after Double Jump!).
-	# - Bullet Jump respects brief internal CD (0.45s) to prevent floor/ramp/ceiling BJ spamming.
-	var can_bj_now: bool = bullet_jump_available and maneuvers.bullet_jump_cooldown <= 0.0
-	if _input.jump_buffer > 0.0 and is_crouch_jumping and can_bj_now:
-		var from_ground_or_latch := can_ground_jump or locomotion == "WALL_LATCH"
-		var wall_n := last_wall_normal if locomotion == "WALL_LATCH" else Vector3.ZERO
-		maneuvers.perform_bullet_jump(from_ground_or_latch, h_speed, wall_n)
-		bullet_jump_available = false
-		if not from_ground_or_latch:
-			double_jump_available = false
-		air_roll_available = true
-		locomotion = "BULLET_JUMP"
-		wall.lockout_after_bullet_jump()
-		grounded = false
-	elif wall_redirect or (not linked_jump and wall.can_wall_hop(grounded, auto_hop, locomotion)):
-		maneuvers.stop_air_chain()
-		wall.perform_wall_hop(wish_dir, space_held, h_speed, _refresh_air_resources)
-		locomotion = "WALL_HOP"
-	elif _input.jump_buffer > 0.0 and can_ground_jump:
-		maneuvers.perform_ground_jump()
-		air_roll_available = true
-		locomotion = "AIR"
-		grounded = false
-	elif _input.jump_buffer > 0.0 and not grounded and double_jump_available:
-		maneuvers.perform_double_jump(wish_dir, h_speed)
-		double_jump_available = false
-		bullet_jump_available = false
-		air_roll_available = true
-		locomotion = "DOUBLE_JUMP"
-
-	# Warframe exact Dodge/Roll rule:
-	# - Cannot self-cancel mid-roll (must finish active roll; input buffer chains seamlessly on frame 0 after end).
-	# - Ground rolls have 0 post-roll cooldown; Mid-Air rolls are strictly ONCE per air phase!
-	var can_roll_now := maneuvers.roll_timer <= 0.0 and maneuvers.roll_cooldown <= 0.0 and (grounded or air_roll_available)
-	if _input.roll_buffer > 0.0 and can_roll_now:
-		# Slow frames may deliver jump, second jump and roll together.
-		# Apply the queued lift first only if the roll came after both.
-		if _input.roll_after_jump_pair and _input.jump_buffer > 0.0 and not grounded and double_jump_available:
-			maneuvers.perform_double_jump(wish_dir, get_horizontal_speed())
-			double_jump_available = false
-			bullet_jump_available = false
-			air_roll_available = true
-		maneuvers.perform_roll(wish_dir, grounded, get_horizontal_speed(), aim_held, aim_glide_energy)
-		if not grounded:
-			air_roll_available = false
-		elif maneuvers.roll_kind == "BACKFLIP":
-			# Ground backflip launches cleanly off the floor; still counts as this hop's roll so you can't double-roll in the hop!
-			grounded = false
-			air_roll_available = false
-		update_capsule_stance(crouch_held)
-		locomotion = "ROLL"
-
-	return grounded
+	return Priority.resolve(self, _body, _input, wish_dir, grounded, crouch_held,
+			space_held, aim_held, _emit_cancel_cb)
 
 func execute_locomotion(
 	dt: float,
@@ -458,7 +354,7 @@ func execute_locomotion(
 		aim_glide_energy = maxf(0.0, aim_glide_energy - latch_drain)
 		wall.wall_latch_energy = aim_glide_energy
 		locomotion = "WALL_LATCH"
-	elif not (aim_held and aim_glide_energy > 0.0) and mantle.try_start(wish_dir, grounded, crouch_held, locomotion, combat_state, _refresh_air_resources):
+	elif not (aim_held and aim_glide_energy > 0.0) and mantle.try_start(wish_dir, grounded, crouch_held, locomotion, combat_state, refresh_air_resources):
 		maneuvers.stop_air_chain()
 		wall.clear_contact()
 		locomotion = "MANTLE"
@@ -512,7 +408,7 @@ func finish_move_and_slide(crouch_held: bool, combat_state: String, slam_land_cb
 	if not _was_grounded and _body.is_on_floor() and not mantle.active:
 		wall.clear_contact()
 		_settle = 0.22
-		_refresh_air_resources()
+		refresh_air_resources()
 		var landed_loco := maneuvers.handle_landing(_pre_land_vy, crouch_held, get_horizontal_speed(), combat_state, slam_land_cb, locomotion == "AIM_GLIDE")
 		if landed_loco != "":
 			locomotion = landed_loco

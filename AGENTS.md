@@ -72,15 +72,15 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 10 个 .gdshaderinc 公共头文件
-   └─ scripts/                         # 168 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 174 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
       │  └─ audio/   (audio_synth, tactical_sound_bank)
       ├─ presentation/ (capture_director, showcase_camera_controller)
       ├─ player/     (player_controller, player_input_buffer, player_input_frame, action_cancel_policy,
-      │               parkour_movement, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
-      │               ledge_mantle_solver, player_camera_rig, ads_transition, weapon_combat, loadout_inventory, bow_charge_controller,
+      │               parkour_movement, maneuver_priority, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
+      │               ledge_mantle_solver, player_camera_rig, camera_boom, ads_transition, weapon_combat, weapon_trigger, weapon_reload, loadout_inventory, bow_charge_controller,
       │               smart_lock_scanner, ballistics_solver, melee_combat, combat_feedback)
       ├─ characters/ (roster, avatar_layout, body_plan, body_profiles, combat_hit_rig, playable_avatar, avatar_shader_driver, character_registry,
       │               character_visual_rig, avatar_material_library, first_person_arm_mesh, first_person_arms,
@@ -88,8 +88,8 @@ wargame/
       │               parkour_pose, ground_stride, character_animator, character_fx,
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
-      │  ├─ cloth/   (cloth_collision, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_facing, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
+      │  ├─ cloth/   (cloth_collision, xpbd_constraints, cloth_frame_transport, secondary_chain_solver)
+      │  ├─ rig/     (runner_facing, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
@@ -133,6 +133,7 @@ wargame/
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
+- `ArmorFoundry` 按需缓存最近使用的 8 个皮肤 GLB 场景，实例各自维护动画。`viewmodel_rig.gd` 与 `rig/runner_weapon_display.gd` 按皮肤描述对象复用模型，第三人称另检查远近档。`clear_caches()` 递增 `cache_revision`，下次应用时重建。
 - `standard_weapons.gd` 的 `atlas` 与 `fittings` 分别声明枪身贴图和附加网格。第一人称保留枪机、扳机、弹匣和拉机柄节点，世界模型合批时先写入枪身 UV 与切线，再给无贴图配件写入负 U。图集枪在远近切换时复用同一模型。`weapon_finish.gdshader` 接管枪械表面，保留顶点色透明通道的材质编号。角色、弓与刀沿用原材质。
 - `rifle_profiles.gd`、`pistol_parts.gd` 和 `precision_fittings.gd` 共用 `weapon_mesh_builder.gd` 的几何接口。全息镜补件只随外壳移动，瞄准镜片由独立视差材质控制。手枪原生 GLB 皮肤可提供 `Slide`、`Magazine` 和 `Trigger`，切回原厂时恢复原动画节点。
 - 原厂沙鹰、巴雷特与 M4 补件共用 `WeaponMeshBuilder.moving(part)`。世界模型直接合批，第一人称将 `Slide`、`BoltCarrier`、`Magazine` 或 `ChargingHandle` 的网格按涂装缓存在主体网格的 `moving_parts` 元数据中。活动节点及其变换由各自的 `ViewmodelRig` 持有，GLB 补件挂到已有活动件，程序化分件复用 `WeaponAnimator.set_skin_model()`。武器定义中的 `vm_mag_pose` 依次表示换弹时上抬距离、前伸距离（米）和偏航角（弧度），只影响第一人称姿态。手枪定义可用 `vm_mag_drop` 指定弹匣退出方向和位移（武器局部坐标，米）。狙击镜曲面目镜用顶点色 alpha 0.99 标明镀膜，单独控制反光。
@@ -151,6 +152,8 @@ wargame/
 - 场地使用 20 张 2K 颜色和 ARM 贴图、9 张 2K OpenGL 法线及 2 张 512×512 箭头贴图。Windows Forward+ 重导入目标为颜色、ARM 和箭头 BC7，法线 BC5，均使用 Mipmaps。各地图独立创建 `StandardMaterial3D`，多个材质槽共用同一张 ORM 贴图（R 为 AO，G 为粗糙度，B 为金属度），实际采样次数由渲染器决定。钢构件保留 AO 和法线，暗钢、钢、金属包边分别使用 0.38、0.35、0.32 的固定粗糙度。`mesh_batcher.gd` 通过 `geometry/` 写入世界坐标 UV 与正交切线，斜坡使用坡宽和真实坡长，圆柱使用弧长和轴向距离。竞技地图交战区按 28 m 网格划分静态大件，远景按方向分组，训练场保留原批次。特效只共享静态资源，烟雾、枪焰与刀光的可变参数由实例持有。曳光弹使用 `tracer.gdshader` 的 `UV.y` 和 `bolt_fade`。
 
 - `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
+- `weapon_trigger.gd` 按枪保存下次可开火时间，切枪只更新拔枪时间。`weapon_reload.gd` 管理换弹、上膛音效和完成时补弹。重选当前枪保留进度。`prepare_shot` 同步更新姿态和锁定，`ballistics_solver.gd` 对锁定和普通射击统一检查第三人称枪口遮挡。
+- `maneuver_priority.gd` 决定同帧机动输入的执行顺序，`camera_boom.gd` 处理镜头避障与回弹。`cloth/xpbd_constraints.gd` 继承碰撞模块并原位求解约束，`xpbd_cloth.gd` 继承该模块并控制 240 Hz 子步、惯性与气流。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
 - `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 同步驱动全局着色器参数 `cloth_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，让主体、描边和深度边缘光共用形变与接触修正。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
 - `cloth_frame_transport.gd` 在高角速度动作中按挂点混合头、胸、髋的局部运动。`cloth_collision.gd` 让倒置披风沿地表滑动，并复查恢复段长后的手臂接触。无头测试记录的胶囊穿入深度仅用于比较控制点，不能证明最终渲染网格无穿插。
@@ -245,7 +248,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、25 个 `.gdshader` + 10 个 `.gdshaderinc`、161 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 10 个 `.gdshaderinc`、174 个运行时 GDScript。
 
 ---
 
@@ -292,6 +295,8 @@ wargame/
 归档的 `verify_avatars.gd` 仍依赖旧版 `game.fitting` 和四档画质，不能直接用于当前展示棚。验收角色时可用 `RunnerRig.choose()`、`set_detail()` 和 `ViewmodelRig.set_avatar()` 覆盖 9 人、两档、双视角及切换武器，另用 `verify_topology.gd` 核对网格。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
 
 归档的 `verify_motor.gd` 在空中用 `Vector3.BACK` 验证前滚反向转弯，当前默认视角会触发后空翻。验证原前滚断言时，可在临时副本的 `tick()` 内、`buffer.tick_buffers(DT)` 前设置 `camera.yaw = PI if direction == Vector3.BACK and buffer.roll_buffer > 0.0 else 0.0`。另用默认视角验证空中后退翻滚进入 `BACKFLIP`，保留两种动作的区别。
+
+战斗回归时，比较 AWP 原地、切手枪再切回、切刀再切回三组。首发后 250 ms 均不能开火，500 ms 均可开火。M4 剩 3 发换弹，重按当前槽后应补至 35 发，翻滚取消后仍为 3 发，子弹跳保留换弹。智慧手枪在第三人称下对近距离躯干锁定，矮墙挡枪口时应命中墙，无遮挡应造成 15 点伤害。
 
 ### 标准无头临时运行模板（PowerShell，零弹窗 + 自动清理）
 

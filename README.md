@@ -152,9 +152,17 @@ HUD 始终保持窗口原生分辨率，第三人称自动停用独立武器视�
 
 在设置中绑定已占用的键或鼠标按钮时，两个动作会自动互换，面板显示双方的新键位。支持鼠标侧键 4/5，点击 `[×]` 或监听时按 `Delete` 可清空为空（未绑定），按 Esc 取消，Tab 和滚轮保留给菜单与切枪。
 
+### 切枪、换弹与遮挡
+
+每把枪单独计算开火间隔。AWP 开火后，即使切到手枪或匕首再切回来，也要等满 0.5 秒才能打下一发。换弹时重按当前武器槽会继续换弹，换枪、翻滚或近战会打断，子弹跳保留换弹进度。
+
+第三人称下，智慧手枪锁定目标后仍会检查枪口前方的掩体。如果镜头能看见目标，但枪口被矮墙挡住，子弹会打在墙上。
+
 ### 枪械模型与外观
 
 M4 换装沙色开槽护木、伸缩托和分件机匣。WSP 增加导套和贴腮板，AK、拉特龙、圣装丧钟、两把狙击枪和四把手枪重做枪身轮廓、握把与瞄具。原有配装与射击数值保持不变。
+
+高清皮肤模型首次使用时才加载，最近使用的 8 个模型会留在缓存里。重复选择同一皮肤会保留当前模型和进行中的换弹动画。
 
 第一人称换弹时，沙鹰、巴雷特和 M4 会抬枪侧转，露出弹匣。沙鹰的套筒带动照门往复，巴雷特的枪机和右侧拉柄同步移动，M4 的左手跟随 T 形拉机柄。两款狙击枪使用曲面镀膜目镜，原有开镜倍率和换弹时间保持不变。
 
@@ -193,15 +201,16 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 161 个高内聚 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 174 个 GDScript、28 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 项目调试默认使用无头静音模式。检查实际渲染、布料接触和角色动作时，可直接打开 Godot 或 Vulkan 窗口。检查完成后关闭本次启动的窗口并清理临时文件。
 
 - [main.gd](project/scripts/main.gd) — 组织场景、对局、角色预览与视口。[反馈路由](project/scripts/core/combat_feedback_router.gd) 随切图重新绑定，[镜头预设与截图](project/scripts/presentation/capture_director.gd) 独立处理。
 - [health_shield_component.gd](project/scripts/core/health_shield_component.gd) / [settings_store.gd](project/scripts/core/settings_store.gd) / [player_input_frame.gd](project/scripts/player/player_input_frame.gd) — 全实体统一血盾组件、持久化存储与面向 32-tick 联机的可序列化输入指令帧。
-- [characters/rig/](project/scripts/characters/rig/) 负责自由奔跑面向、核心姿态求解、下肢、持枪、可扩展近战动作库与展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
+- [characters/rig/](project/scripts/characters/rig/) 负责自由奔跑面向、核心姿态求解、下肢、持枪与武器外观、可扩展近战动作库与展示动作。[characters/cloth/](project/scripts/characters/cloth/) 负责碰撞、XPBD 约束、旋转帧传递和轻量链条。[world/geometry/](project/scripts/world/geometry/) 负责斜坡构建和网格表面写入。
 - [parkour_config.gd](project/scripts/core/parkour_config.gd) / [keybind_manager.gd](project/scripts/core/keybind_manager.gd) — 机动性、CS2 鼠标灵敏度与改键映射。
 - [ground_slide_solver.gd](project/scripts/player/ground_slide_solver.gd) / [air_control_solver.gd](project/scripts/player/air_control_solver.gd) / [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) / [action_cancel_policy.gd](project/scripts/player/action_cancel_policy.gd) — 地面滑铲、空中滑翔、子弹跳、翻滚、贴墙蹬墙、非锁定自动翻越与统一动作打断策略。
+- [weapon_trigger.gd](project/scripts/player/weapon_trigger.gd) 和 [weapon_reload.gd](project/scripts/player/weapon_reload.gd) 分别管理射击节奏和换弹。[maneuver_priority.gd](project/scripts/player/maneuver_priority.gd) 处理机动动作优先级，[camera_boom.gd](project/scripts/player/camera_boom.gd) 处理相机避障与回弹。
 - [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — `MapSpec` 注册表（靶场 + 高清蒙德城）与离线 1v5 电脑对战。
 - [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) / [avatar_shader_driver.gd](project/scripts/characters/avatar_shader_driver.gd) — 角色骨骼拓扑、单真源投影、动作重定向与 GPU 着色参数驱动。
 - [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) / [panel_solver.gd](project/scripts/characters/panel_solver.gd) / [xpbd_cloth.gd](project/scripts/characters/xpbd_cloth.gd) — 裙摆独立按 120 Hz 基准分片，240 Hz XPBD 子步插值采样全身与裙摆碰撞包络。
