@@ -173,7 +173,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			var hl_pole := Vector3(-0.28, -0.36, -0.88) if i == 0 else Vector3(0.32, 0.12, -0.94)
 			pole = pole.lerp(hl_pole, kneel_w)
 		pole = pole.lerp(Vector3(s*0.18,0.14,-1),maxf(air, _backflip))
-		var knee := (hips*pole).lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
+		# In a forward stride the thigh tracks travel, not the yaw of the pelvis.
+		var track := _stride.forward_run * grounded * (1.0 - m.melee_weight.x)
+		var knee := (hips*pole).lerp(root*Vector3(s*0.018,0,-1),track)
+		knee = knee.lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var slide_sole := Basis.from_euler(Vector3(0.52, 0.24, 0.0)) if i == 0 else Basis.from_euler(Vector3(-0.78, -0.45, 0.0))
 		var sole := _stride.soles[i].slerp(slide_sole, dive)
