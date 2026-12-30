@@ -50,6 +50,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - slam_rec_w)
 	var ready := maxf(m.anticipation,m.recovery)
 	var slide_reach := dive*(1.22-0.22*dive)
+	# The torso rolls first. Release the feet into the corkscrew over the
+	# next fraction of a stride, yielding immediately to a new tuck.
+	var trail_delay := _launch * (1.0 - smoothstep(0.036, 0.120, m.launch_time))
+	trail_delay *= (1.0 - dodge_w) * (1.0 - m.flip_tuck)
 	var side_sign := 1.0 if m.roll_kind == "SIDE_R" else -1.0
 	for i in 2:
 		var s := i*2.0-1.0
@@ -121,6 +125,14 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			var bf_ankle := pivot + Vector3(0.14 * s, -0.64 + 0.14 * bf_apex + bf_scissor, 0.08 - 0.24 * bf_apex * lead)
 			ankle = ankle.lerp(bf_ankle, _backflip)
 		var foot := pivot+root*(ankle-pivot)
+		if trail_delay > 0.0:
+			var radius := (ankle - pivot).length()
+			foot = foot.lerp(ankle, trail_delay * 0.82)
+			foot = foot.lerp(slide_ankle, trail_delay * dive * 0.45)
+			# Retain some arc length as the ankle crosses under the pelvis.
+			# A straight chord alone would snap the knee into deep flexion.
+			var offset := foot - pivot
+			foot += offset.normalized() * clampf(radius - offset.length(), 0.0, 0.15) * 0.55
 		var index := 3+i*6
 		var hip := pivot+hips.x*s*Plan.HIP
 		var n := m.wall_local_n

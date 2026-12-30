@@ -55,7 +55,9 @@ static func solve_blade(
 				var p0 := shoulders + root * Vector3(-0.28, -0.26, -0.38)
 				var p1 := shoulders + root * Vector3(0.44, 0.16, -0.36)
 				var arc_mid := root * Vector3(0.02, -0.02, -0.24) * sin(PI * t_sw)
-				var r0 := root * Basis.from_euler(Vector3(-0.32, 1.22, 1.15))
+				# Begin the return cut with the edge still turned in. Roll
+				# the wrist over the sweep instead of flipping at the catch.
+				var r0 := root * Basis.from_euler(Vector3(-0.32, 1.22, 0.12))
 				var r1 := root * Basis.from_euler(Vector3(0.46, -1.08, 1.28))
 				b_pos = b_pos.lerp(p0.lerp(p1, t_sw) + arc_mid, act)
 				b_rot = b_rot.slerp(r0.slerp(r1, t_sw), act)

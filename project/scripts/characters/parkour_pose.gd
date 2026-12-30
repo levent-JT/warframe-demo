@@ -1,5 +1,7 @@
 extends RefCounted
 
+const RotationRelease = preload("res://scripts/characters/rig/rotation_release.gd")
+
 # Continuous pose controls on the physics clock. An impulse owns a short
 # animation envelope, never the player's input or their movement state.
 var crouch := Vector2.ZERO
@@ -21,6 +23,10 @@ var _dash := Vector2.ZERO
 var _climb := Vector2.ZERO
 var _step := Vector2.ZERO
 var _wall_n := Vector3.ZERO
+var torso_wall_n := Vector3.ZERO
+var torso_wall_side := 1.0
+var _wall_turn := Vector2.ZERO
+var _wall_side := Vector2.ZERO
 var _wall_point := Vector3.ZERO
 var kick := Vector2.ZERO
 var landing := Vector2.ZERO
@@ -42,8 +48,8 @@ var roll_time := 2.0
 var roll_duration := 0.34
 var roll := 0.0
 var roll_angle := 0.0
-var _roll_handoff_from := 0.0
-var _roll_handoff_age := 1.0
+var _roll_release := RotationRelease.new()
+var _roll_overlap := 0.0
 var roll_direction := Vector3.FORWARD
 var roll_kind := "FORWARD"
 var mantle := Vector2.ZERO
@@ -66,8 +72,7 @@ var flip_tuck := 0.0
 var flip_axis := Vector3.LEFT
 var _flip_time := 2.0
 var _flip_interrupted := false
-var _flip_from := 0.0
-var _flip_age := 0.0
+var _flip_release := RotationRelease.new()
 var wall_sign := 1.0
 var lead := 1.0
 var scissor := 0.0
@@ -109,6 +114,9 @@ var _bank_only := false
 var _bank_start := 0.0
 var _bank_angle := 0.0
 var _handoff_weight := 0.0
+var _handoff_lag := 0.0
+var _handoff_rate := 0.0
+var _tilt_rate := 0.0
 var _interrupted := false
 var _floor := PhysicsRayQueryParameters3D.new()
 
@@ -152,18 +160,23 @@ func _launch_pose(p: PlayerController,frame: Basis,dt: float,rolling: bool,jumpi
 		launch_turn = 0.
 		launch_recovery = 0.
 		launch_twist_lag = 0.
+		_tilt_rate = 0.0
 	if launch_time>launch_duration+.16:
 		return
 	var ceiling := p.is_on_ceiling() and launch_time<.08
 	var cancel := jumping or rolling or _hop_pending or p.locomotion in ["AIM_GLIDE","WALL_LATCH","MANTLE"]
-	if not _interrupted and (ceiling or cancel):
+	var steep := smoothstep(.15,1.42,-launch_pitch)
+	var exit_phase := lerpf(.68,.55,steep)
+	# An already recovering dive must not restart its ease-out at zero speed.
+	if not _interrupted and (ceiling or cancel) and launch_time < launch_duration * exit_phase:
 		_interrupted = true
 		_bank_only = ceiling or (rolling and launch_time<.044)
 		_bank_start = launch_time
 		_bank_angle = wrapf(launch_turn-launch_recovery,-PI,PI)
 		_handoff_weight = launch
+		_handoff_lag = launch_twist_lag
+		_handoff_rate = _tilt_rate
 		launch_recovery = 0.
-		launch_twist_lag = 0.
 	launch_time += dt
 	if launch_time>launch_duration+.16:
 		launch = 0.
@@ -176,13 +189,20 @@ func _launch_pose(p: PlayerController,frame: Basis,dt: float,rolling: bool,jumpi
 		var handoff := launch_time-_bank_start
 		var release := 1.-smoothstep(0.,.105+.035*absf(_bank_angle),handoff)
 		launch_turn = _bank_angle*release
-		launch = _handoff_weight*(1.-smoothstep(0.,.115,handoff))
-		launch_twist_lag = 0.
+		var exit_time := lerpf(.115,.18,steep)
+		var u := minf(1.,handoff/exit_time)
+		var tangent := minf(_handoff_rate * exit_time, 3.0*(1.0-_handoff_weight))
+		launch = _handoff_weight*(1.-smoothstep(0.,1.,u)) + tangent*u*(1.-u)*(1.-u)
+		launch_twist_lag = _handoff_lag*release
 		if _bank_only:
 			launch_turn -= .58*pulse(handoff,.09,.11,.27)
 		return
 	var phase := minf(1.,launch_time/launch_duration)
-	launch = pulse(phase,.12,.68,1.)
+	# Steep aerial dives turn through nearly twice the usual angle.
+	var align := maxf(.12*launch_duration,lerpf(.048,.112,steep))
+	var t := minf(1.0,launch_time/align)
+	_tilt_rate = 6.0*t*(1.0-t)/align
+	launch = smoothstep(0.,1.,t)*(1.-smoothstep(exit_phase,1.,phase))
 	# Clean exact 360-deg (1.0 * TAU) Warframe corkscrew spin — finishes aligned forward (never 90 deg sideways!)
 	launch_turn = TAU*pow(phase,.72)
 	launch_recovery = 0.0
@@ -199,6 +219,18 @@ func _wall_pose(p: PlayerController,frame: Basis,dt: float,airborne: bool) -> vo
 	wall_distance = _wall_n.dot(p.global_position-_wall_point)
 	if absf(wall_local_n.x)>.18:
 		wall_sign = -signf(wall_local_n.x)
+	# Only the torso carries momentum across a corner. Hands and feet keep
+	# the current contact plane. Interpolating yaw handles opposite walls.
+	var wall_yaw := atan2(wall_local_n.x,wall_local_n.z)
+	if maxf(wall_latch,maxf(wall_climb,wall_dash)) < 0.01:
+		_wall_turn = Vector2(wall_yaw,0.0)
+		_wall_side = Vector2(wall_sign,0.0)
+	else:
+		var target := _wall_turn.x + angle_difference(_wall_turn.x,wall_yaw)
+		_wall_turn = follow(_wall_turn,target,30.0,dt)
+		_wall_side = follow(_wall_side,wall_sign,30.0,dt)
+	torso_wall_side = _wall_side.x
+	torso_wall_n = Vector3(sin(_wall_turn.x),0,cos(_wall_turn.x))
 	_dash = follow(_dash,float(mode=="DASH"),41.,dt)
 	_climb = follow(_climb,float(mode=="CLIMB"),41.,dt)
 	wall = follow(wall,float(mode=="LATCH"),34.,dt)
@@ -238,8 +270,7 @@ func _advance_flip(p: PlayerController, frame: Basis, dt: float, airborne: bool,
 	if jumping:
 		_flip_time = 0.0
 		_flip_interrupted = false
-		_flip_from = 0.0
-		_flip_age = 0.0
+		_flip_release.reset()
 		var local_h := frame * Vector3(p.velocity.x, 0.0, p.velocity.z)
 		if local_h.length_squared() > 2.25:
 			flip_axis = Vector3.UP.cross(local_h.normalized()).normalized()
@@ -247,36 +278,19 @@ func _advance_flip(p: PlayerController, frame: Basis, dt: float, airborne: bool,
 			flip_axis = Vector3.LEFT
 		if flip_axis.is_zero_approx():
 			flip_axis = Vector3.LEFT
-	if _flip_time >= FLIP_DURATION + 0.16:
+	if _flip_time >= FLIP_DURATION and not _flip_release.active():
 		flip_angle = 0.0
 		flip_tuck = 0.0
 		return
 	var cancel := (not airborne) or rolling or _hop_pending or _launch_pending or p.locomotion in ["AIM_GLIDE", "WALL_LATCH", "MANTLE"]
 	if not _flip_interrupted and cancel:
 		_flip_interrupted = true
-		_flip_from = wrapf(flip_angle, -PI, PI)
-		_flip_age = 0.0
+		_flip_release.start(_flip_time / FLIP_DURATION, FLIP_DURATION)
 	_flip_time += dt
-	if _flip_interrupted:
-		_flip_age += dt
-		var dur := 0.095 + 0.030 * absf(_flip_from)
-		if _flip_age >= dur:
-			flip_angle = 0.0
-			flip_tuck = 0.0
-			_flip_time = FLIP_DURATION + 0.2
-		else:
-			var rem := 1.0 - smoothstep(0.0, dur, _flip_age)
-			flip_angle = _flip_from * rem
-			flip_tuck *= rem
-		return
-	var phase := clampf(_flip_time / FLIP_DURATION, 0.0, 1.0)
-	if phase >= 1.0:
-		flip_angle = 0.0
-		flip_tuck = 0.0
-		_flip_time = FLIP_DURATION + 0.2
-	else:
-		flip_angle = TAU * smoothstep(0.0, 1.0, phase)
-		flip_tuck = sin(PI * phase)
+	var phase := _flip_release.advance(dt) if _flip_interrupted else minf(_flip_time / FLIP_DURATION,1.0)
+	if _flip_interrupted and not _flip_release.active(): _flip_time = FLIP_DURATION
+	flip_angle = TAU * smoothstep(0.0, 1.0, phase)
+	flip_tuck = sin(PI * phase)
 
 func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float = INF) -> void:
 	_advance_spin(p,dt)
@@ -305,13 +319,17 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	if wall_jump:
 		hop_time = 0.0
 	if _last_roll > dt*1.5 and p.roll_timer <= 0.0:
-		# Smooth rotational unwind on Roll-to-Slide / Jump cancel (eliminates 1-frame 100+ deg teleport snap!)
-		_roll_handoff_from = wrapf(roll_angle, -PI, PI)
-		_roll_handoff_age = 0.0
+		_roll_release.start(roll,roll_duration)
 		roll_time = roll_duration
 	if rolling:
 		roll_time = 0.0
-		_roll_handoff_age = 1.0
+		_roll_release.reset()
+		# When the second jump is already rotating forward, let it carry
+		# the first part of the roll. Recover the time before the roll ends.
+		_roll_overlap = 0.0
+		if _flip_release.active() and p.roll_kind in ["FORWARD","GLIDE_ROLL"]:
+			var roll_axis := Vector3.UP.cross(frame*p.movement.maneuvers.roll_direction).normalized()
+			_roll_overlap = pulse(flip_angle,2.1,3.4,5.9) * smoothstep(1.45,1.75,flip_angle) * maxf(0.0,flip_axis.dot(roll_axis))
 		roll_duration = maxf(0.10, p.roll_active_duration)
 		roll_direction = p.movement.maneuvers.roll_direction
 		roll_kind = p.roll_kind
@@ -324,14 +342,9 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	roll_time += dt
 	hop_time += dt
 	roll = roll_time/roll_duration if roll_time<roll_duration else 0.0
-	if roll > 0.0:
-		roll_angle = TAU * smoothstep(0.0, 1.0, roll)
-	elif _roll_handoff_age < 0.11:
-		_roll_handoff_age += dt
-		var rem := 1.0 - smoothstep(0.0, 0.11, _roll_handoff_age)
-		roll_angle = _roll_handoff_from * rem
-	else:
-		roll_angle = 0.0
+	roll -= _roll_overlap * roll * (1.0-roll) * (1.0-0.60*roll)
+	if _roll_release.active(): roll = _roll_release.advance(dt)
+	roll_angle = TAU * smoothstep(0.0, 1.0, roll)
 	var approach := 0.0
 	if airborne and local.y< -0.5 and state!="WALL_LATCH":
 		var ahead := p.velocity*0.054
@@ -392,7 +405,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	hard_land = follow(hard_land, float(state == "HARD_LAND"), 34.0, dt)
 	if state == "HARD_LAND":
 		hard_land_prog = clampf(1.0 - p.hard_land_timer / maxf(0.01, p.config.hard_landing_duration), 0.0, 1.0)
-	else:
+	elif hard_land.x < 0.001:
 		hard_land_prog = 1.0
 	var active_melee := p.combat != "NONE"
 	if active_melee:
@@ -413,7 +426,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	slam_recover = follow(slam_recover, 1.0 if in_slam_rec else 0.0, 46.0 if in_slam_rec else 24.0, dt)
 	if in_slam_rec:
 		slam_recover_prog = clampf(p.combat_timer / maxf(0.01, p.combat_duration), 0.0, 1.0)
-	else:
+	elif slam_recover.x < 0.001:
 		slam_recover_prog = 1.0
 	var in_wall_atk := p.combat == "MELEE_WALL"
 	wall_attack = follow(wall_attack, 1.0 if in_wall_atk else 0.0, 44.0 if in_wall_atk else 24.0, dt)

@@ -10,6 +10,8 @@ const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const CLOSE = preload("res://assets/models/runner.res")
 const FAR = preload("res://assets/models/runner_far.res")
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
+const MeleeBlend = preload("res://scripts/characters/rig/melee_blend.gd")
+var melee_blend := MeleeBlend.new()
 const Stride = preload("res://scripts/characters/ground_stride.gd")
 var _motion := Pose.new()
 var _stride := Stride.new()
@@ -184,6 +186,7 @@ func set_detail(value: bool) -> void:
 	if costume: costume.set_detail(value)
 
 func reanchor_view() -> void:
+	melee_blend.reset()
 	_sampled = false
 	_poses.reset()
 	_ik.reset()
@@ -196,6 +199,7 @@ func reanchor_view() -> void:
 		costume.obstacles.reset()
 
 func reset_motion() -> void:
+	melee_blend.reset()
 	_flash_time = 0.0
 	flash.visible = false
 	swap = 0.0
@@ -260,6 +264,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 		# Preserve action clocks during first person without solving the mesh.
 		_sampled = false
 		return
+	melee_blend.sample(p.combat, p.active_weapon == "blade", dt)
 	# Keep the world-space plane from the physics tick, then evaluate it at
 	# the interpolated body. Air blend is an animation weight, not a height.
 	if costume:
@@ -293,8 +298,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	air = _motion.flight.x
 	lift = _motion.glide.x
 	roll = _motion.roll
-	# Rapid velocity-aligned Bullet Jump entry (48 ms) so corkscrew never spins upright before tilting!
-	_launch = minf(_motion.launch,smoothstep(0.,.048,_motion.launch_time))
+	_launch = _motion.launch
 	reload = sin(PI*clampf(p.reload_timer/maxf(0.01,p.reload_duration),0,1))
 	var t := clampf(p.combat_timer/maxf(p.combat_duration,0.01),0,1)
 	var slash := sin(PI*pow(t,0.62)) if p.combat.begins_with("MELEE_") else 0.0

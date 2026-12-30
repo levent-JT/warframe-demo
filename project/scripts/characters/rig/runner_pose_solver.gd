@@ -140,8 +140,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var dash := m.wall_dash
 	var climb := m.wall_climb
 	var latch := m.wall_latch
-	var n := m.wall_local_n
-	var reach := m.hop * m.wall_sign * dash
+	var n := m.torso_wall_n
+	var reach := m.hop * m.torso_wall_side * dash
 	var brace := (1.0 - _launch) * (1.0 - dodge_w)
 	var travel := m.glide_vel
 	var tangent := Vector3.UP.cross(n).normalized()
@@ -235,7 +235,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 			melee_twist = -0.44
 	var twist := base_twist - counter_rot * stride_sys.drive + melee_twist * mw + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
-	twist -= leap * 0.49 + reach * 0.34 + 0.42 * dive + 0.18 * m.kick.x * air + 0.24 * m.wall.x * m.wall_sign
+	twist -= leap * 0.49 + reach * 0.34 + 0.42 * dive + 0.18 * m.kick.x * air + 0.24 * m.wall.x * m.torso_wall_side
 	if hl_w > 0.001:
 		twist = lerpf(twist, -0.32, hl_w)
 	if slam_rec_w > 0.001:
@@ -269,7 +269,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var head_bob := -0.012 * stride_sys.pulse * support * (1.0 - ads * 0.72)
 	var head_level := -nod * 0.18 * gait * support * (1.0 - ads)
 	var hl_head := lerpf(-0.28, 0.10, smoothstep(0.18, 0.65, m.hard_land_prog)) * hl_w
-	var head_pitch := look * 0.82 + nod * (0.20 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.10 * _tuck - 0.58 * m.flip_tuck + 0.48 * bf_arch + hl_head - 0.13 * reload + 0.44 * _launch
+	var head_pitch := look * 0.82 + nod * (0.20 * (1.0 - gait * (1.0 - air))) + head_level + head_bob - 1.10 * _tuck - 0.58 * m.flip_tuck * (1.0 - dodge_w) + 0.48 * bf_arch + hl_head - 0.13 * reload + 0.44 * _launch
 	head_pitch += (0.15 * m.heave.x - 0.3 * m.wrist_load.x) * loose * (1.0 - ads)
 	var heading: float = -0.04 + float(rig._facing.head_gaze_yaw) * (1.0 - dodge_w) * (1.0 - _launch) - 0.16 * stride_sys.drive * support * (1.0 - ads * 0.80) + m.gaze.x * loose * (1.0 - ads) - 0.18 * _tuck
 	var tilt := -lean * 0.36 + 0.26 * stride_sys.bank * support * (1.0 - ads * 0.75) - ads * 0.12 - 0.24 * _tuck

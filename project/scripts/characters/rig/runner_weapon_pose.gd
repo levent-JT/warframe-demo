@@ -78,9 +78,12 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var swap: float = rig.swap
 	var m := _motion
 	var vault_w := m.mantle.x
-	var slam_rec_w := m.slam_recover.x * (1.0 - air) * (1.0 - dodge_w)
-	var slam_dive_w := m.slam_dive.x * (1.0 - dodge_w)
-	var wall_atk_w := m.wall_attack.x * (1.0 - dodge_w)
+	# Special attacks override the normal strike blend. Release their grip
+	# with the same envelope so the last frame cannot snap to a tucked gun.
+	var strike := m.melee_weight.x * (1.0 - dodge_w) * (1.0 - _launch)
+	var slam_rec_w := minf(strike, m.slam_recover.x * (1.0 - air) * (1.0 - dodge_w))
+	var slam_dive_w := minf(strike, m.slam_dive.x * (1.0 - dodge_w))
+	var wall_atk_w := minf(strike, m.wall_attack.x * (1.0 - dodge_w))
 	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - slam_rec_w)
 	var dj_tuck := m.flip_tuck * (1.0 - _launch) * (1.0 - dodge_w) * (1.0 - lift) * (1.0 - ads)
 	var torso := _bones[1].basis
@@ -129,7 +132,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		support = Vector3(-0.041, -0.019, 0.13)
 	var pivot := _bones[0].origin
 	var is_blade := WeaponSpecs.is_melee(grip)
-	var butt_w := 0.0 if (is_blade or preview) else m.melee_weight.x * (1.0 - dodge_w) * (1.0 - _launch)
+	var butt_w := 0.0 if (is_blade or preview or not rig.melee_blend.allows_butt()) else strike
 	var melee_left_hand := Vector3.ZERO
 	var melee_left_basis := torso
 	var use_melee_left := false
@@ -177,7 +180,10 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		# Bullet Jump: streamline firearm flush against right ribcage along corkscrew axis!
 		var stream := root*Basis.from_euler(Vector3(1.38,0.12,-0.16))
 		var tucked := pivot+root*Vector3(0.24,0.22,-0.16)
-		weapon.transform = weapon.transform.interpolate_with(Transform3D(stream,tucked-stream*rear),_launch)
+		# The wrist follows the torso into the spin. Turning a lowered
+		# muzzle all the way up during the initial tilt overloads the grip.
+		var stow := _launch * smoothstep(0.0, 0.105, m.launch_time)
+		weapon.transform = weapon.transform.interpolate_with(Transform3D(stream,tucked-stream*rear),stow)
 		# Double Jump compact tuck: draw firearm cleanly beside right flank during somersault!
 		if dj_tuck > 0.001:
 			var dj_aim := root * Basis.from_euler(Vector3(-0.55, -0.35, -0.25))
@@ -207,6 +213,11 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				shoulders, root, torso, m, weapon.transform, rear,
 				butt_w, slam_dive_w, slam_rec_w, wall_atk_w
 			)
+	var arm_frame := Transform3D(torso, shoulders)
+	if _cycle:
+		weapon.transform = rig.melee_blend.grip(arm_frame, weapon.transform, rear)
+		aim = weapon.basis
+	if not is_blade:
 		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
 		if wall_weight>.001: _clear_wall_gun(rig, rear,wall_weight)
 		aim = weapon.basis
@@ -289,6 +300,10 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				var to_floor := (floor_palm - shoulder).limit_length(Plan.ARM + Plan.FOREARM - 0.035)
 				hand = hand.lerp(shoulder + to_floor, slam_w)
 				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-1.35, 0.12, -0.14)), slam_w)
+			if _cycle:
+				var support_pose: Transform3D = rig.melee_blend.support(arm_frame, Transform3D(wrist_basis, hand))
+				hand = support_pose.origin
+				wrist_basis = support_pose.basis
 		var wrist := hand+wrist_basis*Vector3(0.009*s,0,0.072)
 		if i==0:
 			wrist += root*Vector3(-.045,0,-.065)*sin(PI*_launch)

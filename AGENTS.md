@@ -89,7 +89,7 @@ wargame/
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
       │  ├─ cloth/   (cloth_collision, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_facing, runner_pose_solver, runner_weapon_pose, melee_pose_library, runner_lower_body, runner_showcase)
+      │  ├─ rig/     (runner_facing, runner_pose_solver, runner_weapon_pose, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
@@ -131,7 +131,9 @@ wargame/
 - `armor_foundry.gd` 负责 GLB 导入、武器分派和成品缓存。两套程序化几何共用 `weapon_mesh_builder.gd`。握把和枪口仍按原武器坐标计算。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
   - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，减速穿过低速区时保留 90 ms 朝向，开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、完整三关节伸展蹬地（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 低姿双持 Jog → 单手冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8792 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
-  - **全套 Parkour 2.0 逐帧动作**：事件驱动 `on_double_jump()` 彻底消除空中子弹跳自取消；地面/空中子弹跳统一 48 ms 快速对齐飞行矢量 + 精准 `360°`（`1.0×TAU`）螺旋钻与胸盆扭转滞后；二段跳紧凑抱膝团身前空翻（沿速度轴翻转）；忍者跪滑滑铲（前腿伸展 + 后膝收于髋下 + 警觉前视 + 左手低姿平衡）与飞踢空中滑铲；45° 对角右肩前滚翻（去枪口垫高浮空，尾段滑铲取消平滑旋转回正）、三段反弓滞空后空翻（起跳 `5.4*sqrt(M)` 精确对齐 `0.46 s` 落地）、纯横向桶滚侧翻；修正侧倾方向的失重悬浮 Aim Glide；节拍交替蹬墙跳、左手真实撑台越顶的 Ledge Mantle 与经典左手拍地三点跪姿 Hard Landing。
+  - **全套 Parkour 2.0 逐帧动作**：事件驱动 `on_double_jump()` 彻底消除空中子弹跳自取消；子弹跳随俯角用 48–112 ms 对齐飞行矢量（至少占动作时长的 12%） + 精准 `360°`（`1.0×TAU`）螺旋钻与胸盆扭转滞后；二段跳紧凑抱膝团身前空翻（沿速度轴翻转）；忍者跪滑滑铲（前腿伸展 + 后膝收于髋下 + 警觉前视 + 左手低姿平衡）与飞踢空中滑铲；45° 对角右肩前滚翻（去枪口垫高浮空，尾段滑铲取消平滑旋转回正）、三段反弓滞空后空翻（起跳 `5.4*sqrt(M)` 精确对齐 `0.46 s` 落地）、纯横向桶滚侧翻；修正侧倾方向的失重悬浮 Aim Glide；节拍交替蹬墙跳、左手真实撑台越顶的 Ledge Mantle 与经典左手拍地三点跪姿 Hard Landing。
+  - **高机动打断**：`parkour_pose.gd` 将逻辑计时与动画收尾分开。`rig/rotation_release.gd` 为翻滚、二段跳分别保留中断相位和剩余旋转方向，抱膝、重心与旋转共用进度。同向翻滚在前空翻过半时错开转速峰值，保持翻滚时长。转墙时躯干单独跟随墙面朝向，手脚仍用实时接触面。子弹跳起步时腿部在 36–120 ms 间跟上躯干，持枪手在 105 ms 内收拢。`playable_avatar.gd` 根据脚部横向位移修正量提前缓和膝关节伸直。
+  - **近战交接**：每个 `RunnerRig` 独立持有 `rig/melee_blend.gd`，在肩部坐标系记录双手姿态。换招与收刀切枪用 65 ms 衔接，第三击和下砸恢复用 85 ms。取消重落地或下砸恢复时，保留中断进度直到姿态权重衰减。动作表现不可延迟输入、伤害判定或移动取消。
   - `runner_lower_body.gd` 的滑铲后脚目标位于髋下（局部 Z = 0.085 m），滑铲起身接冲刺时应检查右膝最低点。回放用归档 `verify_motion.gd` 配合 `--fixed-fps 120`，同目录还需恢复 `gpu_contacts.gd` 供脚本解析，无头测试不传 `--gpu-contacts`。
   - `cloth_topology.gd` 只在初始化时写入求解器持有的 SoA 数组，骨骼顺序由 `AvatarLayout` 定义。
 - `avatar_material_library.gd` 按 `Roster.source(id)` 缓存刻晴/纳西妲/阿哈模板，6 名扩展官方角色通过 `official_material_builder.gd` 直接按烘焙表面名绑定 `official_toon.gdshader` + 平滑法线描边 + 深度边缘光 + 眉睫透发渲染链，并登记面向与 `garment_obstacles` 贴墙约束。`garment_obstacles.bind()` 只收集引用，`sync()` 发布与渲染姿态配对的盒体快照。

@@ -150,7 +150,9 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		var leg_dir := leg.direction_to(foot)
 		if leg_dir.is_zero_approx(): leg_dir = Vector3.DOWN
 		var leg_limit := leg_a + leg_b - 0.001
-		var leg_soften := 0.014 * _leg_scale
+		# Matching a full-size planted step on shorter legs can straighten
+		# the knee abruptly. Start easing earlier as the stride is extended.
+		var leg_soften := 0.014 * _leg_scale + 0.038 * plant * smoothstep(0.028,0.092,stretch.length())
 		var leg_len := maxf(absf(leg_a - leg_b) + 0.02, leg.distance_to(foot))
 		if leg_len > leg_limit - leg_soften:
 			leg_len = leg_limit - leg_soften * exp((leg_limit - leg_soften - leg_len) / leg_soften)
