@@ -22,6 +22,9 @@ instance uniform vec4 weapon_tip : instance_index(15);
 // Pairs of (horizontal normal, distance, type) and finite extents in
 // tangent/height coordinates. Shared by the surface and silhouette passes.
 uniform vec4 wall_limits[8];
+// High-frequency GPU silk & hair-tip aerodynamic micro-flutter (xy=local flow XZ, z=amp, w=phase).
+// Evaluated identically across Main, Outline & Rim passes BEFORE collision fit (zero outline gap or clipping!).
+global uniform vec4 cloth_flutter;
 
 vec3 fit_walls(vec3 q) {
 	for (int i=0; i<8; i+=2) {
@@ -93,6 +96,16 @@ vec3 fit_costume(vec3 p, vec4 mask) {
 	}
 	if (mask.z < 0.001) { return p; }
 	vec3 q = p;
+	if (cloth_flutter.z > 0.001) {
+		float tip = mask.z * mask.z;
+		float wave_pos = dot(p.xz, cloth_flutter.xy) * 14.0 - p.y * 12.0;
+		float w1 = sin(cloth_flutter.w * 2.3 - wave_pos + p.x * 8.5);
+		float w2 = cos(cloth_flutter.w * 3.9 - wave_pos * 1.45 - p.z * 10.5);
+		float amp = (mask.x > 0.001 ? 0.0095 : 0.0075) * cloth_flutter.z * tip;
+		vec3 side_ax = vec3(-cloth_flutter.y, 0.0, cloth_flutter.x);
+		q += (side_ax * (w1 * 0.72 + w2 * 0.34) + vec3(0.0, w2 * 0.40, 0.0) + vec3(cloth_flutter.x, 0.0, cloth_flutter.y) * (w1 * 0.26)) * amp;
+	}
+	vec3 base_q = q;
 	if (mask.x > 0.001) {
 		// Long strands also meet the torso and arms when they swing in.
 		vec3 hip = (outfit_left.xyz + outfit_right.xyz)*.5;
@@ -101,7 +114,7 @@ vec3 fit_costume(vec3 p, vec4 mask) {
 		q = fit_panel(q, shoulder_b.xyz, elbow_b.xyz, shoulder_b.w);
 		q = fit_panel(q, elbow_a.xyz, wrist_a.xyz, elbow_a.w);
 		q = fit_panel(q, elbow_b.xyz, wrist_b.xyz, elbow_b.w);
-		q = mix(p,q,mask.x);
+		q = mix(base_q,q,mask.x);
 	}
 	float strength = max(mask.x,mask.y);
 	vec3 cloth = q;
@@ -120,7 +133,7 @@ vec3 fit_costume(vec3 p, vec4 mask) {
 	if (near_wall) q = fit_walls(q);
 	// If two constraints overlap, moving a point out of the second may
 	// put it back inside the first. Revisit only the displaced vertices.
-	if (strength>.98 && (drag>0. || distance(q,p)>.0002 || distance(q,cloth)>.0002)) {
+	if (strength>.98 && (drag>0. || distance(q,base_q)>.0002 || distance(q,cloth)>.0002)) {
 		vec3 pelvis = (outfit_left.xyz + outfit_right.xyz)*.5;
 		// Ordinary contacts settle in one or two passes. Inside a
 		// narrow gap, use the net correction as a sliding direction.

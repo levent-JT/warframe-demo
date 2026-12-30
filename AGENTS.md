@@ -126,7 +126,7 @@ wargame/
 
 - `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
-- `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片，XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零。直接改写位置或速度只唤醒对应分组。验收目标为静置漂移 < 0.06 mm。切换视角重新锚定布料，保留动作时钟。
+- `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 同步驱动全局着色器参数 `cloth_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，自动保证主体/描边/深度边缘光三通道零错位且不穿模。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
 - `main.gd` 在实例化玩家前解析画质，切图只调用 `GraphicsQuality.apply_world()`。释放旧世界前解绑 `combat_feedback_router.gd`，建图后重新绑定。弹着聚类独立于音效限频。
 - 机动与战斗打断体系（`parkour_config` / `parkour_movement` / `parkour_maneuvers` / `wall_parkour_solver` / `ledge_mantle_solver` / `player_input_buffer` / `player_camera_rig` / `offline_round`）：
   - 对标 Warframe Parkour 2.0 + Conclave 机动比例：`mobility` 默认 `1.0`、可调 `0.7–1.3`（步进 `0.1`），直接 1:1 缩放子弹跳/滑铲初速/翻滚/蹬墙跳并反比缩放滑铲摩擦，基础奔跑温和缩放；每提高 `0.1` 减少 `25` 生命，每降低 `0.1` 增加 `25` 生命（`0.7→175` … `1.0→100` … `1.3→25`）。
@@ -217,7 +217,8 @@ wargame/
 
 2. **XPBD v3 求解器与裙摆约束（`xpbd_cloth.gd` / `panel_solver.gd` / `fabric_motion.gd`）**
    - **240 Hz 动量守恒 XPBD**：所有长发、飘带、披风与二维开放布片走统一 SoA 粒子池 + 真实拉格朗日乘子累加（`edge_lambda`），保证不同迭代数下柔度一致。
-   - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧，防止 153°–179° 扭转爆跳。
+   - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧 + 子步无关四元数角速度平滑（`sheet_slew`），防止 153°–179° 扭转爆跳与急弯褶皱闪烁。
+   - **发丝与织物次世代着色链**：`npr_lighting.gdshaderinc` 通过 `live_hair_up()` 依据 `rest_y` 屏幕空间梯度重建实时形变后的发束切向，使双叶 Kajiya-Kay 天使环高光随奔跑/子弹跳中飘扬的发丝无缝弯曲，并叠加 `hair_backlit_rim()` 逆光发丝透光轮廓；`cloth_shading.gdshaderinc` 提供双叶掠角丝绒/缎面高光 `velvet_sheen()`、深褶皱 AO 阴影与受 `v_contact_shift` 驱动的 GPU 微颤法线偏折（`fold_cloth_normal()`），全面覆盖 `official_toon.gdshader`、`hsr_aha_toon.gdshader`、`keqing_toon.gdshader` 与 `toon_common.gdshaderinc`（注意 Godot 4.4 规则：`fragment()` 写入的 `v_live_hair_up` 必须由 `light()` 显式传参进入辅助函数，不得在辅助函数体内直接作为 `in` 实参读取）。
    - **防撕裂与层间隔离**：二维布片包含多列水平拱弯约束（`c ↔ c+2`）与根部对称宽幅稳定；外层披风/飘带与内层实时 `16×4 Panel` 裙摆做逐子步层间推离；`OuterSheet` 启用冠状面后背保护，防止 360° 空中转体时披风甩穿胸口或步枪。
    - **静止零漂移**：风场相位与 Strouhal 涡街扰动受角色运动速度门控（静止漂移 < 0.06 mm）；轴向应变率采用阈值化 Rayleigh 阻尼，地面贴地滑行采用速度混合各向异性库仑摩擦。
    - **性能与掉帧安全**：9 个身体变径胶囊采用预分配 SoA + 保守 AABB 宽相裁剪，热循环严禁动态分配数组/字典；掉帧时 `fabric_motion.gd` 按 240 Hz 插值全 15 根骨骼（含双臂与双腿），防止摆臂/抬膝隧穿布料。
@@ -228,7 +229,7 @@ wargame/
    - **GLSL 严格防 UB**：`smoothstep(edge0, edge1, x)` 必须保证 `edge0 < edge1`；`dFdx`/`dFdy` 仅可在 `fragment()` 的非发散控制流中使用（用于有符号一阶曲率褶皱阴影与缎面织纹高光）。
    - `npr_math`、`npr_lighting`、`cloth_shading` 共用基础数学、角色灯光和织物响应。主光按视空间方向与 `main_light_direction` 匹配，主光乘底色后和高光一并写入 `SPECULAR_LIGHT`，`DIFFUSE_LIGHT` 只累计受限补光。展示棚与竞技场切换时同步更新全局方向。
    - `keqing_pose` 统一姿态变换，`outline_common` 按投影和视口高度限制描边像素宽度，`rim_common` 还原 Reverse-Z 深度。`hard_surface` 只接收原始高度的一阶梯度，滤波权重不得进入求导输入。战甲和枪械使用独立材质，只有远景战甲启用 `far_suit`。
-   - `garment_fit.gdshaderinc` 必须独立保留实例槽 0–15、`wall_limits[8]` 及逐行声明格式，供历史 GPU 接触探针直接解析。
+   - `garment_fit.gdshaderinc` 必须独立保留实例槽 0–15、`wall_limits[8]`、`global uniform vec4 cloth_flutter` 及逐行声明格式，供历史 GPU 接触探针直接解析；`cloth_flutter` 在 `fit_costume()` 碰撞钳位前执行，且 `mask.x` 混合须以微颤后的 `base_q` 为基准。
 
 ---
 

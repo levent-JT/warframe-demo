@@ -44,10 +44,10 @@ static func solve(state, dt: float, body: Array[Transform3D], bones: Array[Trans
 		var spread := 0.0
 		var lift := Vector3.ZERO
 		if kind==Layout.FRINGE:
-			gain = 0.28
-			wn = 25.0
-			zeta_root = 0.92
-			zeta_tip = 0.78
+			gain = 0.44
+			wn = 23.0
+			zeta_root = 0.86
+			zeta_tip = 0.64
 		else:
 			var thigh := 3 if side<0 else 9
 			var leg := root.inverse()*(-body[thigh].basis.y)

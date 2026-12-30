@@ -24,6 +24,8 @@ var turn := 0.0
 var last_yaw := 0.0
 var age := 0.0
 var wind_phase := 0.0
+var world_wind := Vector3.ZERO
+var _panel_bloom := 0.0
 var seeded := false
 const STEP := 1.0/XPBD.SUBSTEP_HZ
 var _remainder := 0.0
@@ -99,6 +101,8 @@ func reset() -> void:
 	seeded = false
 	age = 0.0
 	wind_phase = 0.0
+	world_wind = Vector3.ZERO
+	_panel_bloom = 0.0
 	if panels: panels.reset()
 	if xpbd: xpbd.reset()
 	angles.fill(Vector3.ZERO)
@@ -109,7 +113,21 @@ func reset() -> void:
 	turn = 0.0
 	acceleration = Vector3.ZERO
 
+func add_gust(local_vel_impulse: Vector3, radial_bloom: float = 0.0, duration: float = 0.30) -> void:
+	if xpbd == null: return
+	xpbd.sleep_mask = 0
+	_still_time = 0.0
+	_settled_time = 0.0
+	_quiet_time = 0.0
+	xpbd.gust_vel = local_vel_impulse
+	xpbd.gust_bloom = maxf(xpbd.gust_bloom, radial_bloom)
+	xpbd._gust_duration = maxf(0.08, duration)
+	xpbd._gust_timer = xpbd._gust_duration
+	_panel_bloom = maxf(_panel_bloom, radial_bloom)
+
 func _stationary(body: Array[Transform3D], velocity: Vector3, yaw: float, normal: Vector3, dist: float) -> bool:
+	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd._gust_timer > 0.0) or _panel_bloom > 0.005:
+		return false
 	if not _sampled or _sample_velocity != Vector3.ZERO or velocity != Vector3.ZERO or yaw != _sample_yaw or normal != prev_normal or dist != prev_dist:
 		return false
 	for i in 15:
@@ -118,6 +136,9 @@ func _stationary(body: Array[Transform3D], velocity: Vector3, yaw: float, normal
 
 # Compare with a fixed reference, so small per-frame motion cannot accumulate unnoticed.
 func _quiet(dt: float,body: Array[Transform3D],velocity: Vector3,yaw: float,normal: Vector3,dist: float) -> bool:
+	if world_wind.length_squared() > 1e-4 or (xpbd and xpbd._gust_timer > 0.0) or _panel_bloom > 0.005:
+		_quiet_time = 0.0
+		return false
 	if not xpbd.warm or velocity.length_squared()>1e-6 or yaw!=_sample_yaw or normal!=prev_normal or dist!=prev_dist:
 		_quiet_time = 0.0
 		return false
@@ -277,7 +298,7 @@ func update(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bone
 			if panels:
 				for i in _points.size():
 					_points[i] = _old_points[i].lerp(panels.point[i],blend) if blend<1.0 else panels.point[i]
-			xpbd.solve_substep(_sample_velocity.lerp(velocity,u),lerp_angle(_sample_yaw,yaw,u),
+			xpbd.solve_substep(_sample_velocity.lerp(velocity,u) - world_wind,lerp_angle(_sample_yaw,yaw,u),
 				_xp_joints,_xp_pose,prev_normal.slerp(floor_up,u),lerpf(prev_dist,floor_dist,u),angles,_points)
 	_remainder = tail
 	_panel_tail = maxf(0.0,dt-end_time) if advance_panel else _panel_tail+dt
@@ -286,13 +307,15 @@ func update(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bone
 
 func _step(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bones: Array[Transform3D],floor_up: Vector3,floor_dist: float) -> void:
 	var local := Basis(Vector3.UP,-yaw)
-	var wind := local*velocity
+	var wind := local*(velocity - world_wind)
 	var drag := 1.0-exp(-16.0*dt)
 	acceleration = acceleration.lerp((velocity-last_speed)/dt,drag).limit_length(130.0)
 	turn = clampf(lerpf(turn,angle_difference(last_yaw,yaw)/dt,drag),-8.0,8.0)
 	last_speed = velocity
 	last_yaw = yaw
 	age += dt
+	_panel_bloom *= exp(-5.8 * dt)
+	if _panel_bloom < 0.002: _panel_bloom = 0.0
 	var air_spd := wind.length()
 	var air_speed := smoothstep(0.0,16.0,air_spd)
 	var motion_gate := smoothstep(0.35,3.0,air_spd)
@@ -304,6 +327,8 @@ func _step(dt: float,velocity: Vector3,yaw: float,body: Array[Transform3D],bones
 		lag[k] = lag[k].lerp(spin,1.0-exp(-21.0*dt))
 		anchors[k] = body[k].basis
 	var impulse := local*acceleration
+	var land_bloom := clampf((impulse.y - 8.0) * 0.032, 0.0, 0.48)
+	var bloom_now := clampf(_panel_bloom + land_bloom, 0.0, 0.92)
 	Chains.solve(self,dt,body,bones,floor_up,floor_dist,wind,impulse,air_speed,motion_gate)
 	if panels and xpbd.sleep_mask == 0:
-		panels.solve(dt,body,bones,floor_up,floor_dist,wind,turn,wind_phase)
+		panels.solve(dt,body,bones,floor_up,floor_dist,wind,turn,wind_phase,bloom_now)

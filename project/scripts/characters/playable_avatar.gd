@@ -35,6 +35,9 @@ var floor_up := Vector3.UP
 var _soles: Array[PackedVector3Array] = []
 var _crown := PackedVector3Array()
 var _support := 0.0
+var _flutter_phase := 0.0
+var _flutter_amp := 0.0
+var _flutter_dir := Vector2(0.0, 1.0)
 var blink := 0.0
 var _next_blink := 2.7
 
@@ -239,6 +242,18 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	_curl(1,.987+.022*_trigger_pressure,.9 if gun_id=="blade" else finger)
 	_clear_floor(dt,gun)
 	cloth.update(dt,velocity,yaw,body,skin_pose,floor_up,ground)
+	# Drive GPU vertex-level high-frequency silk & hair-tip micro-flutter (locked across Main + Outline + Rim!)
+	var local_air := Basis(Vector3.UP, -yaw) * (cloth.world_wind - velocity)
+	if cloth.xpbd and cloth.xpbd._gust_timer > 0.0:
+		local_air += cloth.xpbd.gust_vel * 0.55
+	var air_spd := local_air.length()
+	var target_amp := smoothstep(1.2, 14.5, air_spd)
+	_flutter_amp = lerpf(_flutter_amp, target_amp, 1.0 - exp(-10.0 * dt))
+	_flutter_phase = fposmod(_flutter_phase + dt * (5.2 + _flutter_amp * 14.5), TAU * 64.0)
+	var xz := Vector2(local_air.x, local_air.z)
+	if xz.length_squared() > 0.04:
+		_flutter_dir = _flutter_dir.lerp(xz.normalized(), 1.0 - exp(-12.0 * dt)).normalized()
+	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4(_flutter_dir.x, _flutter_dir.y, _flutter_amp, _flutter_phase))
 	for i in skin_pose.size():
 		skin_rig.set_bone_pose(i,skin_pose[i])
 	_contact(gun,gun_id)
@@ -293,6 +308,10 @@ func reset_motion() -> void:
 	_trigger_age = 1.
 	_trigger_pressure = 0.
 	_support = 0.0
+	_flutter_phase = 0.0
+	_flutter_amp = 0.0
+	_flutter_dir = Vector2(0.0, 1.0)
+	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4.ZERO)
 	_flex = 1.0
 
 # The motion driver's head pivot sits inside its helmet, while a skinned

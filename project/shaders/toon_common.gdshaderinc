@@ -190,15 +190,16 @@ vec3 get_specular_vs(vec3 normal_vs, vec3 light_vs, vec3 albedo, vec3 light_map_
 	return raw_spec * (specular_cap / (specular_cap + peak + 1e-4));
 }
 
-// Authentic Genshin/HSR Hair Angel-Ring Specular Band (pure view space)
+// Next-gen Genshin/HSR Hair Angel-Ring Specular Band + Sunlit Backlit Silk Halo (pure view space)
 vec3 get_hair_angel_ring_vs(vec3 normal_vs, vec3 light_vs, vec3 view_vs, float spec_mask, vec2 uv, float detail) {
 	float ndotl = dot(normal_vs, light_vs);
 	float ndotv = max(dot(normal_vs, view_vs), 0.0);
-	float strand_wave = 0.032 * sin(uv.x * 74.0 + uv.y * 10.0) + 0.018 * sin(uv.x * 150.0);
+	float strand_wave = 0.036 * sin(uv.x * 74.0 + uv.y * 10.0) + 0.020 * sin(uv.x * 150.0) + 0.010 * sin(uv.x * 290.0);
 	float band = hair_band(normal_vs, safe_normalize(v_hair_up), light_vs, view_vs, strand_wave, 0.24, detail);
 	float mask = band * smoothstep(0.08, 0.55, spec_mask);
-	mask *= smoothstep(-0.25, 0.45, ndotl) * smoothstep(0.15, 0.55, ndotv);
-	return vec3(0.95, 1.00, 0.94) * mask * hair_ring_intensity;
+	mask *= smoothstep(-0.25, 0.45, ndotl) * smoothstep(0.12, 0.52, ndotv);
+	float b_rim = hair_backlit_rim(normal_vs, view_vs, light_vs, 0.72);
+	return vec3(0.95, 1.00, 0.94) * (mask * hair_ring_intensity * 1.18 + b_rim * 0.24);
 }
 
 float get_rim(vec3 normal_v, vec3 view_v) {
@@ -290,8 +291,8 @@ void eval_nahida_fragment(
 	float cloth_w = (!is_face && !is_hair) ? v_cloth_mask : 0.0;
 	if (cloth_w > 0.01) {
 		vec2 folds = fold_weights(curve * face_sign) * cloth_w;
-		albedo *= mix(vec3(1.0), vec3(0.84, 0.92, 0.86), folds.x * 0.34);
-		albedo *= 1.0 + 0.050 * folds.y;
+		albedo *= mix(vec3(1.0), vec3(0.80, 0.90, 0.83), folds.x * 0.42);
+		albedo *= 1.0 + 0.066 * folds.y;
 	}
 
 	out_base_exp = albedo * albedo_exposure;
@@ -366,15 +367,18 @@ void eval_nahida_light_vs(
 		out_spec_add *= mix(0.28, 1.0, real_shadow);
 	}
 
-	// Botanical emerald-gold backlit translucent SSS on Nahida's flowing lotus petals & 5x5 LeafCape
+	// Botanical emerald-gold dual-lobe velvet sheen + backlit translucent SSS on Nahida's lotus petals & 5x5 LeafCape
 	if (!is_face && !is_hair && v_cloth_mask > 0.01) {
 		float ndv = max(dot(normal_vs, view_vs), 0.0);
+		float ndl = dot(normal_vs, l_flat_vs);
 		float nh = dot(normal_vs, safe_normalize(l_flat_vs + view_vs));
-		out_spec_add += vec3(0.08, 0.10, 0.065) * satin_lobe(nh, response.x, 18.0) * real_shadow * v_cloth_mask;
-		float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.5);
-		float back_side = smoothstep(-0.45, 0.35, -dot(normal_vs, l_flat_vs));
-		float edge_trans = 0.35 + 0.65 * pow(clamp(1.0 - ndv, 0.0, 1.0), 1.7);
-		out_spec_add += vec3(0.66, 0.98, 0.56) * back_view * back_side * edge_trans * v_cloth_mask * 0.24 * albedo_exposure;
+		float sheen = velvet_sheen(ndv, ndl, response.x);
+		out_spec_add += vec3(0.76, 1.00, 0.68) * sheen * v_cloth_mask * 0.19 * real_shadow * albedo_exposure;
+		out_spec_add += vec3(0.095, 0.125, 0.078) * satin_lobe(nh, response.x, 18.0) * real_shadow * v_cloth_mask;
+		float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.4);
+		float back_side = smoothstep(-0.45, 0.35, -ndl);
+		float edge_trans = 0.36 + 0.64 * pow(clamp(1.0 - ndv, 0.0, 1.0), 1.65);
+		out_spec_add += vec3(0.68, 1.00, 0.58) * back_view * back_side * edge_trans * v_cloth_mask * 0.30 * albedo_exposure;
 	}
 
 	if (is_eye_iris > 0.5) {

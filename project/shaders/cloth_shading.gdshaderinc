@@ -6,13 +6,21 @@ float cloth_curve(vec3 dx, vec3 dy, vec3 nx, vec3 ny, float scale) {
 }
 
 vec2 fold_weights(float k) {
-	return vec2(smoothstep(0.12, 0.85, -k), smoothstep(0.18, 0.90, k));
+	return vec2(smoothstep(0.09, 0.78, -k), smoothstep(0.14, 0.84, k));
 }
 
 float satin_lobe(float nh, float k, float power) {
 	vec2 folds = fold_weights(k);
-	float exponent = power * (1.0 + 0.52 * folds.y - 0.22 * folds.x);
-	return pow(clamp(nh, 0.0, 1.0), exponent) * (1.0 + 0.46 * folds.y - 0.38 * folds.x);
+	float exponent = power * (1.0 + 0.58 * folds.y - 0.24 * folds.x);
+	return pow(clamp(nh, 0.0, 1.0), exponent) * (1.0 + 0.56 * folds.y - 0.42 * folds.x);
+}
+
+// Dual-lobe grazing velvet/satin Fresnel sheen accentuated along live convex silk ridges!
+float velvet_sheen(float ndotv, float ndotl, float k) {
+	vec2 folds = fold_weights(k);
+	float grazing = pow(clamp(1.0 - ndotv, 0.0, 1.0), 2.7);
+	float wrap = smoothstep(-0.18, 0.62, ndotl);
+	return grazing * wrap * (0.85 + 0.55 * folds.y - 0.35 * folds.x);
 }
 
 float thread_wave(float phase, float footprint) {

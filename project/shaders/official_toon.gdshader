@@ -72,6 +72,7 @@ varying vec3 v_main_l_vs;
 #include "npr_lighting.gdshaderinc"
 varying vec2 v_response;
 varying vec4 v_material;
+varying vec3 v_live_hair_up;
 
 #include "garment_fit.gdshaderinc"
 
@@ -131,6 +132,7 @@ void eval_official_light_vs(
 	float real_shadow,
 	vec2 response,
 	vec4 material_sample,
+	vec3 hair_up_vs,
 	out vec3 out_diff_factor,
 	out vec3 out_spec_add
 ) {
@@ -203,13 +205,17 @@ void eval_official_light_vs(
 		float ndotv = max(dot(normal_vs, view_vs), 0.0);
 
 		if (surface_kind == 8) {
-			// Silky Kajiya-Kay double Angel-Ring hair specular with per-hero tint harmony
-			float strand_wave = 0.032 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.016 * sin(uv.x * 168.0);
-			vec3 head_up = safe_normalize(v_hair_up);
-			float band = hair_band(normal_vs, head_up, l_flat_vs, view_vs, strand_wave, 0.21, response.y);
-			float ring_vis = smoothstep(-0.22, 0.45, dot(normal_vs, l_flat_vs)) * smoothstep(0.14, 0.50, ndotv);
-			vec3 ring_col = mix(hair_ring_tint, raw_rgb + vec3(0.26), 0.28);
-			out_spec_add += ring_col * band * ring_vis * hair_ring_intensity * albedo_exposure;
+			// Next-gen strand-following Kajiya-Kay dual Angel-Ring + chromatic scatter + sunlit backlit silk halo!
+			float strand_wave = 0.036 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.020 * sin(uv.x * 168.0 - uv.y * 22.0) + 0.010 * sin(uv.x * 310.0);
+			vec3 hair_flow = safe_normalize(hair_up_vs);
+			float band = hair_band(normal_vs, hair_flow, l_flat_vs, view_vs, strand_wave, 0.21, response.y);
+			float ring_vis = smoothstep(-0.22, 0.45, dot(normal_vs, l_flat_vs)) * smoothstep(0.12, 0.48, ndotv);
+			vec3 ring_col = mix(hair_ring_tint, raw_rgb + vec3(0.28), 0.30);
+			out_spec_add += ring_col * band * ring_vis * (hair_ring_intensity * 1.18) * albedo_exposure;
+			float tip_m = 1.0 - smoothstep(hair_grad_range.x, hair_grad_range.y, v_rest_xy.y);
+			float b_rim = hair_backlit_rim(normal_vs, view_vs, l_flat_vs, tip_m);
+			vec3 rim_col = mix(raw_rgb * 1.24 + vec3(0.18), hair_ring_tint, 0.42);
+			out_spec_add += rim_col * b_rim * 0.26 * albedo_exposure;
 		} else if (surface_kind == 10) {
 			float m_mask = eval_metal_mask(raw_rgb);
 			if (m_mask > 0.02) {
@@ -222,14 +228,14 @@ void eval_official_light_vs(
 				out_spec_add += raw_spec * (0.38 / (0.38 + pk + 1e-4)) * albedo_exposure;
 			}
 			float cloth_zone = smoothstep(0.08, 0.26, v_rest_xy.y) * (1.0 - smoothstep(1.36, 1.54, v_rest_xy.y)) * (1.0 - m_mask);
-			float sheen = pow(clamp(1.0 - ndotv, 0.0, 1.0), 3.0) * smoothstep(-0.10, 0.60, dot(normal_vs, l_flat_vs));
-			out_spec_add += fabric_sheen_tint * sheen * fabric_sheen_strength * cloth_zone * albedo_exposure;
-			float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.6);
+			float sheen = velvet_sheen(ndotv, dot(normal_vs, l_flat_vs), response.x);
+			out_spec_add += fabric_sheen_tint * sheen * (fabric_sheen_strength * 1.38) * cloth_zone * albedo_exposure;
+			float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.4);
 			float back_side = smoothstep(-0.45, 0.35, -dot(normal_vs, l_flat_vs));
-			float edge_trans = 0.35 + 0.65 * pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.8);
-			vec3 trans_tint = mix(raw_rgb * 1.18 + vec3(0.10), fabric_sheen_tint, 0.34);
-			out_spec_add += trans_tint * satin_lobe(ndoth, response.x, 18.0) * cloth_zone * 0.11;
-			out_spec_add += trans_tint * back_view * back_side * edge_trans * cloth_zone * 0.22 * albedo_exposure;
+			float edge_trans = 0.36 + 0.64 * pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.7);
+			vec3 trans_tint = mix(raw_rgb * 1.22 + vec3(0.12), fabric_sheen_tint, 0.36);
+			out_spec_add += trans_tint * satin_lobe(ndoth, response.x, 18.0) * cloth_zone * 0.145;
+			out_spec_add += trans_tint * back_view * back_side * edge_trans * cloth_zone * 0.28 * albedo_exposure;
 		}
 		out_spec_add *= mix(0.30, 1.0, real_shadow);
 	}
@@ -240,11 +246,12 @@ void fragment() {
 	vec3 dp_dy = dFdy(VERTEX);
 	vec3 shift_dx = dFdx(v_contact_shift);
 	vec3 shift_dy = dFdy(v_contact_shift);
-	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.045);
+	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.052);
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.35, v_uv.y - v_uv.x * 0.35) * 820.0;
 	vec2 widths = fwidth(phases);
 	float detail = inv_smoothstep(0.55, 2.8, length(fwidth(v_uv)) * 168.0);
 	v_response = vec2(curve, detail);
+	v_live_hair_up = (surface_kind == 8) ? live_hair_up(dp_dx, dp_dy, v_rest_xy.y, safe_normalize(v_hair_up)) : safe_normalize(v_hair_up);
 
 	vec4 tex = texture(albedo_tex, v_uv);
 	v_material = tex;
@@ -307,8 +314,8 @@ void fragment() {
 		NORMAL = fold_cloth_normal(safe_normalize(NORMAL), dp_dx, dp_dy, shift_dx, shift_dy);
 		float drape_zone = smoothstep(0.12, 0.28, v_rest_xy.y) * (1.0 - smoothstep(1.22, 1.38, v_rest_xy.y));
 		vec2 folds = fold_weights(curve) * drape_zone;
-		col *= mix(vec3(1.0), vec3(0.83, 0.78, 0.89), folds.x * 0.35);
-		col *= 1.0 + 0.054 * folds.y;
+		col *= mix(vec3(1.0), vec3(0.78, 0.73, 0.86), folds.x * 0.44);
+		col *= 1.0 + 0.072 * folds.y;
 		// Selective elemental gem / luminous trim shimmer (strictly gated to high-chroma accent pixels)
 		if (accent_emissive_strength > 0.001) {
 			float c_max = max(tex.r, max(tex.g, tex.b));
@@ -356,7 +363,7 @@ void light() {
 		vec3 diff_f;
 		vec3 spec_add;
 		float real_shadow = smoothstep(0.18, 0.72, ATTENUATION);
-		eval_official_light_vs(v_uv, n_vs, v_vs, l_vs, real_shadow, v_response, v_material, diff_f, spec_add);
+		eval_official_light_vs(v_uv, n_vs, v_vs, l_vs, real_shadow, v_response, v_material, v_live_hair_up, diff_f, spec_add);
 		SPECULAR_LIGHT += key_radiance(ALBEDO, diff_f, spec_add, LIGHT_COLOR) * visibility;
 	} else {
 		float guard = (surface_kind <= 4 || surface_kind == 9) ? 0.30 : 0.85;

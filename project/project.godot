@@ -72,3 +72,7 @@ main_light_direction={
 "type": "vec3",
 "value": Vector3(0.45, 0.72, 0.52)
 }
+cloth_flutter={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

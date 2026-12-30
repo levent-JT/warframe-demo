@@ -12,6 +12,7 @@ func build(solver, plan: Layout) -> void:
 	pool.inv_mass.clear(); pool.bone_idx.clear(); pool.anchor_bone.clear(); pool.anchor_pin.clear()
 	pool.pin_floor_clamp.clear(); pool.floor_clear.clear()
 	pool.shape_stiff.clear(); pool.part_radius.clear(); pool.drag_coef.clear(); pool.collide_mask.clear(); pool.group_tag.clear()
+	pool.tip_factor.clear(); pool.phase_seed.clear()
 	pool.edge_a.clear(); pool.edge_b.clear(); pool.edge_len.clear(); pool.edge_comp.clear(); pool.edge_base.clear(); pool.edge_lambda.clear(); pool._struct_edges.clear()
 	pool.strands.clear(); pool.sheets.clear()
 	pool.strand_prev_rot.clear(); pool.sheet_prev_rot.clear()
@@ -51,7 +52,7 @@ func build(solver, plan: Layout) -> void:
 	pool._hair_dirs.resize(pool._hair_roots.size())
 	pool._wp.resize(longest)
 
-func _add_particle(b_idx: int,rest_p: Vector3,im: float,anch: int,a_pin: Vector3,p_clamp: int,f_clr: float,stiff: float,rad: float,drg: float,cmask: int,gtag: int) -> int:
+func _add_particle(b_idx: int,rest_p: Vector3,im: float,anch: int,a_pin: Vector3,p_clamp: int,f_clr: float,stiff: float,rad: float,drg: float,cmask: int,gtag: int,tip_f := 0.0,p_seed := 0.0) -> int:
 	var idx: int = pool.pos.size()
 	pool.pos.append(Vector3.ZERO)
 	pool.prev.append(Vector3.ZERO)
@@ -68,6 +69,8 @@ func _add_particle(b_idx: int,rest_p: Vector3,im: float,anch: int,a_pin: Vector3
 	pool.drag_coef.append(drg)
 	pool.collide_mask.append(cmask)
 	pool.group_tag.append(gtag)
+	pool.tip_factor.append(tip_f)
+	pool.phase_seed.append(p_seed)
 	return idx
 
 func _add_edge(a: int,b: int,comp: float,base_b: int) -> void:
@@ -99,20 +102,25 @@ func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b
 	for j in count-1:
 		total_len += layout.pivots[first_b+j].distance_to(layout.pivots[first_b+j+1])
 	var len_norm := clampf(0.55/maxf(0.35,total_len),0.78,1.15)
+	# Deterministic per-strand phase & aero variance so multi-lock hair & ribbons separate organically!
+	var strand_id: int = pool.strands.size()
+	var s_phase := float(strand_id) * 1.93 + side * 1.37 + float(kind) * 0.71
+	var s_drag_var := 0.90 + 0.24 * fposmod(float(strand_id) * 0.6180339 + maxf(0.0, side) * 0.27, 1.0)
 	for j in count:
 		var bi := first_b+j
 		var rp := layout.pivots[bi]
 		var f := float(j)/float(count-1)
-		var im := 0.0 if j==0 else lerpf(1.12,0.86,f)
+		var im := 0.0 if j==0 else lerpf(1.12,0.88,f)
 		var stiff := 0.0
 		if j>0:
-			var s_root := 0.155 if kind==Layout.MANTLE else (0.165 if kind==Layout.HAIR else 0.115)
-			var s_tip := 0.082 if kind==Layout.MANTLE else (0.075 if kind==Layout.HAIR else 0.056)
-			stiff = lerpf(s_root,s_tip,pow(f,0.75))*len_norm
+			# Firm sculpted roots, freed silky lower lengths & tips for sweeping anime arcs!
+			var s_root := 0.145 if kind==Layout.MANTLE else (0.155 if kind==Layout.HAIR else 0.105)
+			var s_tip := 0.038 if kind==Layout.MANTLE else (0.036 if kind==Layout.HAIR else 0.026)
+			stiff = lerpf(s_root,s_tip,pow(f,0.72))*len_norm
 		var p_mask := (cmask & ~1) if (kind==Layout.HAIR and j<=1) else cmask
 		# Off-axis floor clearance accounts for Sash ribbon width so baked mesh stays above ground!
 		var f_clr := (0.042 if (kind==Layout.SASH and layout.wide_drape) else 0.024)
-		var pid := _add_particle(bi,rp,im,goal_anch,rp,p_clamp,f_clr,stiff,rad,base_drag*(0.76+0.54*f),p_mask,gtag)
+		var pid := _add_particle(bi,rp,im,goal_anch,rp,p_clamp,f_clr,stiff,rad,base_drag*s_drag_var*(0.76+0.68*f),p_mask,gtag,f,s_phase)
 		if kind==Layout.HAIR and j>=2:
 			pool._hair_free_idx.append(pid)
 		elif j>=1 and (kind==Layout.MANTLE or (kind==Layout.SASH and goal_anch<=2)) and layout.grid>=0:
@@ -149,6 +157,7 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 	var gtag := 2 if sname.begins_with("TailCoatL") else (3 if sname.begins_with("TailCoatR") else (4 if sname.begins_with("Bustle") else 6))
 	var is_bustle := gtag==4
 	var is_outer := gtag==6
+	var sheet_id: int = pool.sheets.size()
 	for r in rows:
 		var f := float(r)/float(rows-1)
 		for c in cols:
@@ -156,10 +165,12 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 			var rp := layout.pivots[bi]
 			var anch := int(pin_bones[c]) if c<pin_bones.size() else base_b
 			var im := 0.0 if r==0 else lerpf(1.08,0.88,f)
-			var stiff := 0.0 if r==0 else lerpf(0.115,0.032,pow(f,0.82))
+			# Firm shoulder/waist attachment, fluid billowing lower cape & swallowtail hems!
+			var stiff := 0.0 if r==0 else lerpf(0.105,0.016,pow(f,0.76))
+			var col_phase := float(sheet_id) * 2.15 + float(c) * 1.12
 			# Bustle bottom charms & lower swallowtail/leaf-cape tips carry extra floor clearance for off-axis mesh!
 			var f_clr := (0.048 if (is_bustle and r>=2) else (0.036 if r>=rows-2 else 0.026))
-			var pid := _add_particle(bi,rp,im,anch,rp,1,f_clr,stiff,0.018,1.34*drag_mul*(0.72+0.68*f),cmask,gtag)
+			var pid := _add_particle(bi,rp,im,anch,rp,1,f_clr,stiff,0.018,1.42*drag_mul*(0.72+0.82*f),cmask,gtag,f,col_phase)
 			if r>=1:
 				if gtag==2: pool._coat_l_free_idx.append(pid)
 				elif gtag==3: pool._coat_r_free_idx.append(pid)

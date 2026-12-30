@@ -122,6 +122,7 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 				var sgn := 1.0 if dir.z>=rest_dir_world.z else -1.0
 				out_angles[bi] = Vector3(d_ang*sgn,0.0,dir.x-rest_dir_world.x)
 
+	var sheet_slew := 1.0-exp(-60.0*state.STEP)
 	for sh in state.sheets:
 		var fp: int = sh.first_p
 		if (mask & (1 << tags[fp]))!=0: continue
@@ -170,6 +171,11 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 					var u_orth := n.cross(v).normalized()
 					if not u_orth.is_zero_approx():
 						bone_rot = (Basis(u_orth,v,n)*ri_val).orthonormalized()
+				if _has_prev_frames:
+					var q_ref := ref_rot.get_rotation_quaternion()
+					var q_live := bone_rot.get_rotation_quaternion()
+					if q_ref.dot(q_live)<0.0: q_live = -q_live
+					bone_rot = Basis(q_ref.slerp(q_live,sheet_slew)).orthonormalized()
 				sheet_prev_rot[pi] = bone_rot
 				var axis := bone_rot.scaled(Vector3.ONE*sf)
 				var pin := layout.pivots[bi]

@@ -50,6 +50,8 @@ var _backflip := 0.0
 var _side_roll := 0.0
 var _outfit_plane := Plane(Vector3.UP,0)
 var _near_ground := false
+var _was_air_cloth := false
+var _prev_vy_cloth := 0.0
 var _ground_probe := PhysicsRayQueryParameters3D.new()
 var grip := ""
 var enemy := false
@@ -58,6 +60,7 @@ var _bow := 0.0
 const Showcase = preload("res://scripts/characters/rig/runner_showcase.gd")
 const LowerBody = preload("res://scripts/characters/rig/runner_lower_body.gd")
 const WeaponPose = preload("res://scripts/characters/rig/runner_weapon_pose.gd")
+const MondstadtAmbient = preload("res://scripts/world/maps/mondstadt_ambient.gd")
 const STANCES = Showcase.STANCES
 var display_zoom := 0.0
 var display_angle := 0.0:
@@ -177,6 +180,8 @@ func reset_motion() -> void:
 	_head_gaze_yaw = 0.0
 	_turn = 0.0
 	_near_ground = false
+	_was_air_cloth = false
+	_prev_vy_cloth = 0.0
 	_ground_offset.fill(0.0)
 	_slope.fill(Basis.IDENTITY)
 	_sampled = false
@@ -207,12 +212,18 @@ func reset_motion() -> void:
 # render frame used to skip launch / landing events during short links.
 func on_launch(_pos: Vector3, direction: Vector3) -> void:
 	_motion.launched(direction)
+	if costume:
+		costume.cloth.add_gust(Vector3(0.0, -3.5, 13.5), 0.48, 0.38)
 
 func on_wall_push(_pos: Vector3, _normal: Vector3) -> void:
 	_motion.pushed()
+	if costume:
+		costume.cloth.add_gust(Vector3(0.0, -3.0, 5.5), 0.28, 0.22)
 
 func on_double_jump(_pos: Vector3) -> void:
 	_motion.double_jumped()
+	if costume:
+		costume.cloth.add_gust(Vector3(0.0, -6.2, 4.5), 0.40, 0.28)
 
 func sample_player(p: PlayerController, dt: float) -> void:
 	# Warframe 3P Free-Run Body Facing:
@@ -261,6 +272,12 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	# Keep the world-space plane from the physics tick, then evaluate it at
 	# the interpolated body. Air blend is an animation weight, not a height.
 	if costume:
+		var air_now := not p.is_on_floor()
+		if _was_air_cloth and not air_now and _prev_vy_cloth < -4.5:
+			var bloom_w := clampf(smoothstep(4.5, 21.0, -_prev_vy_cloth), 0.24, 0.85)
+			costume.cloth.add_gust(Vector3(0.0, 3.2 * bloom_w, 2.5 * bloom_w), bloom_w, 0.32)
+		_was_air_cloth = air_now
+		_prev_vy_cloth = p.velocity.y
 		_near_ground = p.is_on_floor()
 		if _near_ground:
 			_outfit_plane = Plane(p.get_floor_normal(),p.global_position)
@@ -328,6 +345,15 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var supported := _near_ground and not preview
 		costume.floor_up = basis.inverse()*_outfit_plane.normal if supported else Vector3.UP
 		costume.ground = clampf(-_outfit_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
+		# Feed live Mondstadt outdoor wind (or gentle studio breath / Aim Glide zero-G updraft!) into cloth solver
+		if preview:
+			var st_gust := 0.55 + 0.45 * sin(clock * 0.95)
+			costume.cloth.world_wind = Vector3(0.65 * st_gust, 0.0, 0.85 * st_gust)
+		else:
+			var w := MondstadtAmbient.ambient_wind
+			if p.locomotion == "AIM_GLIDE":
+				w += Vector3(0.0, 2.6, 0.0)
+			costume.cloth.world_wind = w
 		var impact := maxf(maxf(_tuck, _backflip), maxf(compression * 7., _motion.firing * 4.2))
 		costume.reload_weight = 0. if preview else reload
 		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)

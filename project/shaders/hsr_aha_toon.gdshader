@@ -51,6 +51,7 @@ varying vec3 v_main_l_vs;
 #include "npr_lighting.gdshaderinc"
 varying vec2 v_response;
 varying vec4 v_material;
+varying vec3 v_live_hair_up;
 
 #include "garment_fit.gdshaderinc"
 
@@ -129,6 +130,7 @@ void eval_aha_light_vs(
 	float real_shadow,
 	vec2 response,
 	vec4 material_sample,
+	vec3 hair_up_vs,
 	out vec3 out_diff_factor,
 	out vec3 out_spec_add
 ) {
@@ -197,13 +199,16 @@ void eval_aha_light_vs(
 		float ndotv = max(dot(normal_vs, view_vs), 0.0);
 
 		if (surface_kind == 8) {
-			// Silky HSR silver-lavender Kajiya-Kay double Angel-Ring specular
-			float strand_wave = 0.032 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.016 * sin(uv.x * 168.0);
-			vec3 head_up = safe_normalize(v_hair_up);
-			float band = hair_band(normal_vs, head_up, l_flat_vs, view_vs, strand_wave, 0.21, response.y);
-			float ring_vis = smoothstep(-0.22, 0.45, dot(normal_vs, l_flat_vs)) * smoothstep(0.14, 0.50, ndotv);
-			vec3 ring_col = mix(vec3(1.0, 0.98, 1.0), vec3(0.86, 0.78, 1.0), 0.26);
-			out_spec_add += ring_col * band * ring_vis * hair_ring_intensity * albedo_exposure;
+			// Live strand-following pearlescent silver-lavender Kajiya-Kay double Angel-Ring + sunlit backlit halo!
+			float strand_wave = 0.036 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.020 * sin(uv.x * 168.0 - uv.y * 20.0) + 0.010 * sin(uv.x * 310.0);
+			vec3 hair_flow = safe_normalize(hair_up_vs);
+			float band = hair_band(normal_vs, hair_flow, l_flat_vs, view_vs, strand_wave, 0.21, response.y);
+			float ring_vis = smoothstep(-0.22, 0.45, dot(normal_vs, l_flat_vs)) * smoothstep(0.12, 0.48, ndotv);
+			vec3 ring_col = mix(vec3(1.0, 0.98, 1.0), vec3(0.86, 0.78, 1.0), 0.28);
+			out_spec_add += ring_col * band * ring_vis * (hair_ring_intensity * 1.18) * albedo_exposure;
+			float tip_m = 1.0 - smoothstep(0.55, 1.48, v_rest_xy.y);
+			float b_rim = hair_backlit_rim(normal_vs, view_vs, l_flat_vs, tip_m);
+			out_spec_add += mix(vec3(0.96, 0.90, 1.0), tex.rgb * 1.25 + vec3(0.14), 0.40) * b_rim * 0.26 * albedo_exposure;
 		} else if (surface_kind == 10 || surface_kind == 9) {
 			float m_mask = eval_metal_mask(tex.rgb, overlay_a);
 			if (m_mask > 0.02) {
@@ -215,19 +220,19 @@ void eval_aha_light_vs(
 				float pk = max(raw_spec.r, max(raw_spec.g, raw_spec.b));
 				out_spec_add += raw_spec * (0.38 / (0.38 + pk + 1e-4)) * albedo_exposure;
 			}
-			// Soft velvet satin sheen + thin-silk backlit subsurface transmission on skirt/swallowtail folds
+			// Dual-lobe velvet satin sheen + thin-silk backlit subsurface transmission on skirt/swallowtail folds
 			if (surface_kind == 10) {
 				float cloth_zone = smoothstep(0.06, 0.25, v_rest_xy.y) * (1.0 - smoothstep(1.18, 1.38, v_rest_xy.y)) * (1.0 - m_mask);
 				float red_silk = smoothstep(0.14, 0.34, tex.r - max(tex.g, tex.b));
 				float white_silk = smoothstep(0.64, 0.86, min(tex.r, min(tex.g, tex.b)));
-				float sheen = pow(clamp(1.0 - ndotv, 0.0, 1.0), 3.0) * smoothstep(-0.1, 0.6, dot(normal_vs, l_flat_vs));
-				out_spec_add += vec3(1.0, 0.42, 0.56) * red_silk * sheen * 0.17 * albedo_exposure;
-				float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.6);
+				float sheen = velvet_sheen(ndotv, dot(normal_vs, l_flat_vs), response.x);
+				out_spec_add += mix(vec3(0.95, 0.92, 1.0), vec3(1.0, 0.42, 0.58), red_silk) * sheen * (0.14 + 0.12 * red_silk) * cloth_zone * albedo_exposure;
+				float back_view = pow(clamp(dot(-l_flat_vs, view_vs), 0.0, 1.0), 2.4);
 				float back_side = smoothstep(-0.45, 0.35, -dot(normal_vs, l_flat_vs));
-				float edge_trans = 0.35 + 0.65 * pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.8);
-				vec3 trans_tint = mix(vec3(0.95, 0.22, 0.38), vec3(1.0, 0.92, 0.96), white_silk);
-				out_spec_add += trans_tint * satin_lobe(ndoth, response.x, 18.0) * cloth_zone * 0.11;
-				out_spec_add += trans_tint * back_view * back_side * edge_trans * cloth_zone * (0.20 + 0.14 * red_silk) * albedo_exposure;
+				float edge_trans = 0.36 + 0.64 * pow(clamp(1.0 - ndotv, 0.0, 1.0), 1.7);
+				vec3 trans_tint = mix(vec3(0.98, 0.24, 0.40), vec3(1.0, 0.92, 0.96), white_silk);
+				out_spec_add += trans_tint * satin_lobe(ndoth, response.x, 18.0) * cloth_zone * 0.145;
+				out_spec_add += trans_tint * back_view * back_side * edge_trans * cloth_zone * (0.25 + 0.16 * red_silk) * albedo_exposure;
 			}
 		}
 		out_spec_add *= mix(0.30, 1.0, real_shadow);
@@ -239,11 +244,12 @@ void fragment() {
 	vec3 dp_dy = dFdy(VERTEX);
 	vec3 shift_dx = dFdx(v_contact_shift);
 	vec3 shift_dy = dFdy(v_contact_shift);
-	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.045);
+	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.052);
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.35, v_uv.y - v_uv.x * 0.35) * 820.0;
 	vec2 widths = fwidth(phases);
 	float detail = inv_smoothstep(0.55, 2.8, length(fwidth(v_uv)) * 168.0);
 	v_response = vec2(curve, detail);
+	v_live_hair_up = (surface_kind == 8) ? live_hair_up(dp_dx, dp_dy, v_rest_xy.y, safe_normalize(v_hair_up)) : safe_normalize(v_hair_up);
 	vec4 tex = texture(albedo_tex, v_uv);
 	float overlay_a = use_overlay_mask ? texture(overlay_mask_tex, v_uv).a : 0.0;
 	v_material = vec4(tex.rgb, overlay_a);
@@ -305,8 +311,8 @@ void fragment() {
 		NORMAL = fold_cloth_normal(safe_normalize(NORMAL), dp_dx, dp_dy, shift_dx, shift_dy);
 		float drape_zone = smoothstep(0.16, 0.32, v_rest_xy.y) * (1.0 - smoothstep(1.08, 1.24, v_rest_xy.y));
 		vec2 folds = fold_weights(curve) * drape_zone;
-		col *= mix(vec3(1.0), vec3(0.82, 0.76, 0.88), folds.x * 0.36);
-		col *= 1.0 + 0.055 * folds.y;
+		col *= mix(vec3(1.0), vec3(0.78, 0.72, 0.86), folds.x * 0.44);
+		col *= 1.0 + 0.072 * folds.y;
 	}
 
 	vec3 base_exp = col * albedo_exposure;
@@ -351,7 +357,7 @@ void light() {
 		vec3 diff_f;
 		vec3 spec_add;
 		float real_shadow = smoothstep(0.18, 0.72, ATTENUATION);
-		eval_aha_light_vs(v_uv, n_vs, v_vs, l_vs, real_shadow, v_response, v_material, diff_f, spec_add);
+		eval_aha_light_vs(v_uv, n_vs, v_vs, l_vs, real_shadow, v_response, v_material, v_live_hair_up, diff_f, spec_add);
 		SPECULAR_LIGHT += key_radiance(ALBEDO, diff_f, spec_add, LIGHT_COLOR) * visibility;
 	} else {
 		float guard = (surface_kind <= 4 || surface_kind == 9) ? 0.30 : 0.85;

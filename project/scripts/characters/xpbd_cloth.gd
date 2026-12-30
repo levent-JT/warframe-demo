@@ -28,6 +28,14 @@ var anchor_pin := PackedVector3Array()
 var pin_floor_clamp := PackedByteArray()
 var shape_stiff := PackedFloat32Array()
 var drag_coef := PackedFloat32Array()
+var tip_factor := PackedFloat32Array()
+var phase_seed := PackedFloat32Array()
+
+# Transient parkour aerodynamic gust impulse (Bullet Jump vortex, Double Jump updraft, Landing bloom)
+var gust_vel := Vector3.ZERO
+var gust_bloom := 0.0
+var _gust_timer := 0.0
+var _gust_duration := 0.25
 
 # True XPBD distance constraints with Lagrange multiplier accumulation
 var edge_a := PackedInt32Array()
@@ -97,6 +105,9 @@ func reset() -> void:
 	_smooth_acc = Vector3.ZERO
 	_smooth_omega = 0.0
 	_turb_t = 0.0
+	gust_vel = Vector3.ZERO
+	gust_bloom = 0.0
+	_gust_timer = 0.0
 	pos.fill(Vector3.ZERO)
 	prev.fill(Vector3.ZERO)
 	vel.fill(Vector3.ZERO)
@@ -281,8 +292,6 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 	var iters := 3 # True XPBD Lagrange multipliers converge cleanly in 3 passes!
 	var vel_alpha := 1.0-exp(-14.0*h)
 	var acc_alpha := 1.0-exp(-12.0*h)
-	var hair_damp := exp(-10.5*h)
-	var silk_damp := exp(-10.2*h) # High-speed Rayleigh damping kills chatter without slowing idle settle!
 
 	# Pre-cache per-solve edge target lengths & scaled XPBD compliance ONCE!
 	var n_edges := edge_a.size()
@@ -293,21 +302,41 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 	for hc in _hair_roots.size():
 		_hair_dirs[hc] = (_rotations[_hair_bases[hc]]*_hair_rest[hc]).normalized()
 
+	# Advance parkour gust impulse smoothly on the 240 Hz substep clock
+	var cur_gust_v := Vector3.ZERO
+	var cur_bloom := 0.0
+	if _gust_timer > 0.0:
+		_gust_timer = maxf(0.0, _gust_timer - h)
+		var gt_u := _gust_timer / maxf(0.01, _gust_duration)
+		var env := sin(PI * clampf(1.0 - gt_u, 0.0, 1.0)) * gt_u
+		cur_gust_v = gust_vel * env
+		cur_bloom = gust_bloom * env
+
 	var old_v := _smooth_vel
 	_smooth_vel = _smooth_vel.lerp(local_target_vel,vel_alpha)
 	_smooth_omega = lerpf(_smooth_omega,raw_omega,vel_alpha)
 	var raw_acc := ((_smooth_vel-old_v)*inv_h).limit_length(160.0)
 	_smooth_acc = _smooth_acc.lerp(raw_acc,acc_alpha)
-	var frame_acc := _smooth_acc.limit_length(55.0)
-	var air_vel := -_smooth_vel
-	var air_spd := _smooth_vel.length()
-	_turb_t += smoothstep(0.35,3.0,air_spd)*h*(1.8+smoothstep(0.0,16.0,air_spd)*6.8)
-	var updraft := clampf(air_vel.y*0.64,0.0,9.8)
-	var grav_eff := GRAVITY*tilt_grav
-	var pressure_gate := smoothstep(0.55,1.8,air_spd)
-	var air_active := smoothstep(0.55,14.0,air_spd)
+	var frame_acc := _smooth_acc.limit_length(62.0)
+	var air_vel := -_smooth_vel + cur_gust_v
+	var air_spd := air_vel.length()
+	_turb_t += smoothstep(0.28,2.6,air_spd)*h*(2.2+smoothstep(0.0,15.0,air_spd)*7.8)
+	var updraft := clampf(air_vel.y*0.72,0.0,10.8)
+	# Landing shock bloom from rapid vertical arrest (hair & capes gracefully flare out on touchdown!)
+	var land_shock := clampf((frame_acc.y - 6.0) * 0.045, 0.0, 0.55)
+	var total_bloom := clampf(cur_bloom + land_shock, 0.0, 0.95)
+	var pressure_gate := smoothstep(0.45,1.6,air_spd)
+	var air_active := smoothstep(0.40,12.5,air_spd)
+	# Subtle upright gravity drape when moving (0.0 when stationary -> preserves exact 0.0000 mm idle stillness!)
+	var grav_eff := GRAVITY*maxf(tilt_grav, air_active*0.22)
 	var flow_dir := (air_vel/air_spd) if air_spd>0.05 else Vector3.BACK
 	var omega_vec := Vector3(0.0,_smooth_omega,0.0)
+	# Tip-graded damping: silky low damping on moving tips (5.4-5.8), crisp settling damping near rest (10.4)
+	var move_alive := maxf(air_active, smoothstep(0.4, 3.0, absf(_smooth_omega)))
+	var hair_damp_root := exp(-10.2*h)
+	var hair_damp_tip := exp(-lerpf(10.2, 5.4, move_alive)*h)
+	var silk_damp_root := exp(-10.0*h)
+	var silk_damp_tip := exp(-lerpf(10.0, 5.8, move_alive)*h)
 
 	# Area-based anisotropic face aerodynamics for open cloth sheets (broadside billow vs edge-on slip!)
 	_aero_extra.fill(Vector3.ZERO)
@@ -330,16 +359,16 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 					var vc := (vel[i00]+vel[i01]+vel[i10]+vel[i11])*0.25
 					var v_rel := air_vel-vc
 					var vn := v_rel.dot(fn)
-					# Normal pressure force proportional to face area & |vn|*vn
+					# Normal pressure force proportional to face area & |vn|*vn (richer silky cape/coat billowing!)
 					var load_ratio := vn*absf(vn)*area
-					var f_norm := fn*(18.0*load_ratio/sqrt(1.0+load_ratio*load_ratio))*pressure_gate
+					var f_norm := fn*(25.0*load_ratio/sqrt(1.0+load_ratio*load_ratio))*pressure_gate
 					var q_acc := f_norm*0.25
 					_aero_extra[i00] += q_acc
 					_aero_extra[i01] += q_acc
 					_aero_extra[i10] += q_acc
 					_aero_extra[i11] += q_acc
 
-	# 1. Pin roots & integrate free particles under inertia + gravity + anisotropic aero + spatial waves
+	# 1. Pin roots & integrate free particles under inertia + gravity + anisotropic aero + independent strand waves
 	for i in count:
 		if (sleep_mask & (1 << group_tag[i]))!=0: continue
 		if _effective_inv_mass[i]<=0.0:
@@ -350,34 +379,43 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 			continue
 		prev[i] = pos[i]
 		var v := vel[i]
+		var tf := tip_factor[i]
 		var rel_v := air_vel-v
 		var rel_spd := rel_v.length()
 		# Sheets blend lower isotropic skin-friction with face-normal pressure; strands use full drag
 		var gt := group_tag[i]
 		var iso_mul := 0.72 if (gt==2 or gt==3 or gt==4 or gt==6) else 1.0
-		var aero := (rel_v*(drag_coef[i]*iso_mul*(0.45+0.075*minf(rel_spd,18.0)))).limit_length(38.0)+_aero_extra[i]
-		# Wind-direction-aligned Strouhal vortex shedding (ripples travel downstream along real airflow!)
+		var aero := (rel_v*(drag_coef[i]*iso_mul*(0.52+0.085*minf(rel_spd,18.0)))).limit_length(44.0)+_aero_extra[i]
+		# 2-octave wind-aligned Strouhal vortex shedding with per-strand phase_seed -> independent silky hair locks!
 		if air_active>0.001:
-			var f_amp := air_active*1.18
+			var f_amp := air_active*(1.65 + 1.25*tf)
 			var rp := rest_local[i]
-			var down_stream := (pos[i]-hip).dot(flow_dir)*5.6
-			var sp_phase := down_stream+rp.x*4.2-rp.y*2.4
+			var down_stream := (pos[i]-hip).dot(flow_dir)*5.8
+			var sp_phase := down_stream + phase_seed[i] + rp.x*4.4 - rp.y*2.6
+			var hi_phase := sp_phase*1.85 - _turb_t*2.45
 			aero += Vector3(
-				sin(_turb_t*1.36-sp_phase)*f_amp,
-				cos(_turb_t*1.78-sp_phase*0.85)*f_amp*0.56,
-				sin(_turb_t*1.02-sp_phase*1.18)*f_amp*0.50
+				(sin(_turb_t*1.42-sp_phase) + 0.36*sin(hi_phase))*f_amp,
+				(cos(_turb_t*1.84-sp_phase*0.85) + 0.30*cos(hi_phase*0.9))*f_amp*0.58,
+				(sin(_turb_t*1.08-sp_phase*1.18) + 0.28*sin(hi_phase*1.1))*f_amp*0.52
 			)
+		# Radial landing / Bullet-Jump bloom pushes hair & hems gently outward-upward!
 		var rel_p := pos[i]-hip
+		var bloom_acc := Vector3.ZERO
+		if total_bloom > 0.001 and tf > 0.05:
+			var rad_xz := Vector3(rel_p.x, 0.0, rel_p.z)
+			var rad_dir := rad_xz.normalized() if rad_xz.length_squared() > 0.0004 else Vector3.BACK
+			bloom_acc = (rad_dir * 12.0 + Vector3.UP * 7.5) * (total_bloom * tf)
 		var turn_acc := Vector3.ZERO
 		if absf(_smooth_omega)>0.01:
 			var w_x_p := omega_vec.cross(rel_p)
-			turn_acc = (-omega_vec.cross(w_x_p)*0.55-omega_vec.cross(v)*0.65).limit_length(22.0)
-		var st := shape_stiff[i]*lerpf(1.0,0.44,air_active)*lerpf(1.0,0.28,tilt_grav)
+			turn_acc = (-omega_vec.cross(w_x_p)*0.72-omega_vec.cross(v)*0.72).limit_length(26.0)
+		var st := shape_stiff[i]*lerpf(1.0,0.34,air_active)*lerpf(1.0,0.24,tilt_grav)
 		var spring_acc := Vector3.ZERO
 		if st>0.0001:
-			spring_acc = ((_goals[i]-pos[i])*(st*1180.0)).limit_length(85.0)
-		var acc := grav_eff+Vector3(0.0,updraft*0.95,0.0)+aero-frame_acc*0.14+turn_acc+spring_acc
-		v = (v+acc*h).limit_length(10.5)
+			spring_acc = ((_goals[i]-pos[i])*(st*1080.0)).limit_length(82.0)
+		var inertia_w := 0.16 + 0.22 * tf
+		var acc := grav_eff+Vector3(0.0,updraft*1.05,0.0)+aero+bloom_acc-frame_acc*inertia_w+turn_acc+spring_acc
+		v = (v+acc*h).limit_length(11.0)
 		pos[i] += v*h
 
 	# 2. True XPBD Constraint Projection with Lagrange Multipliers (zero lambda each substep!)
@@ -453,12 +491,13 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 				pos[i] = _limited[i]+applied
 				_record_contact(i,applied)
 
-	# 3. Update XPBD velocities + thresholded Rayleigh axial strain-rate damping (zero idle creep!)
+	# 3. Update XPBD velocities with tip-graded silky damping + thresholded Rayleigh axial damping (zero idle creep!)
 	for i in count:
 		if _effective_inv_mass[i]<=0.0: continue
 		var gt := group_tag[i]
-		var damp := silk_damp if (gt>=2 and gt<=6) else hair_damp
-		vel[i] = ((pos[i]-prev[i])*inv_h*damp).limit_length(10.0)
+		var tf := tip_factor[i]
+		var damp := lerpf(silk_damp_root, silk_damp_tip, tf) if (gt>=2 and gt<=6) else lerpf(hair_damp_root, hair_damp_tip, tf)
+		vel[i] = ((pos[i]-prev[i])*inv_h*damp).limit_length(10.5)
 	for se in _struct_edges:
 		var a := edge_a[se]
 		var b := edge_b[se]

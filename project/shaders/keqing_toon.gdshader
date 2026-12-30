@@ -51,12 +51,16 @@ varying vec3 v_main_l_vs;
 #include "npr_lighting.gdshaderinc"
 varying vec2 v_response;
 varying vec4 v_material;
+varying vec3 v_live_hair_up;
+varying vec3 v_contact_shift;
 #include "keqing_pose.gdshaderinc"
 #include "garment_fit.gdshaderinc"
 #include "face_acting.gdshaderinc"
 
 void vertex() {
-	VERTEX = fit_costume(VERTEX, CUSTOM1);
+	vec3 fitted = fit_costume(VERTEX, CUSTOM1);
+	v_contact_shift = mat3(MODELVIEW_MATRIX) * (fitted - VERTEX);
+	VERTEX = fitted;
 	if (player_skin && part_type < 4) VERTEX = shape_face(VERTEX, UV2);
 	vec3 p = VERTEX;
 	vec3 n = NORMAL;
@@ -197,7 +201,11 @@ void get_part_palettes(int ptype, out vec3 shadow_col, out vec3 lit_col, out vec
 
 void fragment() {
 	// First-order footprints before eye parallax, material masks or alpha rejection.
-	float curve = cloth_curve(dFdx(VERTEX), dFdy(VERTEX), dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.042);
+	vec3 dp_dx = dFdx(VERTEX);
+	vec3 dp_dy = dFdy(VERTEX);
+	vec3 shift_dx = dFdx(v_contact_shift);
+	vec3 shift_dy = dFdy(v_contact_shift);
+	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.048);
 	float detail = inv_smoothstep(0.55, 2.8, length(fwidth(v_uv)) * 160.0);
 	float u_abs = abs(UV2.x);
 	float band_aa = max(0.0005, fwidth(UV2.y + 0.22 * abs(u_abs - 0.064)) * 0.65);
@@ -206,6 +214,7 @@ void fragment() {
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.42, v_uv.y - v_uv.x * 0.42) * 760.0;
 	vec2 widths = fwidth(phases);
 	v_response = vec2(curve, detail);
+	v_live_hair_up = (part_type == 4 || part_type == 5) ? live_hair_up(dp_dx, dp_dy, UV2.y, safe_normalize(v_head_up_vs)) : safe_normalize(v_head_up_vs);
 
 	vec3 n_ws = safe_normalize(FRONT_FACING ? v_world_normal : -v_world_normal);
 	vec3 view_vs = safe_normalize(-VERTEX);
@@ -399,12 +408,13 @@ void fragment() {
 		albedo = mix(albedo * 0.92, albedo * vec3(1.12, 1.04, 1.02) + vec3(0.048, 0.034, 0.038), silk_curve * sheen_w);
 	}
 
-	// Live signed first-order curvature fold shading + subtle violet silk brocade weave for Keqing cloth
+	// Live signed first-order curvature fold shading + GPU ripple normal tilt + violet silk brocade weave for Keqing cloth
 	if (player_skin && wardrobe < 0 && (part_type == 6 || part_type == 9 || part_type == 11 || part_type == 13)) {
 		float cloth_w = (part_type == 6) ? (1.0 - smoothstep(0.18, 0.45, ilm_metal)) : 1.0;
+		NORMAL = fold_cloth_normal(safe_normalize(NORMAL), dp_dx, dp_dy, shift_dx, shift_dy);
 		vec2 folds = fold_weights(curve) * cloth_w;
-		albedo *= mix(vec3(1.0), vec3(0.80, 0.77, 0.92), folds.x * 0.34);
-		albedo *= 1.0 + 0.052 * folds.y;
+		albedo *= mix(vec3(1.0), vec3(0.76, 0.72, 0.90), folds.x * 0.42);
+		albedo *= 1.0 + 0.068 * folds.y;
 		float weave_a = thread_wave(phases.x, widths.x);
 		float weave_b = thread_wave(phases.y, widths.y);
 		albedo *= 1.0 + (0.015 * weave_a + 0.012 * weave_b) * cloth_w;
@@ -440,6 +450,7 @@ void eval_hoyoverse_cel(
 	vec2 uv,
 	vec2 response,
 	vec4 ilm,
+	vec3 hair_up_vs,
 	out vec3 out_diff_factor,
 	out vec3 out_spec_add
 ) {
@@ -514,13 +525,15 @@ void eval_hoyoverse_cel(
 		float term_band = smoothstep(0.30, 0.43, sh_val) * (1.0 - smoothstep(0.43, 0.58, sh_val));
 		out_diff_factor = (lit_col - shadow_col) * ramp + sss_col * term_band;
 
-		// Authentic Genshin/HSR anisotropic Hair Angel-Ring highlight
-		float strand_wave = 0.042 * sin(uv.x * 78.0 + uv.y * 12.0) + 0.022 * sin(uv.x * 160.0 - uv.y * 18.0);
-		float band = hair_band(n_vs, safe_normalize(v_head_up_vs), l_vs, v_vs, strand_wave, 0.23, response.y);
+		// Live strand-following anisotropic Hair Angel-Ring + sunlit backlit silk halo!
+		float strand_wave = 0.044 * sin(uv.x * 78.0 + uv.y * 12.0) + 0.024 * sin(uv.x * 160.0 - uv.y * 18.0) + 0.012 * sin(uv.x * 310.0);
+		float band = hair_band(n_vs, safe_normalize(hair_up_vs), l_vs, v_vs, strand_wave, 0.23, response.y);
 		float hair_mask = ilm_spec * (1.0 - ilm_metal);
 		float angel_ring = band * hair_mask
-			* smoothstep(-0.20, 0.48, ndl) * smoothstep(0.15, 0.55, ndv) * mix(0.22, 1.0, real_shadow);
-		out_spec_add += vec3(0.96, 0.93, 1.0) * angel_ring * 0.30 * albedo_exposure;
+			* smoothstep(-0.20, 0.48, ndl) * smoothstep(0.12, 0.52, ndv) * mix(0.22, 1.0, real_shadow);
+		out_spec_add += vec3(0.97, 0.93, 1.0) * angel_ring * 0.36 * albedo_exposure;
+		float b_rim = hair_backlit_rim(n_vs, v_vs, l_vs, (part_type == 5) ? 0.85 : 0.45);
+		out_spec_add += vec3(0.92, 0.82, 1.0) * b_rim * 0.24 * (1.0 - ilm_metal) * mix(0.30, 1.0, real_shadow) * albedo_exposure;
 
 		if (ilm_metal > 0.05) {
 			vec2 mc_uv = vec2(0.5 * n_vs.x + 0.5, 1.0 - (0.5 * n_vs.y + 0.5));
@@ -543,12 +556,14 @@ void eval_hoyoverse_cel(
 			* (1.0 - ilm_metal) * spec_boost * mix(0.25, 1.0, real_shadow);
 		out_spec_add += vec3(0.96, 0.94, 1.0) * satin * albedo_exposure;
 
-		// Backlit thin-silk translucent rim SSS for Keqing's pleated skirt, lotus cloak & ribbons
+		// Dual-lobe velvet/satin sheen + backlit thin-silk translucent rim SSS for Keqing's pleated skirt, lotus cloak & ribbons
 		if (player_skin && wardrobe < 0 && (part_type == 9 || part_type == 11 || part_type == 13)) {
-			float back_view = pow(clamp(dot(-l_vs, v_vs), 0.0, 1.0), 2.6);
+			float sheen = velvet_sheen(ndv, ndl, response.x);
+			out_spec_add += vec3(0.88, 0.80, 1.0) * sheen * (1.0 - ilm_metal) * 0.20 * mix(0.25, 1.0, real_shadow) * albedo_exposure;
+			float back_view = pow(clamp(dot(-l_vs, v_vs), 0.0, 1.0), 2.4);
 			float back_side = smoothstep(-0.45, 0.35, -ndl);
-			float edge_trans = 0.32 + 0.68 * pow(clamp(1.0 - ndv, 0.0, 1.0), 1.8);
-			out_spec_add += vec3(0.76, 0.56, 0.98) * back_view * back_side * edge_trans * (1.0 - ilm_metal) * 0.22 * albedo_exposure;
+			float edge_trans = 0.34 + 0.66 * pow(clamp(1.0 - ndv, 0.0, 1.0), 1.7);
+			out_spec_add += vec3(0.80, 0.60, 1.0) * back_view * back_side * edge_trans * (1.0 - ilm_metal) * 0.28 * albedo_exposure;
 		}
 
 		float metal_w = (part_type == 7) ? max(ilm_metal, 0.72) : ilm_metal;
@@ -578,7 +593,7 @@ void light() {
 		vec3 diff_f;
 		vec3 spec_add;
 		float real_shadow = smoothstep(0.18, 0.72, ATTENUATION);
-		eval_hoyoverse_cel(ALBEDO, n_vs, v_vs, l_vs, real_shadow, v_uv, v_response, v_material, diff_f, spec_add);
+		eval_hoyoverse_cel(ALBEDO, n_vs, v_vs, l_vs, real_shadow, v_uv, v_response, v_material, v_live_hair_up, diff_f, spec_add);
 		SPECULAR_LIGHT += key_radiance(ALBEDO, diff_f, spec_add, LIGHT_COLOR) * visibility;
 	} else {
 		float guard = (part_type < 4 || part_type == 12) ? 0.34 : 1.0;

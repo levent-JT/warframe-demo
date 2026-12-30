@@ -39,22 +39,51 @@ float face_field(sampler2D sdf, vec2 uv, float side) {
 	return mix(a, b, smoothstep(-0.12, 0.12, side));
 }
 
-// Project head-down into the strand plane. Two shifted lobes share its half vector.
+// Reconstruct the exact live deformed view-space hair strand flow tangent from rest-height gradient
+// so Angel-Ring highlights bend seamlessly along streaming hair locks during sprint, slide & bullet jump!
+vec3 live_hair_up(vec3 dp_dx, vec3 dp_dy, float rest_y, vec3 fallback_up) {
+	vec3 nf = cross(dp_dx, dp_dy);
+	float n2 = dot(nf, nf);
+	if (n2 < 1.0e-12) {
+		return fallback_up;
+	}
+	vec3 n_tri = nf * inversesqrt(n2);
+	vec3 grad_y = cross(dp_dy, n_tri) * dFdx(rest_y) + cross(n_tri, dp_dx) * dFdy(rest_y);
+	float g2 = dot(grad_y, grad_y);
+	if (g2 < 1.0e-10) {
+		return fallback_up;
+	}
+	vec3 live_dir = grad_y * inversesqrt(g2);
+	float conf = smoothstep(1.0e-10, 1.0e-6, g2) * smoothstep(-0.35, 0.20, dot(live_dir, fallback_up));
+	return safe_normalize(mix(fallback_up, live_dir, conf * 0.72));
+}
+
+// Project live strand-up into the surface plane. Dual shifted Kajiya-Kay lobes (primary silk + shifted scatter).
 vec2 hair_lobes(vec3 n, vec3 up, vec3 h, float shift, float detail) {
 	vec3 axis = n * dot(up, n) - up;
 	float confidence = smoothstep(0.002, 0.08, dot(axis, axis));
 	vec3 strand = safe_normalize(axis);
-	vec3 t1 = safe_normalize(strand + n * (0.16 + shift * detail));
-	vec3 t2 = safe_normalize(strand - n * (0.14 + 0.5 * shift * detail));
-	float a = pow(max(0.0, 1.0 - npr_sq(dot(t1, h))), mix(7.0, 14.0, detail));
-	float b = pow(max(0.0, 1.0 - npr_sq(dot(t2, h))), 5.0);
-	return vec2(a, b * 0.36) * confidence * mix(0.58, 1.0, detail);
+	vec3 t1 = safe_normalize(strand + n * (0.14 + shift * detail));
+	vec3 t2 = safe_normalize(strand - n * (0.18 + 0.65 * shift * detail));
+	float a = pow(max(0.0, 1.0 - npr_sq(dot(t1, h))), mix(9.0, 18.0, detail));
+	float b = pow(max(0.0, 1.0 - npr_sq(dot(t2, h))), mix(4.5, 7.5, detail));
+	return vec2(a, b * 0.44) * confidence * mix(0.62, 1.0, detail);
 }
 
 float hair_band(vec3 n, vec3 up, vec3 l, vec3 v, float shift, float center, float detail) {
 	vec3 h = safe_normalize(l + v);
 	float offset = dot(up, n) - center - 0.13 * dot(up, h) + shift * detail;
-	float ring = inv_smoothstep(0.035, 0.116, abs(offset)) + 0.30 * inv_smoothstep(0.08, 0.235, abs(offset));
+	float primary_ring = inv_smoothstep(0.028, 0.102, abs(offset));
+	float secondary_ring = 0.36 * inv_smoothstep(0.075, 0.225, abs(offset - 0.055));
 	vec2 lobes = hair_lobes(n, up, h, shift, detail);
-	return ring * (0.52 + 0.46 * lobes.x) + lobes.y * 0.58;
+	return primary_ring * (0.56 + 0.52 * lobes.x) + secondary_ring * (0.35 + 0.45 * lobes.y) + lobes.y * 0.54;
+}
+
+// Sun-backlit translucent silk halo along hair silhouettes & wispy tips!
+float hair_backlit_rim(vec3 n, vec3 v, vec3 l, float tip_mask) {
+	float ndv = max(dot(n, v), 0.0);
+	float rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 2.5);
+	float back = pow(clamp(dot(-l, v), 0.0, 1.0), 2.0);
+	float side_wrap = smoothstep(-0.35, 0.65, -dot(n, l));
+	return rim * (0.32 + 0.68 * back * side_wrap) * (0.48 + 0.52 * tip_mask);
 }
