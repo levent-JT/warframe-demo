@@ -32,7 +32,7 @@ func setup(nav: AStarGrid2D, arena) -> void:
 
 func _chest(fighters: Array[Node3D], player: PlayerController, i: int) -> Vector3:
 	if i == 0:
-		return fighters[0].position + Vector3.UP * (0.63 if player.crouching else 1.16)
+		return player.get_aim_point()
 	var bot := fighters[i] as TargetBot
 	return bot.get_aim_point() if bot != null else (fighters[i].position + Vector3.UP * 1.16)
 
@@ -149,14 +149,13 @@ func step_bot(
 	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
 		_fire(bot, aim, range_m, my_chest, player, world, audio_bus, space, is_alive_cb, damage_player_cb)
 
-func update_visuals(dt: float, fighters: Array[Node3D], player: PlayerController) -> void:
+func update_visuals(fighters: Array[Node3D], player: PlayerController) -> void:
 	for i: int in range(1, fighters.size()):
 		var bot := fighters[i] as Rival
 		if bot.alive:
 			var distance := player.camera.global_position.distance_to(bot.global_position)
 			bot.badge.pixel_size = clampf(distance * 0.00091, 0.001, 0.009)
 			bot.rig.set_distance(distance)
-			bot.rig.pose(dt, bot.facing, bot.pitch, bot.motion, bot.weapon_id, bot.recoil)
 
 func _fire(
 	bot: Rival,
@@ -189,7 +188,8 @@ func _fire(
 	if hit.is_empty():
 		return
 	var obj: Object = hit.collider
-	if not obj.has_meta("bot") and obj != player:
+	var hit_player: bool = obj.has_meta("player_hit") and obj.get_meta("player_hit") == player
+	if not obj.has_meta("bot") and not hit_player:
 		var metal := str(obj.get_meta("surface", "")) == "metal"
 		if audio_bus:
 			audio_bus.play_at("impact_metal" if metal else "impact_concrete", end, -14.0)
@@ -199,7 +199,7 @@ func _fire(
 	var amount := WeaponSpecs.damage_at(bot.weapon_id, from.distance_to(end), -1.0, is_head) * (0.68 if heavy else 0.78)
 	if amount <= 0.0:
 		return
-	if obj == player and bool(is_alive_cb.call(0)):
+	if hit_player and bool(is_alive_cb.call(0)):
 		damage_player_cb.call(amount, bot.slot)
 	elif obj.has_meta("bot"):
 		var victim := obj.get_meta("bot") as Rival

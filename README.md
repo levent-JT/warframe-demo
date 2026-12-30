@@ -18,7 +18,21 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 - **配置**：统一收纳全部 **画面**（性能/满配画质、65°–120° 视野、一倍镜）、**灵敏度**（CS2 鼠标灵敏度、开镜倍率、自动冲刺）、**声音**（主音量、音效音量、静音与试听）与 **按键**（全键盘/鼠标侧键改键与清空）。
 - **在线模式**：预留入口（当前版本暂未开放）。
 
-外观不改变碰撞体、弹道或基础数值。第一人称持枪与拉弓使用出战角色自己的手、前臂与袖口，随角色和画质档同步切换。电脑对手固定使用战甲。
+### 三档体型与射击判定
+
+| 体型 | 角色 | 站立判定高度 | 头部半径 | 躯干半径 |
+| --- | --- | ---: | ---: | ---: |
+| 儿童 | 纳西妲 | 145 cm | 15 cm | 14 cm |
+| 少年 / 少女 | 刻晴、胡桃、芙宁娜、流萤、阿哈 | 165 cm | 13 cm | 17 cm |
+| 成男 / 成女 | 雷电将军、卡芙卡、黄泉 | 180 cm | 11 cm | 20 cm |
+
+同档角色共用固定尺寸的头部、躯干和腿部判定，位置和朝向随动作变化。身高按站立判定计算，发梢、帽子和衣摆不计入。角色保留原有头身比和四肢比例，模型轮廓与判定边缘会有少量差异。
+
+所有角色共用移动胶囊，通行、翻越、跑速和生命规则保持一致。第一人称、第三人称和开镜时都使用同一套射击判定。电脑对手的战甲采用成人档，AI 命中玩家头部也按同距离身体伤害的 1.5 倍结算。
+
+### 角色外观
+
+第一人称持枪与拉弓使用出战角色自己的手、前臂与袖口，随角色和画质档同步切换。
 
 | 角色（作品） | 性能档三角面 | 满配档三角面 | 蒙皮关节 | 布料与头发物理拓扑 |
 |---|---:|---:|---:|---|
@@ -158,7 +172,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 155 个高内聚 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 159 个高内聚 GDScript、27 个独立 `.gdshader` 和 10 个 `.gdshaderinc` 公共头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 - [main.gd](project/scripts/main.gd) — 组织场景、对局、角色预览与视口。[反馈路由](project/scripts/core/combat_feedback_router.gd) 随切图重新绑定，[镜头预设与截图](project/scripts/presentation/capture_director.gd) 独立处理。
 - [health_shield_component.gd](project/scripts/core/health_shield_component.gd) / [settings_store.gd](project/scripts/core/settings_store.gd) / [player_input_frame.gd](project/scripts/player/player_input_frame.gd) — 全实体统一血盾组件、持久化存储与面向 32-tick 联机的可序列化输入指令帧。

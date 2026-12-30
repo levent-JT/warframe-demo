@@ -64,7 +64,7 @@ func setup(kind: String, char_scene: PackedScene, ui_font: Font = null, p_axis: 
 	_patrol_phase = randf() * TAU
 
 	var spec := CharacterRegistry.get_spec(kind)
-	_body_y = float(spec.get("body_y", 0.958))
+	_body_y = float(spec.body_y)
 	_build_hitboxes(spec)
 
 	_visual_rig = CharacterVisualRig.new()
@@ -92,15 +92,15 @@ func _build_hitboxes(spec: Dictionary) -> void:
 
 	_body_col = CollisionShape3D.new()
 	var bcap := CapsuleShape3D.new()
-	bcap.radius = float(spec.get("body_radius", 0.146))
-	bcap.height = float(spec.get("body_height", 0.62))
+	bcap.radius = float(spec.body_radius)
+	bcap.height = float(spec.body_height)
 	_body_col.shape = bcap
 	_body_col.position = Vector3(0.0, _body_y, 0.0)
 	body_static.add_child(_body_col)
 
-	var leg_r := float(spec.get("leg_radius", 0.074))
-	var leg_h := float(spec.get("leg_height", 0.812))
-	var leg_x := float(spec.get("stance_spread", 0.09))
+	var leg_r := float(spec.leg_radius)
+	var leg_h := float(spec.leg_height)
+	var leg_x := float(spec.stance_spread)
 	for i: int in 2:
 		var leg := CollisionShape3D.new()
 		var capsule := CapsuleShape3D.new()
@@ -121,15 +121,14 @@ func _build_hitboxes(spec: Dictionary) -> void:
 
 	_head_col = CollisionShape3D.new()
 	var hsph := SphereShape3D.new()
-	hsph.radius = float(spec.get("head_radius", 0.124))
+	hsph.radius = float(spec.head_radius)
 	_head_col.shape = hsph
-	_head_col.position = Vector3(0.0, float(spec.get("head_y", 1.376)), float(spec.get("head_z", 0.018)))
+	_head_col.position = Vector3(0.0, float(spec.head_y), float(spec.get("head_z", 0.018)))
 	head_static.add_child(_head_col)
 	add_child(head_static)
 
 func get_aim_point() -> Vector3:
-	var chest_y: float = _body_col.position.y if _body_col != null else _body_y
-	return global_position + Vector3(0.0, chest_y, 0.0)
+	return _body_col.global_position
 
 func take_damage(amount: float, hit_dir: Vector3, force: float = 5.0, is_crit: bool = false, hit_world_pos: Vector3 = Vector3.ZERO) -> bool:
 	if not vitals.alive:

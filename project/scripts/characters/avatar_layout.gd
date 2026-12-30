@@ -3,6 +3,12 @@ extends RefCounted
 # Source coordinates are in metres, with +Z forward and left on +X.
 # Each row is the rest pivot of a separately skinned link. No scene nodes
 # from the practice targets or their animation code are used at runtime.
+# Uniform correction of the imported meshes, measured at the face in idle.
+# Keep limb ratios intact. Never read these values when resolving a hit.
+const MODEL_FIT := {
+	"furina": 1.055, "hutao": 1.05, "aha": 1.04, "firefly": 1.04,
+	"raiden": 1.09, "kafka": 1.125, "acheron": 1.10,
+}
 const TURN := Basis(Vector3.UP,PI)
 const HAIR := 0
 const MANTLE := 1
@@ -39,6 +45,7 @@ func _init(id: String) -> void:
 	var is_aha := id=="aha"
 	wide_drape = is_aha
 	scale = float(Official.get_profile(id).scale) if is_official else (1.19 if small else (1.0 if is_aha else 1.15))
+	scale *= float(MODEL_FIT.get(id, 1.0))
 	if is_official:
 		pivots.assign(Official.get_profile(id).core)
 	elif is_aha:

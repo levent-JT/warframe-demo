@@ -1,5 +1,8 @@
 extends Node3D
 
+signal hero_changed(id: String)
+
+const HitRig = preload("res://scripts/characters/combat_hit_rig.gd")
 const Wardrobe = preload("res://scripts/characters/playable_avatar.gd")
 var costume: Wardrobe
 var detail := true
@@ -129,6 +132,7 @@ func setup(is_enemy := false) -> void:
 func choose(id: String) -> void:
 	if enemy or id==hero or id not in Wardrobe.IDS: return
 	hero = id
+	hero_changed.emit(id)
 	var coating := 3 if hero=="aha" else 0
 	_gun_material.set_shader_parameter("livery",coating)
 	if costume:
@@ -186,10 +190,7 @@ func set_detail(value: bool) -> void:
 	if costume: costume.set_detail(value)
 
 func reanchor_view() -> void:
-	melee_blend.reset()
-	_sampled = false
-	_poses.reset()
-	_ik.reset()
+	# A camera switch must not reset the physics pose used by combat.
 	_flash_time = 0.0
 	flash.visible = false
 	if costume:
@@ -260,10 +261,6 @@ func on_double_jump(_pos: Vector3) -> void:
 func sample_player(p: PlayerController, dt: float) -> void:
 	_facing.sample_player(p, _motion.firing, _sampled, dt)
 	_motion.advance(p, dt, stride, _facing.facing_yaw)
-	if not p.cam_rig.third_person:
-		# Preserve action clocks during first person without solving the mesh.
-		_sampled = false
-		return
 	melee_blend.sample(p.combat, p.active_weapon == "blade", dt)
 	# Keep the world-space plane from the physics tick, then evaluate it at
 	# the interpolated body. Air blend is an animation weight, not a height.
@@ -314,10 +311,13 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	var active_id := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
 	weapon.transform = displayed
-	if _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
+	if p.cam_rig.third_person and _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
 		var sprint := p.locomotion=="SPRINT"
 		p.audio.play("footstep",-10.5 if sprint else -15.5,1.08 if sprint else 0.95,0.09)
 	_cycle = false
+
+func sync_hits(hits: HitRig) -> void:
+	hits.sync(basis, _bones if enemy else _poses.current, not enemy)
 
 static func _raise_weight(progress: float) -> float:
 	# Finish mounting the weapon before the first-person arms take over.

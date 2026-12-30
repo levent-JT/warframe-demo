@@ -15,10 +15,15 @@ const AUX_JOINTS := ["Spine1", "Neck", "L Hand", "R Hand"]
 
 var _owner_bot: Node3D
 var _visual_rig: CharacterVisualRig
-var _spec: Dictionary
 var _body_col: CollisionShape3D
 var _head_col: CollisionShape3D
 var _legs: Array[CollisionShape3D] = []
+var _head_rest: Vector3
+var _head_to_body: float
+var _hip_y: float
+var _leg_radius: float
+var _ankle_to_center: float
+var _model_scale: float
 
 var _rig: Skeleton3D
 var _bones := PackedInt32Array()
@@ -40,8 +45,9 @@ var _crit_kick: float = 0.0
 var _knock_rot := Vector3.ZERO
 var _knock_vel := Vector3.ZERO
 var _pivot_y: float = 0.69
-var _stance_spread: float = 0.097
+var _stance_spread: float
 var _is_nahida: bool = false
+var _uses_shader_pose: bool
 
 func setup(
 	owner_bot: Node3D,
@@ -53,13 +59,20 @@ func setup(
 ) -> void:
 	_owner_bot = owner_bot
 	_visual_rig = visual_rig
-	_spec = spec
 	_body_col = body_col
 	_head_col = head_col
 	_legs = legs
+	_head_rest = head_col.position
+	_head_to_body = float(spec.head_y) - float(spec.body_y)
+	_hip_y = float(spec.hip_y)
+	_leg_radius = float(spec.leg_radius)
+	_ankle_to_center = float(spec.leg_height) * 0.5 - _leg_radius
+	_model_scale = float(spec.get("model_scale", 1.0))
 	_pivot_y = float(spec.get("pivot_y", 0.69))
-	_stance_spread = float(spec.get("stance_spread", 0.097))
-	_is_nahida = str(spec.get("kind", "")) == "nahida"
+	_stance_spread = float(spec.stance_spread)
+	var shader_mode := str(spec.get("shader_mode", "keqing_glb"))
+	_is_nahida = shader_mode == "nahida_fbx"
+	_uses_shader_pose = shader_mode == "keqing_glb"
 	_idle_phase = _rng.randf() * TAU
 	_anim_time = _rng.randf() * 10.0
 
@@ -122,10 +135,11 @@ func update(delta: float, travel: float, patrol_speed: float, camera: Camera3D) 
 	if _rig:
 		_pose_skeleton(breath, sway, stride, idle_w, head_yaw, head_tilt)
 	else:
-		var pose := Vector4(breath, stride, head_yaw, head_tilt)
-		var pose2 := Vector4(_anim_time, _flinch, _crit_kick, travel * clampf(patrol_speed / 3.0, 0.0, 1.5))
-		_visual_rig.set_pose_uniforms(pose, pose2)
-		_sync_keqing_hitboxes(breath, stride)
+		if _uses_shader_pose:
+			var pose := Vector4(breath, stride, head_yaw, head_tilt)
+			var pose2 := Vector4(_anim_time, _flinch, _crit_kick, travel * clampf(patrol_speed / 3.0, 0.0, 1.5))
+			_visual_rig.set_pose_uniforms(pose, pose2)
+		_sync_root_hitboxes(breath, stride)
 
 	var foot_uv := 0.14 if not _is_nahida else 0.12
 	_visual_rig.update_contact_shadow(stride, foot_uv, 1.0)
@@ -160,9 +174,7 @@ func _bind_skeleton_pose() -> void:
 	for i: int in 2:
 		var arm := _rig.get_bone_global_rest(_bones[4 + i]).origin - _rig.get_bone_global_rest(_bones[2 + i]).origin
 		_arm_drop[i] = atan2(absf(arm.x), -arm.y) - 0.28
-	var head_y := float(_spec.get("head_y", 1.153))
-	var head_z := float(_spec.get("head_z", 0.016))
-	_head_delta = _rig_to_model.affine_inverse() * Vector3(0.0, head_y, head_z) - _rig.get_bone_global_rest(_bones[1]).origin
+	_head_delta = _rig_to_model.affine_inverse() * _head_rest - _rig.get_bone_global_rest(_bones[1]).origin
 
 func _bend(i: int, angles: Vector3) -> void:
 	var q := _axes[i]
@@ -215,34 +227,34 @@ func _pose_skeleton(breath: float, sway: float, stride: float, idle_w: float, ga
 	var facing := (_rig.global_basis * head.basis.y).normalized()
 	_visual_rig.set_face_direction(facing)
 
-	_fit_capsule(_body_col, (_joint(6) + _joint(7)) * 0.5, _joint(0) + Vector3.UP * 0.046)
+	var left_hip := _joint(6)
+	var right_hip := _joint(7)
+	_align_body((left_hip + right_hip) * 0.5)
 	for i: int in 2:
-		_fit_capsule(_legs[i], _joint(10 + i), _joint(6 + i))
+		_align_leg(_legs[i], _joint(10 + i), left_hip if i == 0 else right_hip)
 
-func _sync_keqing_hitboxes(breath: float, stride: float) -> void:
+func _sync_root_hitboxes(breath: float, stride: float) -> void:
 	var xf := _visual_rig.visual_root.transform
-	var head_y := float(_spec.get("head_y", 1.376))
-	var head_z := float(_spec.get("head_z", 0.018))
-	_head_col.position = xf * Vector3(0.0, head_y + breath * 0.008, head_z - _flinch * 0.028)
-	_fit_capsule(_body_col, xf * Vector3(0.0, 0.794, 0.012), xf * Vector3(0.0, 1.115 + breath * 0.006, 0.012 - _flinch * 0.025))
+	# Mirror the shader's offsets in model space, then apply the uniform visual scale.
+	var pose_scale := _model_scale if _uses_shader_pose else 0.0
+	var offset := Vector3(0.0, breath * 0.008, -_flinch * 0.032) * pose_scale
+	_head_col.position = xf * (_head_rest + offset)
+	_align_body(xf * (Vector3.UP * _hip_y))
 	for i: int in 2:
 		var side := 1.0 if i == 0 else -1.0
 		var step_x := stride * side
-		var ankle := Vector3(
-			side * _stance_spread + stride * 0.132,
-			0.074 + maxf(0.0, step_x) * 0.072,
-			0.022 + side * 0.030 + step_x * 0.048
-		)
-		_fit_capsule(_legs[i], xf * ankle, xf * Vector3(side * 0.072, 0.745, 0.018))
+		var ankle := Vector3(side * _stance_spread, _leg_radius, 0.022)
+		ankle += Vector3(stride * 0.132, maxf(0.0, step_x) * 0.072, side * 0.030 + step_x * 0.048) * pose_scale
+		_align_leg(_legs[i], xf * ankle, xf * Vector3(side * _stance_spread, _hip_y, 0.0))
 
-func _fit_capsule(col: CollisionShape3D, base: Vector3, top: Vector3) -> void:
-	var shape := col.shape as CapsuleShape3D
-	var axis := top - base
-	var axis_len := axis.length()
-	if axis_len < 0.001:
-		return
-	col.position = (top + base) * 0.5
-	col.basis = Basis(Quaternion(Vector3.UP, axis / axis_len))
-	var height := axis_len + 2.0 * shape.radius
-	if absf(shape.height - height) > 0.001:
-		shape.height = height
+# The torso stays tangent to the head even during recoil. Joints supply only
+# directions and anchors, never the dimensions of a combat shape.
+func _align_body(hip: Vector3) -> void:
+	var axis := (_head_col.position - hip).normalized()
+	_body_col.position = _head_col.position - axis * _head_to_body
+	_body_col.basis = Basis(Quaternion(Vector3.UP, axis))
+
+func _align_leg(col: CollisionShape3D, ankle: Vector3, hip: Vector3) -> void:
+	var axis := (hip - ankle).normalized()
+	col.position = ankle + axis * _ankle_to_center
+	col.basis = Basis(Quaternion(Vector3.UP, axis))

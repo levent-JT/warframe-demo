@@ -39,6 +39,7 @@ signal perspective_changed(third: bool)
 const Runner = preload("res://scripts/characters/runner_rig.gd")
 const CancelPolicy = preload("res://scripts/player/action_cancel_policy.gd")
 var avatar := Runner.new()
+var _hits := preload("res://scripts/characters/combat_hit_rig.gd").new()
 var input_buf := PlayerInputBuffer.new()
 var cam_rig := PlayerCameraRig.new()
 var movement := ParkourMovement.new()
@@ -201,7 +202,10 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 
 	avatar.setup()
 	add_child(avatar)
+	_hits.setup(self, true)
 	avatar.choose(config.hero)
+	_hits.reset(avatar.hero)
+	avatar.hero_changed.connect(_hits.reset)
 	viewmodel.visible = false
 	position = spawn_pos
 	add_child(_shot_ray)
@@ -246,8 +250,16 @@ func set_perspective(third: bool) -> void:
 	avatar.visible = not cam_rig.first_person_view and cam_rig.boom_length > 0.72
 	perspective_changed.emit(third)
 
+func get_aim_point() -> Vector3:
+	return _hits.aim_point()
+
+func set_combat_enabled(enabled: bool) -> void:
+	collision_layer = (collision_layer | 4) if enabled else (collision_layer & ~4)
+	_hits.set_enabled(enabled)
+
 func reset_position() -> void:
-	collision_layer |= 4
+	_hits.reset(avatar.hero)
+	set_combat_enabled(true)
 	avatar.reset_motion()
 	position = spawn_pos
 	velocity = Vector3.ZERO
@@ -399,6 +411,7 @@ func _physics_process(dt: float) -> void:
 		movement.roll_active_duration, movement.roll_kind
 	)
 	avatar.sample_player(self,dt)
+	avatar.sync_hits(_hits)
 	if cam_rig.third_person and avatar.costume:
 		avatar.costume.obstacles.sample(self)
 	audio.update_continuous(is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)

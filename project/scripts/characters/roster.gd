@@ -3,6 +3,7 @@ extends RefCounted
 # Single Source of Truth for playable hero roster metadata:
 # Display names, faction titles, accent colors, and showcase camera framing profiles.
 
+const Layout = preload("res://scripts/characters/avatar_layout.gd")
 const OfficialLayout = preload("res://scripts/characters/layouts/official_layout.gd")
 
 const NAMES := {
@@ -42,7 +43,19 @@ static func source(id: String) -> String:
 static func display_title(id: String) -> String:
 	return String(TITLES.get(id, NAMES.get(id, id)))
 
+static var _framing: Dictionary = {}
+
 static func showcase_profile(id: String) -> Dictionary:
+	if _framing.has(id):
+		return _framing[id]
+	var framing := _base_framing(id).duplicate()
+	var fit := float(Layout.MODEL_FIT.get(id, 1.0))
+	for key in ["depth", "body_focus", "head_focus"]:
+		framing[key] *= fit
+	_framing[id] = framing
+	return framing
+
+static func _base_framing(id: String) -> Dictionary:
 	if SHOWCASE_OVERRIDES.has(id):
 		return SHOWCASE_OVERRIDES[id]
 	if OfficialLayout.has_profile(id):

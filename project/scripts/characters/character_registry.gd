@@ -5,6 +5,8 @@ extends RefCounted
 # Future generations can register additional Genshin/anime characters via register_character()
 # without touching combat orchestration, animation, FX, or HUD logic.
 
+const Profiles = preload("res://scripts/characters/body_profiles.gd")
+
 static var _specs: Dictionary = {}
 static var _initialized: bool = false
 
@@ -25,18 +27,10 @@ static func _ensure_defaults() -> void:
 		"fx_primary": Color(0.76, 0.34, 1.0),
 		"fx_secondary": Color(1.0, 0.84, 0.22),
 		"fx_height": 1.62,
-		"body_radius": 0.146,
-		"body_height": 0.62,
-		"body_y": 0.958,
-		"leg_radius": 0.074,
-		"leg_height": 0.812,
-		"head_radius": 0.124,
-		"head_y": 1.376,
-		"head_z": 0.018,
+		"model_scale": 1.105455, # keqing_pose.gdshaderinc head pivot at 1.375 m
 		"pivot_y": 0.72,
 		"bar_y": 1.76,
 		"shadow_size": Vector2(0.88, 0.74),
-		"stance_spread": 0.097,
 	}
 	_specs["nahida"] = {
 		"kind": "nahida",
@@ -51,18 +45,10 @@ static func _ensure_defaults() -> void:
 		"fx_primary": Color(0.28, 0.96, 0.44),
 		"fx_secondary": Color(1.0, 0.88, 0.26),
 		"fx_height": 1.38,
-		"body_radius": 0.119,
-		"body_height": 0.50,
-		"body_y": 0.788,
-		"leg_radius": 0.066,
-		"leg_height": 0.677,
-		"head_radius": 0.132,
-		"head_y": 1.153,
-		"head_z": 0.016,
+		"model_scale": 1.137358, # Face_Eye rest center at 1.143 m
 		"pivot_y": 0.64,
 		"bar_y": 1.50,
 		"shadow_size": Vector2(0.74, 0.62),
-		"stance_spread": 0.075,
 	}
 
 	_specs["aha"] = {
@@ -71,32 +57,29 @@ static func _ensure_defaults() -> void:
 		"element": "quantum",
 		"scene_path": "res://assets/hsr/aha/aha.glb",
 		"shader_mode": "hsr_aha",
-		"rig_path": "AhaModel/Skeleton3D",
+		"rig_path": "", # No Bip001 pose joints on this material source.
 		"accent_color": Color(0.95, 0.18, 0.34),
 		"bar_secondary_color": Color(0.72, 0.34, 0.98),
 		"name_color": Color(0.99, 0.96, 0.98),
 		"fx_primary": Color(0.96, 0.22, 0.38),
 		"fx_secondary": Color(0.78, 0.44, 1.0),
 		"fx_height": 1.68,
-		"body_radius": 0.144,
-		"body_height": 0.64,
-		"body_y": 0.99,
-		"leg_radius": 0.072,
-		"leg_height": 0.85,
-		"head_radius": 0.124,
-		"head_y": 1.48,
-		"head_z": 0.012,
+		"model_scale": 1.014009, # Face rest center at 1.499 m
 		"pivot_y": 0.74,
 		"bar_y": 1.84,
 		"shadow_size": Vector2(0.88, 0.74),
-		"stance_spread": 0.095,
 	}
 
 static func get_spec(kind: String) -> Dictionary:
 	_ensure_defaults()
-	if _specs.has(kind):
-		return _specs[kind]
-	return _specs["keqing"]
+	var spec: Dictionary = _specs.get(kind, _specs["keqing"])
+	# Never mutate the authored measurements or derive hit volumes from mesh bounds.
+	var result := spec.merged(Profiles.for_hero(kind), true)
+	var scale_factor := float(spec.get("model_scale", 1.0))
+	for key: String in ["pivot_y", "bar_y", "fx_height", "shadow_size"]:
+		if result.has(key):
+			result[key] *= scale_factor
+	return result
 
 static func register_character(kind: String, spec: Dictionary) -> void:
 	_ensure_defaults()

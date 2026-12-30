@@ -126,7 +126,7 @@ func apply_player_damage(amount: float, attacker_slot: int) -> void:
 		respawn = 3.0
 		awaiting_respawn_confirm = true
 		killed_by = NAMES[attacker_slot]
-		player.collision_layer &= ~4
+		player.set_combat_enabled(false)
 		player.mouse_captured = false
 		record(attacker_slot, 0)
 		if winner < 0:
@@ -170,13 +170,14 @@ func _physics_process(dt: float) -> void:
 			continue
 		bot.tick_shield(dt)
 		_ai.step_bot(bot, dt, seconds, fighters, player, world, player.audio, space, _alive, apply_player_damage)
+		bot.sample_pose(dt)
 		if winner >= 0:
 			break
 
-func _process(dt: float) -> void:
+func _process(_dt: float) -> void:
 	if not active:
 		return
-	_ai.update_visuals(dt, fighters, player)
+	_ai.update_visuals(fighters, player)
 
 func _alive(i: int) -> bool:
 	if i <= 0:

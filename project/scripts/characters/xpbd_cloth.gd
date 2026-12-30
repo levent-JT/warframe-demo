@@ -543,7 +543,9 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 
 	# Guard-rail: clamp any extreme post-collision sheet warp/weft strain cleanly without touching normal flow
 	if not sheets.is_empty():
-		for sweep in 3:
+		# Long costumes may need additional contact projections during a roll.
+		# Stop as soon as every structural edge is within tolerance.
+		for sweep in 6:
 			_dirty.fill(0)
 			if not _limit_strain(floor_up,floor_dist): break
 			for i in count:

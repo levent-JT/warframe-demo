@@ -4,6 +4,8 @@ signal eliminated(victim_slot: int, killer_slot: int, death_pos: Vector3, scatte
 
 const Runner = preload("res://scripts/characters/runner_rig.gd")
 const RIVAL_WEAPONS: Array[String] = ["m4", "wsp", "latron", "ak", "barrett"]
+const HitRig = preload("res://scripts/characters/combat_hit_rig.gd")
+var _hits := HitRig.new()
 var rig := Runner.new()
 var slot: int
 var weapon_id: String
@@ -32,13 +34,12 @@ func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
 	slot = number
 	tag = title
 	weapon_id = RIVAL_WEAPONS[(maxi(1, slot) - 1) % RIVAL_WEAPONS.size()]
-	_build_hitboxes({"body_y":1.12,"body_radius":0.25,"body_height":0.8,"head_y":1.61,
-		"head_radius":0.16,"leg_radius":0.108,"leg_height":0.9,"stance_spread":0.125})
-	_body_col.position.y = 1.12
+	_hits.setup(self, false)
+	_hits.reset(rig.hero)
 	for child in get_children():
 		if child is StaticBody3D:
 			excluded.append(child.get_rid())
-	shot_query.collision_mask = 7
+	shot_query.collision_mask = HitRig.AI_SHOT_MASK
 	shot_query.exclude = excluded
 	rig.setup(true)
 	add_child(rig)
@@ -79,7 +80,17 @@ func return_to(at: Vector3) -> void:
 	_refresh_badge()
 	badge.visible = true
 	_set_collision_enabled(true)
-	rig.pose(0.01,facing,0,motion,weapon_id,0)
+	sample_pose(0.01)
+
+func get_aim_point() -> Vector3:
+	return _hits.aim_point()
+
+func _set_collision_enabled(enabled: bool) -> void:
+	_hits.set_enabled(enabled)
+
+func sample_pose(dt: float) -> void:
+	rig.pose(dt, facing, pitch, motion, weapon_id, recoil)
+	rig.sync_hits(_hits)
 
 func _refresh_badge() -> void:
 	if badge == null:

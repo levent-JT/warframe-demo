@@ -45,6 +45,8 @@ func build(spec: Dictionary, char_scene: PackedScene) -> void:
 		return
 
 	model_instance = scene_to_use.instantiate() as Node3D
+	# Leave skeleton proportions and the parent respawn transform untouched.
+	model_instance.scale *= float(spec.get("model_scale", 1.0))
 	visual_root.add_child(model_instance)
 
 	var rig_path := str(spec.get("rig_path", ""))
