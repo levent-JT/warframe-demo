@@ -249,6 +249,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	twist += 0.22 * rig._bow
 
 	var shoulder_sway := (-0.72 * stride_sys.bank - (0.012 + 0.010 * sprint_free) * stride_sys.arm_pump) * support
+	# Keep the head over the support line without damping the turn itself.
+	shoulder_sway *= 1.0 - 0.55 * stride_sys.forward_run
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)

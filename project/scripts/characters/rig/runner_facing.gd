@@ -68,7 +68,13 @@ func sample_player(p: PlayerController, firing_timer: float, sampled: bool, dt: 
 
 	var cam_rel := angle_difference(facing_yaw, p.yaw)
 	var glance_goal := clampf(cam_rel * 0.45, -0.56, 0.56) * (1.0 - smoothstep(1.65, 2.35, absf(cam_rel))) if free_facing else 0.0
-	var glance := Pose.follow(Vector2(head_gaze_yaw, _glance_speed), glance_goal, 20.0, dt)
+	# Look into the running line before the pelvis finishes rotating.
+	# Camera awareness fades at speed and when crossing the antipode.
+	var running := smoothstep(2.0, 6.2, flat_spd) if free_facing and p.locomotion in ["RUN", "SPRINT"] else 0.0
+	var heading_error := angle_difference(facing_yaw, target_yaw)
+	var lead := clampf(heading_error * 0.55, -0.36, 0.36) * (1.0 - smoothstep(1.85, 2.85, absf(heading_error)))
+	glance_goal = lerpf(glance_goal, lead + 0.20 * glance_goal, running)
+	var glance := Pose.follow(Vector2(head_gaze_yaw, _glance_speed), glance_goal, 28.0 + 15.0 * running, dt)
 	head_gaze_yaw = glance.x
 	_glance_speed = glance.y
 

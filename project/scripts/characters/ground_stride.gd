@@ -42,6 +42,9 @@ var _load := 0.0
 var _support := 0.55
 var _offset: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var _planted: Array[bool] = [false,false]
+var _first_support := false
+var _forward_load := 0.0
+var _bracing_foot := -1
 
 func carry_ankles_for_yaw(yaw_delta: float) -> void:
 	var yaw_step := Basis(Vector3.UP, -yaw_delta * (1.0 - _rapid * 0.7))
@@ -53,15 +56,25 @@ func step_pivot(dt: float, delta: float, weight: float, crouch: float) -> void:
 
 func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -> void:
 	landed = -1
-	var old_phase := phase
 	var horizontal := Vector3(local_velocity.x,0,local_velocity.z)
 	var actual := horizontal.length()
 	horizontal = horizontal.limit_length(MAX_SPEED)
-	# Two matched low-pass stages integrate starts and changes in direction
-	# without a velocity discontinuity. Use the exact constant-input solution.
 	var speed := minf(actual,MAX_SPEED)
+	# Rest stance already has the left boot ahead. Begin in its support
+	# phase so a new sprint cannot start from the last run's mid-air pose.
+	var settled := _speed < 0.12 and _activity < 0.04 and not _first_support
+	var launching := -horizontal.z > maxf(0.6, speed * 0.85)
+	if settled and launching and weight > 0.94 and crouch < 0.1 and ankles[0].y > 0.0:
+		phase = 0.098
+		_first_support = true
+		_planted[0] = true
+	var old_phase := phase
 	grip = 1.-smoothstep(MAX_SPEED,MAX_SPEED+.45,actual)
 	var activity := smoothstep(0.02,0.78,speed)
+	# Shorten the last step while braking. Preserve the normal stride for
+	# sustained slow movement and let the same two filters settle both feet.
+	var slowing := smoothstep(0.0, 0.48, _speed - speed)
+	activity *= lerpf(1.0, smoothstep(0.0, 2.6, speed), slowing)
 	var delta := dt*30.0
 	var decay := exp(-delta)
 	_motion = _motion.lerp(horizontal,1.0-decay)+(_motion_target-horizontal)*(delta*decay)
@@ -97,17 +110,21 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	# advancing foot and rewind the swing as the runner settles.
 	contact = minf(target_contact,contact+0.74*cadence*dt) if gait>0.01 else target_contact
 	var stance := cycle*target_contact
+	if phase > 0.42 or phase < old_phase or weight < 0.95 or speed < 0.5:
+		_first_support = false
 	# Loading follows the duty cycle with a short delay so sudden speed
 	# changes do not shift the entire hip wave in a single frame.
 	var settle := 1.0-exp(-25.0*dt)
+	_forward_load = lerpf(_forward_load, forward_run, settle)
 	_load = lerpf(_load,flight,settle)
 	_support = lerpf(_support,contact,settle)
 	var beat := TAU*(phase-_support*0.5)
 	pressure = cos(beat)*gait
 	pulse = cos(beat*2.0)*gait
 	step = cos(TAU*(phase+0.133))*gait
-	# Contralateral arm-drive wave (+1 when right leg & left shoulder drive forward, -1 on left leg forward)
-	arm_pump = direction.z*cos(TAU*(phase+0.05))*gait
+	# The free arm and the weapon have different filtering delays. Lead
+	# the footfall so the visible hand passes the hip as the knees cross.
+	arm_pump = direction.z * cos(TAU * (phase + 0.05 + 0.16 * _forward_load)) * gait
 	# Preserve the foot and arm timing without swinging the whole pelvis
 	# through a second large arc while the runner is changing direction.
 	drive = direction.z*step*(0.140+0.078*running)
@@ -118,7 +135,7 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	# Walk uses inverted-pendulum high mid-stance (+pulse); Run/Sprint uses elastic spring-mass bounce (-pulse).
 	var height := REST_HIPS.y-0.365*crouch-gait*(0.016*lateral+0.010*maxf(0.0,direction.z))
 	height += (1.0-0.68*crouch)*(lerpf(-0.026,-0.049,_load)*gait+lerpf(0.018,-0.026,_load)*pulse)
-	height += forward_run * (0.014 + 0.004 * pulse)
+	height += _forward_load * weight * (0.014 + 0.004 * pulse)
 	var surge_z := 0.014*_load*sin(beat*2.0)*gait*(1.0-crouch)*(-direction.z)
 	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
 	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
@@ -129,8 +146,11 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 			landed = i
 		var previous := ankles[i]
 		_foot(i,direction,p,stance,cycle-stance,crouch,flight)
+		if _first_support and i == 1:
+			ankles[i].y += 0.048 * smoothstep(0.0,0.32,gait) * (1.0-smoothstep(0.32,0.76,gait))
 		var hip := hips+hip_axis*(2*i-1)*Plan.HIP
 		_anchor(i,p,touch,previous-horizontal*dt,hip)
+	_finish_step(weight, crouch, direction)
 	# A hard direction change can bring the swing foot through the planted
 	# foot. Always yield the swinging foot so the planted stance foot stays 100% locked!
 	var flat_axis := Vector3(hip_axis.x,0,hip_axis.z).normalized()
@@ -146,6 +166,25 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 		ankles[0] -= flat_axis*push_dist*left
 		ankles[1] += flat_axis*push_dist*(1.0-left)
 
+# During the last half-step let the raised foot take the weight before
+# the old support boot returns to the rest stance. Run on the decaying
+# activity envelope, never delay an input or advance a separate clock.
+func _finish_step(weight: float, crouch: float, direction: Vector3) -> void:
+	var settling := smoothstep(0.0, 0.12, _activity - _activity_target)
+	settling *= smoothstep(0.60, 0.95, -direction.z) * weight * (1.0 - crouch)
+	if _activity >= 0.96 or _activity < 0.01 or settling <= 0.0:
+		_bracing_foot = -1
+		return
+	if _bracing_foot < 0:
+		_bracing_foot = 0 if ankles[0].y <= ankles[1].y else 1
+	var swing := 1 - _bracing_foot
+	var set_down := settling * smoothstep(0.0, 0.62, 0.96 - _activity)
+	var side := swing * 2.0 - 1.0
+	ankles[swing] = ankles[swing].lerp(Vector3(0.148*side,Plan.ANKLE,0.136*side),set_down)
+	soles[swing] = soles[swing].slerp(Basis(Vector3.UP,-0.14*side),set_down)
+	var step_up := smoothstep(0.0, 0.25, 0.60 - _activity) * smoothstep(0.05, 0.35, _activity)
+	ankles[_bracing_foot].y += 0.052 * step_up * settling
+
 # Start matching ground velocity before heel strike. Ramp the correction
 # limit with gait weight so the last few frames of a roll cannot snap a
 # foot into a full running stride.
@@ -153,6 +192,8 @@ func support_shift(side: int, drift: Vector3, recovery: float) -> Vector3:
 	var p := fposmod(phase + 0.5 * side + 0.085, 1.0) - 0.085
 	var strike := smoothstep(-0.085, 0.023 * _rapid, p)
 	var release := smoothstep(0.43 + 0.22 * _rapid, 1.0, p / contact)
+	if _first_support and side == 0:
+		return (drift * (1.0 - release) * (1.0 - recovery) * grip).limit_length(0.042)
 	var weight := smoothstep(0.76, 1.0, gait)
 	var lock := strike * (1.0 - release) * weight * (1.0 - recovery) * grip
 	return (drift * lock).limit_length(lerpf(0.013, 0.042, _rapid) * weight)
@@ -238,15 +279,18 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 # A planted ankle follows actual displacement during acceleration. Keep the
 # adjustment through toe-off, then release it during the recovery swing.
 func _anchor(i: int, p: float, touch: bool, target: Vector3, hip: Vector3) -> void:
-	if touch or gait<0.01:
+	var starting := i == 0 and _first_support and p <= contact
+	if touch or (gait < 0.01 and not starting):
 		_offset[i] = Vector3.ZERO
 	elif _planted[i] and p<=contact:
 		var delta := target-ankles[i]
 		delta.y = 0.0
-		_offset[i] = delta.limit_length(0.132*smoothstep(0.30,0.80,gait))
-	_planted[i] = p<=contact and gait>0.30
-	var release := smoothstep(0.0,0.5,(p-contact)/(1.0-contact))
-	var amount := (1.0-release)*smoothstep(0.0,0.5,gait)
+		_offset[i] = delta.limit_length(0.245 if starting else 0.132*smoothstep(0.30,0.80,gait))
+	_planted[i] = starting or (p<=contact and gait>0.30)
+	var release := smoothstep(0.0,0.16 if _first_support else 0.5,(p-contact)/(1.0-contact))
+	if release >= 1.0:
+		_offset[i] = Vector3.ZERO
+	var amount := 1.0 if starting else (1.0-release)*smoothstep(0.0,0.5,gait)
 	if amount>0.0 and _offset[i].length_squared()>0.00000001:
 		# Reserve some knee bend. A long stride must not pull the foot off
 		# the floor when both joints hit the IK reach limit.

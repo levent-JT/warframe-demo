@@ -376,20 +376,31 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 		firing = 0.24
 	firing = maxf(0.0,firing-dt)
 	var aiming := p.cam_rig.wants_ads(p.input_buf.is_aim_held()) or p.ads_blend>0.05 or firing>0.0 or p.reload_timer>0
-	# Continuous dead-zone-free ground locomotion blend:
-	# Idle -> Two-handed low-ready jog (RUN / early SPRINT accel) -> Full athletic one-handed Warframe sprint!
 	var h_speed := p.get_horizontal_speed()
-	var is_ground_move := not airborne and not p.crouching and p.combat == "NONE" and state in ["RUN", "SPRINT"]
-	var sprint_lo := p.config.walk_speed * 1.04
-	var sprint_hi := maxf(sprint_lo + 0.6, p.config.sprint_speed * 0.88)
-	var run := smoothstep(sprint_lo, sprint_hi, h_speed) if (is_ground_move and state == "SPRINT") else (smoothstep(p.config.walk_speed * 1.16, p.config.sprint_speed * 0.96, h_speed) if is_ground_move else 0.0)
+	# Input goes idle before friction has removed the ground velocity.
+	var coasting := state == "IDLE" and h_speed > 0.1
+	var is_ground_move := not airborne and not p.crouching and p.combat == "NONE" and (state in ["RUN", "SPRINT"] or coasting)
+	# A direction change briefly loses speed. Keep the free hand clear of
+	# the foregrip through the turn, then blend back as the player slows.
+	var carry := relaxed.x * float(state == "SPRINT" or coasting)
+	var sprint_lo := p.config.walk_speed * lerpf(1.04, 0.88, carry)
+	var sprint_hi := maxf(sprint_lo + 0.6, p.config.sprint_speed * lerpf(0.88, 0.71, carry))
+	var run := 0.0
+	if is_ground_move:
+		if state == "SPRINT" or coasting:
+			run = smoothstep(sprint_lo, sprint_hi, h_speed)
+		else:
+			run = smoothstep(p.config.walk_speed * 1.16, p.config.sprint_speed * 0.96, h_speed)
 	var jog_goal := smoothstep(0.85, 3.8, h_speed) * (1.0 - run) if is_ground_move else 0.0
+	if coasting:
+		jog_goal *= 1.0 - relaxed.x
 	jog = follow(jog, 0.0 if aiming else jog_goal, 48.0 if aiming else 20.0, dt)
 	# The tucked pose already owns the wrist at mid-roll. Prepare its
 	# airborne exit now, avoiding a brief grab and release of the foregrip.
 	var spread := 1. if state!="ROLL" else smoothstep(.36,.63,roll)
 	var open := maxf(run,.80*spread if airborne else 0.)
-	relaxed = follow(relaxed,0.0 if aiming else open,48 if aiming else 21,dt)
+	var carry_rate := 17.0 if coasting else 21.0
+	relaxed = follow(relaxed,0.0 if aiming else open,48.0 if aiming else carry_rate,dt)
 	action = follow(action,float(airborne or state in ["SLIDE","ROLL"]),32,dt)
 	var low := (p.crouching and state!="ROLL" and not airborne) or state=="HARD_LAND"
 	slide = follow(slide,float(state=="SLIDE"),27.0 if not airborne else 32.0,dt)
