@@ -45,6 +45,10 @@ func build_all(rig: Node3D) -> Dictionary:
 		else:
 			var custom := MeshInstance3D.new()
 			var skin_id := WeaponSpecs.get_weapon_skin(gun_id)
+			# Native skins are mounted after the animator has its factory
+			# baselines. Keep an actual factory fallback, not a flattened copy.
+			if Foundry.uses_native_glb(gun_id,skin_id):
+				skin_id = WeaponSpecs.Skins.default_skin_for_weapon(gun_id)
 			custom.name = gun_id.capitalize() + "Mesh"
 			custom.mesh = Foundry.new().build(gun_id, false, skin_id, true)
 			custom.material_override = Foundry.material_for_skin(gun_id, skin_id, false)
@@ -175,9 +179,7 @@ func _mount_eotech_optic(parent: Node3D, spec: Dictionary) -> ShaderMaterial:
 		riser.visible = bool(spec["eotech_riser"])
 	var details := MeshInstance3D.new()
 	details.mesh = Foundry.optic_fittings()
-	var coating := ShaderMaterial.new()
-	coating.shader = Foundry.GUN_FINISH
-	details.material_override = coating
+	details.material_override = Foundry.optic_material()
 	optic.add_child(details)
 	var holo_mat := _mats.create_holo_mat(spec)
 	apply_material_map(optic, {

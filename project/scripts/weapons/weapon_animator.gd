@@ -13,7 +13,7 @@ const Grip = preload("res://scripts/weapons/first_person_grip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 var _arms: Arms
 var _parts: Dictionary = {}
-var _base_pistols := {}
+var _factory_parts := {}
 var _blade_root: Node3D
 var _katana_edge_mat: StandardMaterial3D
 
@@ -28,29 +28,58 @@ func setup(parts: Dictionary, blade_root: Node3D, katana_edge_mat: StandardMater
 	_katana_edge_mat = katana_edge_mat
 
 
-# Pistol skins may supply direct, weapon-space slide and magazine meshes.
-# Keep the factory dictionary intact so swapping back never retains a freed node.
-func set_pistol_model(gun_id: String, model: Node3D) -> void:
-	if _base_pistols.has(gun_id):
-		_parts[gun_id] = _base_pistols[gun_id]
-		_base_pistols.erase(gun_id)
+# Bind only direct children in weapon coordinates. Rest transforms must not
+# be captured from the animated factory model when changing skins mid-reload.
+func set_skin_model(gun_id: String, model: Node3D) -> void:
+	if _factory_parts.has(gun_id):
+		_parts[gun_id] = _factory_parts[gun_id]
+		_factory_parts.erase(gun_id)
 	if not model or not model.transform.is_equal_approx(Transform3D.IDENTITY):
 		return
-	var slide := model.get_node_or_null("Slide") as MeshInstance3D
+	var pistol := WeaponSpecs.is_pistol(gun_id)
+	var manual := WeaponSpecs.is_bolt_action(gun_id)
+	var bolt_name := "Slide" if pistol else ("BoltAction" if manual else "BoltCarrier")
+	var bolt := model.get_node_or_null(bolt_name) as MeshInstance3D
 	var mag := model.get_node_or_null("Magazine") as MeshInstance3D
-	if not slide or not mag:
+	if not bolt or not mag or not bolt.mesh or not mag.mesh:
 		return
-	_base_pistols[gun_id] = _parts[gun_id]
+	_factory_parts[gun_id] = _parts[gun_id]
 	var gp: Dictionary = _parts[gun_id].duplicate()
-	gp.bolt = slide
-	gp.bolt_rest = slide.position
+	gp.bolt = bolt
+	gp.bolt_rest = bolt.position
+	gp.bolt_axis = bolt.rotation
+	gp.manual = manual
 	gp.magazine = mag
 	gp.mag_rest = mag.position
 	gp.mag_rest_rot = mag.rotation
+	gp.charging_handle = model.get_node_or_null("ChargingHandle") as MeshInstance3D
+	if gp.charging_handle:
+		gp.ch_rest = gp.charging_handle.position
+		gp.ch_rest_rot = gp.charging_handle.rotation
+	if not pistol:
+		if gp.charging_handle and gp.charging_handle.mesh:
+			gp.left_tab = _handle_tip(gp.charging_handle,-1.0)
+		elif bolt.get_aabb().end.x > 0.025:
+			gp.right_tab = _handle_tip(bolt,1.0)
 	gp.trigger = model.get_node_or_null("Trigger") as Node3D
 	if gp.trigger:
 		gp.trig_rest_rot = gp.trigger.rotation
 	_parts[gun_id] = gp
+
+# The lever extends beyond the action. Sample its outer cap once on equip,
+# rather than aiming the palm at the centre of the entire carrier.
+static func _handle_tip(part: MeshInstance3D, side: float) -> Vector3:
+	var bounds := part.get_aabb()
+	var edge := bounds.end.x if side > 0.0 else -bounds.position.x
+	var sum := Vector3.ZERO
+	var count := 0
+	for surface in part.mesh.get_surface_count():
+		var verts: PackedVector3Array = part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for point in verts:
+			if point.x*side >= edge-0.004:
+				sum += point
+				count += 1
+	return sum/maxi(count,1)
 
 func set_arms(arms: Arms) -> void:
 	_arms = arms
@@ -91,7 +120,7 @@ func step_firearm(
 	var bolt_cycle: float = _step_bolt_cycle(dt)
 	var rp: float = -1.0 if player.reload_timer <= 0.0 else clampf(1.0 - player.reload_timer / maxf(0.01, player.reload_duration), 0.0, 1.0)
 
-	_animate_articulated_parts(player, gun_id, spec, gun_parts, rp)
+	_animate_articulated_parts(player, spec, gun_parts, rp, bolt_cycle)
 	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
 	if _arms:
 		_arms.visible = show_guns
@@ -183,7 +212,7 @@ func _step_bolt_cycle(dt: float) -> float:
 
 
 func _animate_articulated_parts(
-	player: PlayerController, _gun_id: String, spec: Dictionary, gp: Dictionary, rp: float
+	player: PlayerController, spec: Dictionary, gp: Dictionary, rp: float, bolt_cycle: float
 ) -> void:
 	var bolt: Node3D = gp["bolt"] as Node3D
 	var ch: Node3D = gp["charging_handle"] as Node3D
@@ -206,6 +235,15 @@ func _animate_articulated_parts(
 		var b_rest: Vector3 = gp["bolt_rest"]
 		var empty_lock: float = 0.92 if (player.get_current_ammo() <= 0 and (not reloading or rp < 0.84)) else 0.0
 		var bolt_frac: float = maxf(maxf(sin(clampf(_bolt_kick, 0.0, 1.0) * PI), empty_lock), rack)
+		# A manually operated bolt turns before translating. Reloading cancels
+		# the shot cycle and the reload phase takes over the same handle.
+		if gp.get("manual",false):
+			var lift := smoothstep(0.052,0.11,_bolt_cycle_age) - smoothstep(0.416,0.46,_bolt_cycle_age)
+			if reloading:
+				lift = smoothstep(0.60,0.68,rp) - smoothstep(0.94,1.0,rp)
+			bolt_frac = rack if reloading else bolt_cycle
+			bolt.rotation = gp.bolt_axis + Vector3(0,0,lift*1.02)
+			gp.handle_reach = smoothstep(0.0,0.062,_bolt_cycle_age) - smoothstep(0.45,0.50,_bolt_cycle_age)
 		bolt.position = Vector3(b_rest.x, b_rest.y, b_rest.z + bolt_frac * bolt_travel)
 
 	# 3. ChargingHandle rack (Rear T-handle on M4 / Left-side slap on WSP)

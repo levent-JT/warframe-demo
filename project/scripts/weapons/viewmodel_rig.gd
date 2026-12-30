@@ -78,10 +78,10 @@ func set_avatar(hero: String, detail: bool) -> void:
 
 func _clear_skin_node(gun_id: String) -> void:
 	if _skin_nodes.has(gun_id):
-		if WeaponSpecs.is_pistol(gun_id):
-			_animator.set_pistol_model(gun_id,null)
+		_animator.set_skin_model(gun_id,null)
 		var old := _skin_nodes[gun_id] as Node
 		if is_instance_valid(old):
+			(old as Node3D).hide()
 			old.queue_free()
 		_skin_nodes.erase(gun_id)
 
@@ -104,6 +104,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 				root.add_child(custom_node)
 				WeaponModelFactory.set_layer_recursive(custom_node, 2)
 				_skin_nodes[gun_id] = custom_node
+				_animator.set_skin_model(gun_id,custom_node)
 			else:
 				glb_inst.visible = true
 		else:
@@ -126,14 +127,13 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 		if mi == null:
 			return
 		if Foundry.uses_native_glb(gun_id, normalized):
-			var glb_node := Foundry.instantiate_glb_skin(gun_id, normalized)
+			var glb_node := Foundry.instantiate_glb_skin(gun_id, normalized, true)
 			if glb_node != null:
 				mi.visible = false
 				root.add_child(glb_node)
 				WeaponModelFactory.set_layer_recursive(glb_node, 2)
 				_skin_nodes[gun_id] = glb_node
-				if WeaponSpecs.is_pistol(gun_id):
-					_animator.set_pistol_model(gun_id,glb_node)
+				_animator.set_skin_model(gun_id,glb_node)
 				return
 		mi.visible = true
 		mi.mesh = Foundry.new().build(gun_id, false, normalized, true)
@@ -142,7 +142,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 
 func _build_override_node(weapon_id: String, skin_id: String) -> Node3D:
 	if Foundry.uses_native_glb(weapon_id, skin_id):
-		return Foundry.instantiate_glb_skin(weapon_id, skin_id)
+		return Foundry.instantiate_glb_skin(weapon_id, skin_id, true)
 	var mesh := Foundry.new().build(weapon_id, false, skin_id)
 	if mesh == null:
 		return null

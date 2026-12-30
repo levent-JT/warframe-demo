@@ -130,7 +130,8 @@ func setup(is_enemy := false) -> void:
 		_key = Showcase.fill(self,Vector3(-1.4,2.65,1.38),Color("fff0d8"))
 		_rim = Showcase.fill(self,Vector3(1.35,2.17,-1.2),Color("b7dcff"))
 		for id in WeaponSpecs.GUN_ORDER + WeaponSpecs.MELEE_ORDER:
-			foundry.build(id)
+			if not Foundry.uses_native_glb(id):
+				foundry.build(id)
 
 func choose(id: String) -> void:
 	if enemy or id==hero or id not in Wardrobe.IDS: return
@@ -151,6 +152,7 @@ func _apply_weapon_mesh() -> void:
 	if grip == "":
 		return
 	if is_instance_valid(_weapon_skin_node):
+		_weapon_skin_node.hide()
 		_weapon_skin_node.queue_free()
 		_weapon_skin_node = null
 	var wid := WeaponSpecs.resolve_melee_id(grip) if WeaponSpecs.is_melee(grip) else grip

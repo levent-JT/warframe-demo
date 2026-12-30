@@ -18,7 +18,7 @@ const ALLOWED_TOP_KEYS: Array[String] = [
 	"id", "weapon", "name", "author", "description", "sort_order", "title_override",
 	"enamel", "light_color", "palette", "shader", "shader_params",
 	"mesh_script", "glb", "glb_scale", "glb_offset", "glb_rot_deg",
-	"use_glb_materials", "scope_style", "fx",
+	"use_glb_materials", "mount_optic", "scope_style", "fx",
 ]
 const FORBIDDEN_STAT_KEYS: Array[String] = [
 	"damage", "rpm", "effective_rpm", "mag", "reload", "spread", "spread_hip", "spread_ads",
@@ -64,6 +64,7 @@ static func make_default_descriptor(weapon_id: String) -> Dictionary:
 		"glb_offset": Vector3.ZERO,
 		"glb_rot_deg": Vector3.ZERO,
 		"use_glb_materials": true,
+		"mount_optic": false,
 		"scope_style": "",
 		"fx": {},
 	}
@@ -213,6 +214,7 @@ static func _load_manifest(path: String, expected_weapon: String, folder_id: Str
 		"glb_offset": Palette.parse_vec3(raw.get("glb_offset"), Vector3.ZERO),
 		"glb_rot_deg": Palette.parse_vec3(raw.get("glb_rot_deg"), Vector3.ZERO),
 		"use_glb_materials": bool(raw.get("use_glb_materials", true)),
+		"mount_optic": bool(raw.get("mount_optic", false)),
 		"scope_style": scope,
 		"fx": fx_out,
 	}

@@ -1,0 +1,11 @@
+{
+	"id": "carbon",
+	"weapon": "ak",
+	"name": "玄铁伸缩托",
+	"author": "Stein Games (CC0) / WARGAME",
+	"description": "AKM 风格伸缩托、带筋护木和弧形弹匣。",
+	"sort_order": 20,
+	"glb": "carbon.glb",
+	"use_glb_materials": true,
+	"mount_optic": true
+}

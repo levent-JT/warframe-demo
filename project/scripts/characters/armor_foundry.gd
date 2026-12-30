@@ -4,6 +4,7 @@ extends "res://scripts/weapons/weapon_mesh_builder.gd"
 # Data-driven via WeaponSkinRegistry: supports L1 palette skins, L2 custom shaders,
 # and L3 custom procedural geometry scripts or external GLB models with zero hardcoding.
 
+const OpticMount = preload("res://scripts/weapons/geometry/optic_mount.gd")
 const OpticFittings = preload("res://scripts/weapons/geometry/optic_fittings.gd")
 const GUN_FINISH = preload("res://shaders/weapon_finish.gdshader")
 const ALLOY = preload("res://shaders/runner_alloy.gdshader")
@@ -16,6 +17,23 @@ var _tangents := PackedFloat32Array()
 
 static var cache := {}
 static var mat_cache := {}
+# Keep recent packed scenes alive across loadout previews. Instances own
+# their animation state, while the heavy texture resources stay shared.
+const SKIN_CACHE_SIZE := 4
+static var _skin_scenes := {}
+
+static func _skin_scene(path: String) -> PackedScene:
+	var scene := _skin_scenes.get(path) as PackedScene
+	if scene:
+		_skin_scenes.erase(path)
+	else:
+		scene = load(path) as PackedScene
+		if not scene:
+			return null
+		if _skin_scenes.size() >= SKIN_CACHE_SIZE:
+			_skin_scenes.erase(_skin_scenes.keys()[0])
+	_skin_scenes[path] = scene
+	return scene
 
 static func finish(enemy := false) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -40,12 +58,12 @@ static func uses_native_glb(weapon_id: String, skin_id: String = "") -> bool:
 		and String(desc.get("shader", "")) == ""
 	)
 
-static func instantiate_glb_skin(weapon_id: String, skin_id: String = "") -> Node3D:
+static func instantiate_glb_skin(weapon_id: String, skin_id: String = "", viewmodel := false) -> Node3D:
 	var desc := WeaponSpecs.get_skin_descriptor(weapon_id, skin_id)
 	var glb_path := String(desc.get("glb", ""))
 	if glb_path == "" or not ResourceLoader.exists(glb_path):
 		return null
-	var scene := load(glb_path) as PackedScene
+	var scene := _skin_scene(glb_path)
 	if scene == null:
 		return null
 	var inst := scene.instantiate() as Node3D
@@ -54,7 +72,37 @@ static func instantiate_glb_skin(weapon_id: String, skin_id: String = "") -> Nod
 	inst.scale = Vector3.ONE * float(desc.get("glb_scale", 1.0))
 	inst.position = desc.get("glb_offset", Vector3.ZERO) as Vector3
 	inst.rotation_degrees = desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
+	if desc.get("mount_optic",false) and (WeaponSpecs.uses_optic_1x(weapon_id) or WeaponSpecs.is_scoped(weapon_id)):
+		var hardware := MeshInstance3D.new()
+		hardware.name = "MountedOptic"
+		hardware.mesh = _mounted_optic(weapon_id,viewmodel)
+		hardware.material_override = optic_material()
+		inst.add_child(hardware)
+		hardware.transform = inst.transform.affine_inverse()
 	return inst
+
+static func optic_material() -> ShaderMaterial:
+	if not mat_cache.has("|optic"):
+		var coating := ShaderMaterial.new()
+		coating.shader = GUN_FINISH
+		mat_cache["|optic"] = coating
+	return mat_cache["|optic"]
+
+static func _mounted_optic(weapon_id: String, viewmodel: bool) -> ArrayMesh:
+	var spec := WeaponSpecs.get_gun_spec(weapon_id)
+	var separate := viewmodel and WeaponSpecs.uses_optic_1x(weapon_id)
+	var key := weapon_id+"|mount"+("|view" if separate else "")
+	if not cache.has(key):
+		var mount := OpticMount.new()
+		mount.generate(spec,WeaponSpecs.is_scoped(weapon_id))
+		if separate or not WeaponSpecs.uses_optic_1x(weapon_id):
+			cache[key] = mount.commit_mesh()
+		else:
+			var world = new()
+			world.append_geometry(mount)
+			world.append_accessories(spec)
+			cache[key] = world.commit_mesh()
+	return cache[key]
 
 static func _standard_finish(gun_id: String, desc: Dictionary) -> ShaderMaterial:
 	if not WeaponSpecs.STATS.has(gun_id) or WeaponSpecs.is_bow(gun_id):
@@ -113,6 +161,7 @@ static func material_for_skin(gun_id: String, skin_id: String = "", enemy := fal
 static func clear_caches() -> void:
 	cache.clear()
 	mat_cache.clear()
+	_skin_scenes.clear()
 
 static func optic_fittings() -> ArrayMesh:
 	if not cache.has("|optic"):
@@ -183,14 +232,7 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 	if mesh == null:
 		if not spec.is_empty() and not distant:
 			_import_parts(spec.glb_path, spec.glb_offset, spec.glb_scale, false, spec.has("atlas"))
-			var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type == "eotech" else WeaponSpecs.OPTIC_GHOST_GLB
-			_import_parts(optic, spec.sight, spec.optic_scale, spec.eotech_riser)
-			if spec.optic_type == "eotech":
-				var details := OpticFittings.new()
-				details.generate()
-				append_geometry(details,spec.sight,spec.optic_scale)
-			if spec.peq_enabled:
-				_import_parts(WeaponSpecs.PEQ15_GLB, spec.peq_pos, spec.peq_scale)
+			append_accessories(spec)
 			if spec.has("fittings"):
 				# Append unpainted fittings before the shared world palette pass.
 				var builder = spec.fittings.new()
@@ -222,6 +264,16 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 	cache[key] = mesh
 	return mesh
 
+func append_accessories(spec: Dictionary) -> void:
+	var optic := WeaponSpecs.OPTIC_EOTECH_GLB if spec.optic_type == "eotech" else WeaponSpecs.OPTIC_GHOST_GLB
+	_import_parts(optic, spec.sight, spec.optic_scale, spec.eotech_riser)
+	if spec.optic_type == "eotech":
+		var details := OpticFittings.new()
+		details.generate()
+		append_geometry(details,spec.sight,spec.optic_scale)
+	if spec.peq_enabled:
+		_import_parts(WeaponSpecs.PEQ15_GLB, spec.peq_pos, spec.peq_scale)
+
 # Flatten articulated high-poly GLB models into one cached world mesh
 # with clean tactical shading and zero oversized emissive blobs.
 func _import_parts(path: String, at: Vector3, scale: float, riser := false, atlas := false) -> void:
@@ -231,7 +283,7 @@ func _import_parts(path: String, at: Vector3, scale: float, riser := false, atla
 	scene.free()
 
 func _import_parts_xform(path: String, at: Vector3, scale: float, rot_deg: Vector3) -> void:
-	var packed := load(path) as PackedScene
+	var packed := _skin_scene(path)
 	if packed == null:
 		return
 	var scene := packed.instantiate() as Node3D

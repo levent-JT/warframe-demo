@@ -33,10 +33,14 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 	else:
 		# Rear grip anchors are at palm center. Raise the index to the trigger.
 		rear.y += 0.017
+		var right_reach: float = parts.get("handle_reach",0.0)
 		if reload_phase >= 0.0:
 			var t := reload_phase
 			var reach := smoothstep(0.0, 0.12, t) - smoothstep(0.57, 0.68, t)
 			var rack := smoothstep(0.60, 0.70, t) - smoothstep(0.91, 1.0, t)
+			if parts.has("right_tab"):
+				right_reach = smoothstep(0.56,0.66,t) - smoothstep(0.93,1.0,t)
+				rack = 0.0
 			front = front.lerp(_magazine(parts, pistol, t), reach)
 			front = front.lerp(_charging_handle(parts, pistol), rack)
 			# Let the palm clear the mag well and the receiver while crossing.
@@ -44,6 +48,12 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 			front.x -= 0.054 * clear
 			twist = lerpf(lerpf(twist, 0.08, reach), -0.54, rack)
 			relax = minf(1.0, clear + 0.42 * rack)
+
+		if right_reach > 0.0 and parts.has("right_tab"):
+			var carrier := parts.bolt as MeshInstance3D
+			rear = rear.lerp(carrier.transform * (parts.right_tab as Vector3),right_reach)
+			rear.x += 0.035*sin(PI*right_reach)
+			roll = right_reach*0.42
 
 	var left_axis := Basis(Vector3.BACK, twist)
 	var right_axis := Basis(Vector3.BACK, roll)
@@ -73,6 +83,8 @@ static func _charging_handle(parts: Dictionary, pistol: bool) -> Vector3:
 		return slide.transform * Vector3(bounds.position.x,bounds.get_center().y,bounds.end.z-0.026)
 	var handle := parts.charging_handle as MeshInstance3D
 	if handle:
+		if parts.has("left_tab"):
+			return handle.transform * (parts.left_tab as Vector3)
 		var contact := handle.get_aabb().get_center()
 		if contact.z > 0.0:
 			contact += Vector3(-0.023, 0, 0.035)
