@@ -2,6 +2,7 @@ extends RefCounted
 
 # All contacts are calculated in weapon space and transformed together with
 # recoil, tilt and swap motion. An arm pose never feeds back into the shot ray.
+const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 const Bow = preload("res://scripts/weapons/geometry/bow_geometry.gd")
 const SUPPORT := Vector3(-0.035, 0.0, 0.073)
@@ -21,7 +22,12 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 	var twist := 0.18 if pistol else 1.04
 	var relax := 0.0
 	var roll := 0.0
-	if bow:
+	var handling: Handling = parts.get("handling")
+	if handling:
+		front = handling.front
+		rear = handling.rear
+		relax = handling.release
+	elif bow:
 		var draw := draw_fraction(player)
 		var mesh := parts.body as MeshInstance3D
 		rear.z += Bow.apply_draw(mesh, draw)
@@ -72,15 +78,18 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 
 	var left_axis := Basis(Vector3.BACK, twist)
 	var right_axis := Basis(Vector3.BACK, roll)
+	if handling:
+		left_axis = handling.axis
+		right_axis = Basis(Vector3.RIGHT, handling.rear_pitch)
 	if arms:
 		var frame: Transform3D = parts.root.transform
 		var left := Transform3D(left_axis, front + left_axis * SUPPORT)
 		var right := Transform3D(right_axis, rear + right_axis * TRIGGER)
-		arms.pose(frame * left, frame * right, trigger, relax)
+		arms.pose(frame * left, frame * right, trigger, relax, handling.index_fit if handling else Vector2.ZERO)
 	else:
 		parts.forehand.position = front
-		if parts.rearhand and bow:
-			parts.rearhand.position = rear
+		if parts.rearhand:
+			parts.rearhand.position = rear if bow or handling else spec.rear_grip
 
 # The GLB root pivots sit at the origin. Track the actual moving part centers.
 static func _magazine(parts: Dictionary, pistol: bool, t: float) -> Vector3:

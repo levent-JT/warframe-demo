@@ -29,6 +29,7 @@ var _roll_balance := 0.0
 var _hand_scale := 1.0
 var _grip_fit := GripFit.new()
 var _flex := 1.0
+var grip_release := -1.0
 var reload_weight := 0.
 var wall_brace := 0.
 var free_arm := 0.
@@ -276,7 +277,8 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	# around the magazine. Repeated shots hold the trigger under load.
 	var transfer := 4.*reload_weight*(1.-reload_weight)
 	# Unwrap from the foregrip before curling into a loose running hand.
-	var opening := maxf(lerpf(0.69, 0.30, sprint_curl) * release, 0.53 * transfer)
+	var open_reload := grip_release if grip_release >= 0.0 else .53 * transfer
+	var opening := maxf(lerpf(0.69, 0.30, sprint_curl) * release, open_reload)
 	_flex = lerpf(_flex,1.-opening,1.0-exp(-23*dt))
 	if gun_id!=_fired_weapon: _trigger_age = 1.
 	var load := 1.-smoothstep(.048,.135,_trigger_age)
@@ -321,6 +323,7 @@ func reset_motion() -> void:
 	_shader_driver.reset()
 	focus_target = 0.
 	listen = 0.
+	grip_release = -1.0
 	reload_weight = 0.
 	wall_brace = 0.
 	free_arm = 0.

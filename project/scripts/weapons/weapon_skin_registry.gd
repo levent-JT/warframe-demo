@@ -13,12 +13,13 @@ const FIREARM_IDS: Array[String] = [
 	"awp", "barrett", "m4", "ak", "wsp", "knell",
 	"latron", "bow", "smart_pistol", "deagle", "furis", "glock", "725", "sk12", "flux",
 ]
+const GRIP_CAPABILITIES := {"break": "break_action", "side_feed": "shell_time", "cell": "beam_duration"}
 const ALLOWED_SCOPE_STYLES: Array[String] = ["", "classic", "phantom", "orokin"]
 const ALLOWED_TOP_KEYS: Array[String] = [
 	"id", "weapon", "name", "author", "description", "sort_order", "title_override",
 	"enamel", "light_color", "palette", "shader", "shader_params",
 	"mesh_script", "glb", "glb_scale", "glb_offset", "glb_rot_deg",
-	"use_glb_materials", "mount_optic", "scope_style", "fx",
+	"grip_profile", "use_glb_materials", "mount_optic", "scope_style", "fx",
 ]
 const FORBIDDEN_STAT_KEYS: Array[String] = [
 	"damage", "rpm", "effective_rpm", "mag", "reload", "spread", "spread_hip", "spread_ads",
@@ -214,6 +215,7 @@ static func _load_manifest(path: String, expected_weapon: String, folder_id: Str
 		"shader_params": sp_out,
 		"mesh_script": Palette.resolve_asset_path(skin_dir, String(raw.get("mesh_script", ""))),
 		"glb": glb_path,
+		"grip_profile": String(raw.get("grip_profile", "")),
 		"glb_available": glb_path != "" and ResourceLoader.exists(glb_path),
 		"glb_scale": clampf(float(raw.get("glb_scale", 1.0)), 0.05, 10.0),
 		"glb_offset": Palette.parse_vec3(raw.get("glb_offset"), Vector3.ZERO),
@@ -278,6 +280,9 @@ static func validate_all() -> Dictionary:
 				errors.append("'weapon' must match parent folder '%s' in %s" % [wid, mpath])
 			if String(raw.get("name", "")).strip_edges() == "":
 				errors.append("Missing display 'name' in %s" % mpath)
+			var profile := String(raw.get("grip_profile", ""))
+			if profile != "" and not GRIP_CAPABILITIES.has(profile):
+				errors.append("Invalid grip_profile '%s' in %s" % [profile, mpath])
 			var sc := String(raw.get("scope_style", ""))
 			if sc != "" and not (sc in ALLOWED_SCOPE_STYLES):
 				errors.append("Invalid scope_style '%s' in %s" % [sc, mpath])

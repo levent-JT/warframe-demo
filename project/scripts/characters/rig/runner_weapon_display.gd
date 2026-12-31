@@ -1,10 +1,12 @@
 extends RefCounted
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 
 var foundry := Foundry.new()
 var skin_node: Node3D
+var handling: Handling
 var _descriptor := {}
 var _revision := -1
 var _distant := false
@@ -30,6 +32,7 @@ func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
 	_revision = Foundry.cache_revision
 	_descriptor = desc
 	_distant = distant
+	handling = null
 	if is_instance_valid(skin_node):
 		skin_node.hide()
 		skin_node.queue_free()
@@ -41,6 +44,8 @@ func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
 			_set_showcase_layers(glb_node, weapon.layers)
 			weapon.add_child(glb_node)
 			skin_node = glb_node
+			if glb_node.has_meta(&"handling"):
+				handling = glb_node.get_meta(&"handling")
 		else:
 			_descriptor = {} # Retry failed imports on the next refresh.
 	if skin_node == null:

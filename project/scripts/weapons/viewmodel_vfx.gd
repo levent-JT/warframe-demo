@@ -30,8 +30,8 @@ func reset_visual_state() -> void:
 func trigger_muzzle(gun_transform: Transform3D, gun_id: String, ads_blend: float, visible_now: bool) -> void:
 	_muzzle.trigger_muzzle(gun_transform, gun_id, ads_blend, visible_now)
 
-func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
-	_particles.eject_shell(gun_transform, gun_id)
+func eject_shell(gun_transform: Transform3D, gun_id: String, port := Transform3D.IDENTITY) -> void:
+	_particles.eject_shell(gun_transform, gun_id, port)
 
 func spawn_smoke(gun_transform: Transform3D, gun_id: String) -> void:
 	_particles.spawn_smoke(gun_transform, gun_id)

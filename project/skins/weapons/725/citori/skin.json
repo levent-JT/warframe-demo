@@ -5,6 +5,7 @@
 	"author": "Aldensin (CC BY 4.0) / WARGAME",
 	"description": "Browning Citori 725 Low Poly · https://sketchfab.com/3d-models/browning-citori-725-low-poly-7ac13026fbb44cbaa7c4b89cf9b2b5b6 · https://creativecommons.org/licenses/by/4.0/ · WARGAME 重制木纹与金属，分离折管，增加铰链和光纤准星。",
 	"sort_order": 10,
+	"grip_profile": "break",
 	"glb": "citori.glb",
 	"use_glb_materials": true
 }

@@ -273,7 +273,7 @@ static func apply_fittings(extra: MeshInstance3D, gun_id: String, skin_id: Strin
 		if mount:
 			_mount_part(mount, &"Details", groups[id], extra.material_override)
 
-# The loose round belongs to the hand and must never appear on a world model.
+# First-person fallback for static skins without their own animated round.
 static func mount_loading_shell(model: Node3D, factory: MeshInstance3D) -> void:
 	if model.has_node("LoadingShell") or not model.transform.is_equal_approx(Transform3D.IDENTITY):
 		return

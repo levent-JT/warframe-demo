@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const GroundWeapon = preload("res://scripts/characters/rig/ground_weapon_pose.gd")
 const Bow = preload("res://scripts/weapons/geometry/bow_geometry.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
@@ -73,7 +74,8 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var dive: float = rig.dive
 	var air: float = rig.air
 	var lift: float = rig.lift
-	var reload: float = rig.reload
+	var handling: Handling = rig._weapon_display.handling
+	var reload: float = handling.weight if handling else rig.reload
 	var swing: float = rig.swing
 	var slam: float = rig.slam
 	var ads: float = rig.ads
@@ -99,11 +101,15 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var free := pace*(1.0-lift)*(1.0-reload)*(1.-m.wall_latch)*(1.0-ads)
 	var sight := pitch+kick*0.115+reload*0.58-swap*0.64+0.022*step*(1.0-ads)
 	var aim := root*Basis.from_euler(Vector3(sight,-reload*0.46,-reload*0.89))
+	if handling:
+		aim = root * Basis.from_euler(Vector3(sight - reload*.62,0,0) + handling.tilt)
 	var lock := maxf(lift,m.wall_latch)*(1.-reload)*(1.-swap)*(1.-dodge_w)
 	if lock>.001:
 		aim = aim.slerp(Basis(Vector3.RIGHT,pitch+kick*.115),lock)
 	var stock := shoulders+torso.x*(0.186-0.014*ads)+root.x*(.021*ads)
 	stock += root*Vector3(0.018*step*(1.0-ads),0.003+ads*0.047-0.129*reload,-0.086+0.049*kick)
+	if handling:
+		stock += root * Vector3(.01,-.03,-.043) * reload
 	# Pull the raised stock into the shoulder pocket without moving the ray.
 	stock += root*Vector3(-0.056,0.009,0.025)*rig.stock_contact*(1.0-dodge_w)
 	if preview:
@@ -121,7 +127,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		pose_angle.z += .022*sin(clock*1.13-.47)
 		aim = root*Basis.from_euler(pose_angle)
 		stock += butt
-	var rear := rear_grip(grip)
+	var rear := handling.rear if handling else rear_grip(grip)
 	var support := Vector3(-0.012,0.015,-0.135)
 	if grip in WeaponSpecs.GUN_ORDER:
 		var spec := WeaponSpecs.get_gun_spec(grip)
@@ -182,7 +188,8 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		use_melee_left = true
 		aim = weapon.basis
 	else:
-		weapon.transform = Transform3D(aim,stock-aim*Vector3(0,0.056,0.358))
+		var depth := handling.stock_depth if handling else .358
+		weapon.transform = Transform3D(aim,stock-aim*Vector3(0,0.056,depth))
 		if firearm and jog_w + free > 0.0:
 			weapon.transform = GroundWeapon.carry(weapon.transform, root, Transform3D(torso, shoulders),
 					rear, grip, pitch, rig._stride, m, jog_w, free, braced, air)
@@ -253,6 +260,10 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	# Let the supporting palm cross the handguard instead of pointing
 	# down the barrel. Use the same wrist frame for reach and final IK.
 	var support_axis := Basis(Vector3.BACK, support_roll * (1.0 - reload))
+	if handling:
+		support_axis = handling.axis
+		support = handling.front + support_axis * Vector3(-.024,0,.001)
+		support.z += handling.support_slide * (1.0 - reload)
 	if firearm and not WeaponSpecs.is_pistol(grip):
 		support_axis = Basis(Vector3.UP, -0.43 * jog_w) * support_axis
 	rig._offhand = 0.0
@@ -260,7 +271,6 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap+vault_w+hl_w+dj_tuck))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
 		held = maxf(held, butt_w * (1.0 - reload) * (1.0 - swap) * (1.0 - vault_w) * (1.0 - m.wall_latch))
 		if held>0.:
-			rig._foregrip = support
 			rig._offhand = held
 			var elbow_room := Plan.ARM+Plan.FOREARM-.031
 			var socket := support+support_axis*Vector3(-.009,0,.072)
@@ -274,6 +284,13 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				offset -= torso.z * push
 			var excess := offset.length()-elbow_room
 			var correction := maxf(excess,0.)+.01*pow(maxf(0.,1.-absf(excess)/.04),2)
+			if handling:
+				# Slide the palm down the rail before drawing a long stock
+				# through the shoulder to compensate for limited reach.
+				var slide := minf(.061, correction) * held
+				support.z += slide
+				correction -= slide
+			rig._foregrip = support
 			weapon.position -= offset.normalized()*correction*held
 	rig._grip_anchor = rear+PALM_OFFSET
 	for i in range(1,-1,-1):
@@ -287,6 +304,8 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			if is_blade:
 				hand = melee_left_hand if use_melee_left else (pivot+torso*Vector3(-0.34,0.12,-0.18))
 				wrist_basis = melee_left_basis if use_melee_left else (torso*Basis(Vector3.RIGHT,-0.4))
+			elif handling:
+				wrist_basis = aim * support_axis
 			else:
 				var load_point := Vector3(-0.026, -0.11, 0.01).lerp(Vector3(-0.018, -0.012, -0.022), rig.shell_push)
 				hand = hand.lerp(weapon.transform * load_point, reload)

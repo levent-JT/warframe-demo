@@ -4,6 +4,7 @@ extends "res://scripts/weapons/weapon_mesh_builder.gd"
 # Data-driven via WeaponSkinRegistry: supports L1 palette skins, L2 custom shaders,
 # and L3 custom procedural geometry scripts or external GLB models with zero hardcoding.
 
+const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const OpticMount = preload("res://scripts/weapons/geometry/optic_mount.gd")
 const OpticFittings = preload("res://scripts/weapons/geometry/optic_fittings.gd")
 const GUN_FINISH = preload("res://shaders/weapon_finish.gdshader")
@@ -74,6 +75,13 @@ static func instantiate_glb_skin(weapon_id: String, skin_id: String = "", viewmo
 	inst.scale = Vector3.ONE * float(desc.get("glb_scale", 1.0))
 	inst.position = desc.get("glb_offset", Vector3.ZERO) as Vector3
 	inst.rotation_degrees = desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
+	var profile := String(desc.get("grip_profile", ""))
+	var capability: String = SkinRegistry.GRIP_CAPABILITIES.get(profile, "")
+	if capability != "" and WeaponSpecs.STATS.has(weapon_id) and WeaponSpecs.STATS[weapon_id].has(capability) \
+			and inst.transform.is_equal_approx(Transform3D.IDENTITY):
+		var handling := Handling.new()
+		if handling.setup(profile, inst, material_for_skin(weapon_id, desc.id)):
+			inst.set_meta(&"handling", handling)
 	if desc.get("mount_optic",false) and (WeaponSpecs.uses_optic_1x(weapon_id) or WeaponSpecs.is_scoped(weapon_id)):
 		var hardware := MeshInstance3D.new()
 		hardware.name = "MountedOptic"

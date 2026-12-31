@@ -9,6 +9,7 @@ extends RefCounted
 # - Shotgun forend + chrome breech bolt 1:1 pump sync + shell eject trigger
 # - Firearm ADS optical-axis pinning & Katana combo poses + glowing cutting edge
 
+const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const Grip = preload("res://scripts/weapons/first_person_grip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 var _arms: Arms
@@ -34,14 +35,17 @@ func set_skin_model(gun_id: String, model: Node3D) -> void:
 	if _factory_parts.has(gun_id):
 		_parts[gun_id] = _factory_parts[gun_id]
 		_factory_parts.erase(gun_id)
+	_parts[gun_id].erase("handling")
+	_parts[gun_id].erase(&"BarrelPair")
+	_parts[gun_id].erase(&"LoadingShell")
 	if not model or not model.transform.is_equal_approx(Transform3D.IDENTITY):
 		return
+	if model.has_meta(&"handling"):
+		_parts[gun_id].handling = model.get_meta(&"handling")
 	for part in [&"BarrelPair", &"LoadingShell"]:
 		var node := model.get_node_or_null(NodePath(part)) as Node3D
 		if node:
 			_parts[gun_id][part] = node
-		else:
-			_parts[gun_id].erase(part)
 	var pistol := WeaponSpecs.is_pistol(gun_id)
 	var manual := WeaponSpecs.is_bolt_action(gun_id)
 	var bolt_name := "Slide" if pistol else ("BoltAction" if manual else "BoltCarrier")
@@ -100,6 +104,11 @@ func reset_visual_state() -> void:
 	_blade_root.visible = false
 
 func on_swap() -> void:
+	for parts: Dictionary in _parts.values():
+		if parts.has("last_reload"):
+			parts.last_reload = -1.0
+		if parts.has("handling"):
+			parts.handling.reset()
 	_bolt_cycle_age = 1.0
 	_bolt_kick = 0.0
 	_trigger_pull = 0.0
@@ -126,13 +135,17 @@ func step_firearm(
 	var bolt_cycle: float = _step_bolt_cycle(dt)
 	var rp: float = -1.0 if player.reload_timer <= 0.0 else clampf(1.0 - player.reload_timer / maxf(0.01, player.reload_duration), 0.0, 1.0)
 
+	var handling: Handling = gun_parts.get("handling")
+	if handling:
+		handling.sample(player,dt)
+	_animate_articulated_parts(player, spec, gun_parts, rp, bolt_cycle)
+	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
 	if gun_parts.has(&"BarrelPair"):
 		if show_guns and rp >= 0.22 and float(gun_parts.get("last_reload", -1.0)) < 0.22:
 			for i in player.get_current_max_ammo() - player.get_current_ammo():
-				vfx.eject_shell(active_gun.transform, gun_id)
+				var port := handling.eject_frame(i) if handling else Transform3D.IDENTITY
+				vfx.eject_shell(active_gun.transform, gun_id, port)
 		gun_parts.last_reload = rp
-	_animate_articulated_parts(player, spec, gun_parts, rp, bolt_cycle)
-	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
 	if _arms:
 		_arms.visible = show_guns
 	if show_guns:
@@ -236,12 +249,12 @@ func _animate_articulated_parts(
 	var reloading := rp >= 0.0
 	var rack: float = (smoothstep(0.68, 0.80, rp) - smoothstep(0.83, 0.94, rp)) if reloading else 0.0
 
-	if gp.has(&"BarrelPair"):
+	if gp.has(&"BarrelPair") and not gp.has("handling"):
 		var hinge := Vector3(0.0, 0.066, -0.036)
 		var open := smoothstep(0.04, 0.24, rp) - smoothstep(0.74, 0.92, rp)
 		var turn := Basis(Vector3.RIGHT, -0.52 * open)
 		gp.BarrelPair.transform = Transform3D(turn, hinge - turn * hinge)
-	if gp.has(&"LoadingShell"):
+	if gp.has(&"LoadingShell") and not gp.has("handling"):
 		var feed := player.combat_sys.shell_insert_weight()
 		gp.LoadingShell.visible = feed > 0.01
 		gp.LoadingShell.position = Vector3(-0.036, -0.052, 0.02).lerp(Vector3(0, 0.017, -0.024), feed)
@@ -318,7 +331,11 @@ func _apply_firearm_pose(
 	if WeaponSpecs.is_bow(gun_id):
 		rot.z -= 0.085 * Grip.draw_fraction(player)
 
-	if rp >= 0.0 and WeaponSpecs.get_gun_stats(gun_id).has("shell_time"):
+	var handling: Handling = _parts[gun_id].get("handling")
+	if handling:
+		rot += handling.tilt
+		pos += handling.offset
+	elif rp >= 0.0 and WeaponSpecs.get_gun_stats(gun_id).has("shell_time"):
 		var present := smoothstep(0.0, 0.32, player.reload_duration - player.reload_timer) * smoothstep(0.0, 0.14, player.reload_timer)
 		var load_shell := player.combat_sys.shell_insert_weight()
 		rot += Vector3(0.10 + load_shell * 0.022, -0.18, 0.52) * present

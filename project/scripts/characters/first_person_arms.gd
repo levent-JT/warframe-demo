@@ -44,15 +44,15 @@ func setup(id: String, detail: bool) -> bool:
 	return true
 
 # Wrist transforms are local to this node, fingers along -Z, thumb toward +Y.
-func pose(left: Transform3D, right: Transform3D, trigger: float, relax_left: float) -> void:
+func pose(left: Transform3D, right: Transform3D, trigger: float, relax_left: float, index_fit := Vector2.ZERO) -> void:
 	if not _layout:
 		return
 	var release := clampf(relax_left, 0.0, 1.0)
 	var pressure := clampf(trigger, 0.0, 1.0)
 	_arm(0, left, lerpf(1.0, 0.12, release), 0.86)
-	_arm(1, right, 0.99, lerpf(0.32, 0.57, pressure))
+	_arm(1, right, 0.99, lerpf(0.32, 0.57, pressure) + index_fit.y, index_fit.x)
 
-func _arm(side: int, wrist: Transform3D, curl: float, index: float) -> void:
+func _arm(side: int, wrist: Transform3D, curl: float, index: float, lift := 0.0) -> void:
 	var bone := side * ArmMesh.STRIDE
 	var hand := 8 + side * 6
 	var pivot := _layout.pivots[hand]
@@ -77,6 +77,9 @@ func _arm(side: int, wrist: Transform3D, curl: float, index: float) -> void:
 			var angle := (1.08 + 0.97 * joint) * curl * sign_x
 			if digit == 1:
 				angle *= index
-			var flex := (axis * Basis(Vector3.UP, angle) * rest).scaled(Vector3.ONE * _scale)
+			var bend := Basis(Vector3.UP, angle)
+			if digit == 1 and lift != 0.0:
+				bend = Basis(Vector3.RIGHT, lift) * bend
+			var flex := (axis * bend * rest).scaled(Vector3.ONE * _scale)
 			parent = Transform3D(flex, parent * pin - flex * pin)
 			_rig.set_bone_pose(bone + 2 + offset, parent)

@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 184 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 186 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -92,13 +92,13 @@ wargame/
       │  ├─ rig/     (runner_facing, standing_pivot, locomotion_capture, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, ground_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
-      ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
+      ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator, weapon_handling,
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, shotguns, melee_weapons, weapon_skins)
       │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
-      │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry,
+      │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle, charge_beam)
       ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
@@ -141,7 +141,8 @@ wargame/
 - `rifle_profiles.gd`、`pistol_parts.gd` 和 `precision_fittings.gd` 共用 `weapon_mesh_builder.gd` 的几何接口。全息镜补件只随外壳移动，瞄准镜片由独立视差材质控制。手枪原生 GLB 皮肤可提供 `Slide`、`Magazine` 和 `Trigger`，切回原厂时恢复原动画节点。
 - 原厂沙鹰、巴雷特与 M4 补件共用 `WeaponMeshBuilder.moving(part)`。世界模型直接合批，第一人称将 `Slide`、`BoltCarrier`、`Magazine` 或 `ChargingHandle` 的网格按涂装缓存在主体网格的 `moving_parts` 元数据中。活动节点及其变换由各自的 `ViewmodelRig` 持有，GLB 补件挂到已有活动件，程序化分件复用 `WeaponAnimator.set_skin_model()`。武器定义中的 `vm_mag_pose` 依次表示换弹时上抬距离、前伸距离（米）和偏航角（弧度），只影响第一人称姿态。手枪定义可用 `vm_mag_drop` 指定弹匣退出方向和位移（武器局部坐标，米）。狙击镜曲面目镜用顶点色 alpha 0.99 标明镀膜，单独控制反光。
 - AK 的 `carbon` 和 `classic_wood`、WSP 的 `nightshift`、AWP 的 `walnut` 来自 Stein Games 的 [Free Classic Weapons Pack v1.6](https://stein-indie.itch.io/classic-weapons-pack)（CC0 1.0）。四款 GLB 保留 2K 底色、法线、遮蔽/粗糙度/金属度贴图。只在配装选择后使用新模型。原生皮肤按路径缓存最近八个 PackedScene，活动节点与姿态仍由实例持有。
-- 725 的 `citori`、SK12 的 `saiga` 与极光的 `ion` 由 `WeaponSkins.initial_skin_for_weapon()` 在首次选择时启用。原厂 ID 和已保存的配装保持不变。725 的 `BarrelPair` 必须是 GLB 场景根节点的直接子节点。SK12 第一人称从原厂网格复用 `LoadingShell`，展示棚和第三人称不挂散弹。作者、原作、CC BY 4.0 许可和改动记录随各自的 `skin.json` 分发，详见 README。
+- 725 的 `citori`、SK12 的 `saiga` 与极光的 `ion` 由 `WeaponSkins.initial_skin_for_weapon()` 在首次选择时启用。原厂 ID 和已保存的配装保持不变。725 的 `BarrelPair` 必须是 GLB 场景根节点的直接子节点。作者、原作、CC BY 4.0 许可和改动记录随各自的 `skin.json` 分发，详见 README。
+- GLB 通过 `grip_profile` 选择 `break`（折管）、`side_feed`（侧面逐发装填）或 `cell`（抽换能量盒）。`ArmorFoundry` 按 `WeaponSkinRegistry.GRIP_CAPABILITIES` 校验武器能力和单位根变换。第一、第三人称各自持有 `weapon_handling.gd` 实例，握点、腕姿、手指开合与活动件共用战斗换弹计时。`geometry/reload_hardware.gd` 仅共享静态网格。取消时立即隐藏散弹，最多 135 ms 回手，切枪重置，不阻塞开火。
 - `mount_optic` 为原生 GLB 加装现有瞄具。`optic_mount.gd` 负责桥座和高倍镜。1× 仅世界模型合入外壳，第一人称沿用独立视差镜片。`WeaponAnimator.set_skin_model()` 切换活动件，`FirstPersonGrip` 跟随枪机或拉柄外端。栓动枪的旋转与后拉使用已有射击周期。切回原厂时还原初始节点引用，皮肤不参与射击结算。
 - 战弓由 `BowChargeController.draw_fraction()` 提供蓄力比例。`BowGeometry.draw_mesh()` 分开缓存第一人称、第三人称及远景网格，每个实例独立驱动 `StringDraw`，箭尾行程 0.155 m。`RunnerRig.render_grip` 与弓弦按同一帧插值，`bow_hold` 使拉弓中的子弹跳与二段跳保持双手持弓，`bow_transfer` 控制空手支撑、翻滚及落地时的换手。单手撑地期间弓弦暂时放松，独立于逻辑蓄力计时。缺少该形态键的外观保留原始握点。翻滚中断蓄力后，持续按住开火不会再次拉弓，松开也不会误射，重新按下才可蓄力。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
@@ -261,7 +262,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、184 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、186 个运行时 GDScript。
 
 ---
 

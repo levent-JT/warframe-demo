@@ -3,6 +3,7 @@ extends RefCounted
 var _rng := RandomNumberGenerator.new()
 
 const ActiveSlots = preload("res://scripts/core/active_slots.gd")
+const Hardware = preload("res://scripts/weapons/geometry/reload_hardware.gd")
 const Assets = preload("res://scripts/weapons/viewmodel_vfx_assets.gd")
 const SHELL_POOL_SIZE := 18
 const SMOKE_POOL_SIZE := 12
@@ -11,7 +12,7 @@ var _shells_active := ActiveSlots.new(SHELL_POOL_SIZE)
 var _smoke_pool: Array[Dictionary] = []
 var _smokes_active := ActiveSlots.new(SMOKE_POOL_SIZE)
 var _brass_mat: StandardMaterial3D
-var _red_shell_mat: StandardMaterial3D
+var _red_shell_mat: ShaderMaterial
 
 func setup(parent: Node3D) -> void:
 	_brass_mat = StandardMaterial3D.new()
@@ -19,10 +20,8 @@ func setup(parent: Node3D) -> void:
 	_brass_mat.metallic = 0.96
 	_brass_mat.roughness = 0.18
 
-	_red_shell_mat = StandardMaterial3D.new()
-	_red_shell_mat.albedo_color = Color("#D92438")
-	_red_shell_mat.metallic = 0.10
-	_red_shell_mat.roughness = 0.36
+	_red_shell_mat = ShaderMaterial.new()
+	_red_shell_mat.shader = preload("res://shaders/weapon_finish.gdshader")
 
 	for _i: int in range(SHELL_POOL_SIZE):
 		var mi := MeshInstance3D.new()
@@ -65,7 +64,7 @@ func reset_visual_state() -> void:
 	_shells_active.count = 0
 	_smokes_active.count = 0
 
-func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
+func eject_shell(gun_transform: Transform3D, gun_id: String, port := Transform3D.IDENTITY) -> void:
 	if WeaponSpecs.is_bow(gun_id):
 		return
 	var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
@@ -75,7 +74,9 @@ func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
 	var is_heavy := WeaponSpecs.is_heavy_caliber(gun_id)
 	var is_pistol := WeaponSpecs.is_pistol(gun_id)
 	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
-	mi.material_override = _brass_mat
+	var shell := WeaponSpecs.pellet_count(gun_id) > 1
+	mi.mesh = Hardware.get_mesh(&"Round") if shell else Assets.shell_mesh
+	mi.material_override = _red_shell_mat if shell else _brass_mat
 	mi.scale = Vector3(1.36, 1.50, 1.36) if is_heavy else (Vector3(1.06, 0.78, 1.06) if is_pistol else Vector3.ONE)
 	mi.position = gun_transform * (spec["eject_offset"] as Vector3)
 	mi.rotation = Vector3(_rng.randf_range(-0.28, 0.28), _rng.randf_range(-0.24, 0.24), PI * 0.5)
@@ -90,6 +91,11 @@ func eject_shell(gun_transform: Transform3D, gun_id: String) -> void:
 		_rng.randf_range(-20.0, 20.0),
 		_rng.randf_range(-36.0, -16.0)
 	)
+	if shell:
+		mi.scale = Vector3.ONE
+		if port != Transform3D.IDENTITY:
+			mi.transform = gun_transform * port
+			slot.vel = mi.basis * Vector3(_rng.randf_range(.48,.92),.16,1.05)
 	if is_pistol:
 		slot.vel *= 1.12
 	slot.pitch = 0.78 if is_heavy else (1.14 if is_pistol else 1.0)

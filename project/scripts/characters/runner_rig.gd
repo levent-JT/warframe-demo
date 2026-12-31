@@ -172,6 +172,8 @@ func reanchor_view() -> void:
 
 func reset_motion() -> void:
 	melee_blend.reset()
+	if _weapon_display.handling:
+		_weapon_display.handling.reset()
 	_flash_time = 0.0
 	flash.visible = false
 	swap = 0.0
@@ -272,6 +274,9 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_launch = _motion.launch
 	shell_push = p.combat_sys.shell_insert_weight()
 	reload = sin(PI*clampf(p.reload_timer/maxf(0.01,p.reload_duration),0,1))
+	var handling := _weapon_display.handling
+	if handling and grip == p.selected_gun and not preview:
+		handling.sample(p,dt)
 	var t := clampf(p.combat_timer/maxf(p.combat_duration,0.01),0,1)
 	var slash := sin(PI*pow(t,0.62)) if p.combat.begins_with("MELEE_") else 0.0
 	var blend := 1.0-exp(-22.0*dt)
@@ -318,10 +323,13 @@ func update_player(p: PlayerController, dt: float) -> void:
 		# yaw or advance the stride twice. Keep the interpolated palm until
 		# the next physics tick solves the new weapon pose.
 		grip = gun
-		_grip_anchor = WeaponPose.rear_grip(grip) + WeaponPose.PALM_OFFSET
 		swap = 0.0
 		_previous_anchor = Vector3.ZERO
 		_apply_weapon_mesh()
+		var action := _weapon_display.handling
+		_grip_anchor = (action.rear if action else WeaponPose.rear_grip(grip)) + WeaponPose.PALM_OFFSET
+	if preview and _weapon_display.handling:
+		_weapon_display.handling.reset()
 	render_grip = _grip_anchor
 	var turn_load := Vector2.ZERO
 	var release := Vector2.ZERO
@@ -367,7 +375,9 @@ func update_player(p: PlayerController, dt: float) -> void:
 				w += Vector3(0.0, 2.6, 0.0)
 			costume.cloth.world_wind = w
 		var impact := maxf(maxf(_tuck, _backflip), maxf(compression * 7., _motion.firing * 4.2))
-		costume.reload_weight = 0. if preview else reload
+		var handling := _weapon_display.handling
+		costume.reload_weight = 0. if preview else (handling.weight if handling else reload)
+		costume.grip_release = handling.release if handling else -1.0
 		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)
 		costume.free_arm = bow_transfer if WeaponSpecs.is_bow(grip) and not preview else release.x
 		costume.sprint_curl = smoothstep(0.48, 0.95, release.y)

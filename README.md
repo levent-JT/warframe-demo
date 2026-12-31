@@ -215,6 +215,8 @@ M4 和制式黑钢分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/mode
 | SK12 · 黑钢 · 短导轨 | [Saiga 12](https://sketchfab.com/3d-models/saiga-12-3041f2a1a2c842e9a781cfdafbb82627) · Pieter Ferreira | 移除散放道具和原瞄具，调整弹匣、握把和机械瞄具。 |
 | 极光 · 离子 · 白瓷 | [Sci fi Sniper Rifle](https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913) · pasquill | 移除展示道具与脚架，加装发光模块、发射器与瞄具。 |
 
+这三款皮肤在第一、第三人称下都有专属持枪和换弹动作。725 折管时左手跟随护木，按缺弹数装入一颗或两颗。SK12 的左手绕开弹匣，从侧面逐颗送弹。极光从机身侧面抽换能量盒。中断换弹后，手会平滑回到握把，不额外延迟开火。原厂涂装保留原有动作。
+
 ## 工程入口
 
 ```text
@@ -232,7 +234,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 184 个 GDScript、28 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 186 个 GDScript、28 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 项目调试默认使用无头静音模式。检查实际渲染、布料接触和角色动作时，可直接打开 Godot 或 Vulkan 窗口。检查完成后关闭本次启动的窗口并清理临时文件。
 
