@@ -211,9 +211,9 @@ M4 和制式黑钢分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/mode
 
 | 武器与外观 | 原作与作者 | WARGAME 改动 |
 | --- | --- | --- |
-| 725 · 胡桃木 · 叠管 | [Browning Citori 725 Low Poly](https://sketchfab.com/3d-models/browning-citori-725-low-poly-7ac13026fbb44cbaa7c4b89cf9b2b5b6) · Aldensin | 重制木纹与金属，分离折管，增加铰链和光纤准星。 |
-| SK12 · 黑钢 · 短导轨 | [Saiga 12](https://sketchfab.com/3d-models/saiga-12-3041f2a1a2c842e9a781cfdafbb82627) · Pieter Ferreira | 移除散放道具和原瞄具，调整弹匣、握把和机械瞄具。 |
-| 极光 · 离子 · 白瓷 | [Sci fi Sniper Rifle](https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913) · pasquill | 移除展示道具与脚架，加装发光模块、发射器与瞄具。 |
+| 725 · 胡桃木 · 叠管 | [Browning Citori 725 Low Poly](https://sketchfab.com/3d-models/browning-citori-725-low-poly-7ac13026fbb44cbaa7c4b89cf9b2b5b6) · Aldensin | 重制木纹与金属，分离折管，增加铰链、光纤准星、菱形握纹和金色机匣嵌饰。 |
+| SK12 · 黑钢 · 短导轨 | [Saiga 12](https://sketchfab.com/3d-models/saiga-12-3041f2a1a2c842e9a781cfdafbb82627) · Pieter Ferreira | 移除散放道具和原瞄具，调整握把，细化环形照门、护轨、侧面装填口和弹匣底板。 |
+| 极光 · 离子 · 白瓷 | [Sci fi Sniper Rifle](https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913) · pasquill | 移除展示道具与脚架，增加分段发光护罩、白瓷侧板、镜座、调节旋钮和可拆能量盒。 |
 
 这三款皮肤在第一、第三人称下都有专属持枪和换弹动作。725 折管时左手跟随护木，按缺弹数装入一颗或两颗。SK12 的左手绕开弹匣，从侧面逐颗送弹。极光从机身侧面抽换能量盒。中断换弹后，手会平滑回到握把，不额外延迟开火。原厂涂装保留原有动作。
 
