@@ -3,7 +3,7 @@
 	"weapon": "flux",
 	"name": "离子 · 白瓷",
 	"author": "pasquill (CC BY 4.0) / WARGAME",
-	"description": "Sci fi Sniper Rifle · https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913 · https://creativecommons.org/licenses/by/4.0/ · WARGAME 移除展示道具与脚架，加装发光模块、发射器与瞄具。",
+	"description": "Sci fi Sniper Rifle · https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913 · https://creativecommons.org/licenses/by/4.0/ · WARGAME 移除展示道具与脚架，增加分段发光护罩、白瓷侧板、镜座、调节旋钮和可拆能量盒。",
 	"sort_order": 10,
 	"grip_profile": "cell",
 	"glb": "ion.glb",
