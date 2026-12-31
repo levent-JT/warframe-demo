@@ -182,9 +182,11 @@ func _fire(
 	bot.recoil = 0.65
 	bot.rig.fired(bot.weapon_id)
 	var tip := bot.rig.weapon.to_global(WeaponSpecs.get_gun_spec(bot.weapon_id).muzzle_offset)
-	world.spawn_tracer(tip if _clear(space, from, tip) else from, end)
+	var muzzle := tip if _clear(space, from, tip) else from
+	world.spawn_tracer(muzzle, end)
 	if audio_bus:
-		audio_bus.play_at("rifle_shot", from, -10.5, 0.82 if heavy else 1.14, 2)
+		var stats := WeaponSpecs.get_gun_stats(bot.weapon_id)
+		audio_bus.play_report_at(String(stats.report), muzzle, float(stats.get("pitch", 1.0)))
 	if hit.is_empty():
 		return
 	var obj: Object = hit.collider

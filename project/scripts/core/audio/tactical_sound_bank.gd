@@ -50,9 +50,9 @@ func build() -> Dictionary:
 	# LAYERED AAA GUNSHOTS (Supersonic Crack + Sub Body + Bolt Clack + Concrete Echo!)
 	# ==========================================================================
 
-	sounds["rifle_shot"] = _report(64.0, 206.0, 25.0, 1.15, 0.021, 0.41)
-	sounds["shotgun_shot"] = _report(42.0, 126.0, 13.0, 1.28, 0.040, 0.58)
-	sounds["smg_shot"] = _report(88.0, 226.0, 43.0, 0.86, 0.014, 0.24)
+	sounds["rifle_shot"] = _report(64.0, 206.0, 25.0, 1.15, 0.021, 0.26)
+	sounds["shotgun_shot"] = _report(42.0, 126.0, 13.0, 1.28, 0.040, 0.36)
+	sounds["smg_shot"] = _report(88.0, 226.0, 43.0, 0.86, 0.014, 0.14)
 	sounds["brass"] = _resonance(2430.0, 37.0, 0.38, 0.066)
 	# Mechanical Foley
 	sounds["pump_rack"] = _synth_mechanical_double(0.32, 690.0, 1240.0)
@@ -100,4 +100,8 @@ func build() -> Dictionary:
 		br[i] = (twang + snap) * (1.0 - prog * 0.25)
 	sounds["bow_release"] = make_wav(br)
 	sounds["smart_lock"] = _synth_chirp(0.055, 1320.0, 1860.0, 0.26, 0.0)
+
+	# Append new reports here to preserve the seed sequence for existing effects.
+	sounds["pistol_shot"] = _report(100.0, 185.0, 38.0, 0.79, 0.015, 0.12)
+	sounds["heavy_pistol_shot"] = _report(61.0, 152.0, 22.0, 1.02, 0.028, 0.22)
 	return sounds

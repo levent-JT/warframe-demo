@@ -3,8 +3,16 @@ extends Node
 
 var _rng := RandomNumberGenerator.new()
 
-# Layered COD / Titanfall Acoustic Synthesizer (16-bit PCM WAV pool pre-rendered on boot).
-# Features 4-layer gunshots (supersonic crack + low-end punch + metallic bolt clack + concrete arena slap-back echo).
+# Max distance is measured from the listener to the muzzle. Gameplay ranges are independent.
+const SHOT_BUS := &"Gunshots"
+const SHOT_UNIT_M := 8.0
+const SHOT_MIX := {
+	"pistol_shot":       {"db": -11.0, "range_m": 45.0},
+	"heavy_pistol_shot": {"db": -10.5, "range_m": 55.0},
+	"smg_shot":          {"db": -11.5, "range_m": 50.0},
+	"rifle_shot":        {"db": -10.0, "range_m": 68.0},
+	"shotgun_shot":      {"db": -11.5, "range_m": 80.0}, # Heavy sniper report
+}
 
 const SoundBank = preload("res://scripts/core/audio/tactical_sound_bank.gd")
 const SAMPLE_RATE = SoundBank.SAMPLE_RATE
@@ -28,16 +36,32 @@ func apply_volumes(master: float, sfx: float, muted: bool) -> void:
 	var m := clampf(master, 0.0, 1.0)
 	var s := clampf(sfx, 0.0, 1.0)
 	_sfx_gain_db = -80.0 if (muted or s <= 0.001) else linear_to_db(s)
+	# Scale after limiting so a crowded firefight still respects the SFX slider.
+	var shots := AudioServer.get_bus_index(SHOT_BUS)
+	if shots >= 0:
+		AudioServer.set_bus_volume_db(shots, _sfx_gain_db)
 	if AudioServer.bus_count > 0:
 		AudioServer.set_bus_mute(0, muted or m <= 0.001)
 		AudioServer.set_bus_volume_db(0, -80.0 if m <= 0.001 else linear_to_db(m))
 
 func _ready() -> void:
 	_silent = AudioServer.get_driver_name()=="Dummy"
-	if _silent:
-		return
-	# Limit the mix as well as each voice (close hits can coincide with the muzzle transient).
+	if not _silent:
+		_initialize_playback()
+
+func _initialize_playback() -> void:
 	if _spatial: return
+	var shots := AudioServer.get_bus_index(SHOT_BUS)
+	if shots < 0:
+		AudioServer.add_bus()
+		shots = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(shots, SHOT_BUS)
+		AudioServer.set_bus_send(shots, &"Master")
+		var shot_limiter := AudioEffectHardLimiter.new()
+		shot_limiter.ceiling_db = -10.0
+		AudioServer.add_bus_effect(shots, shot_limiter)
+	AudioServer.set_bus_volume_db(shots, _sfx_gain_db)
+
 	_spatial = SpatialPool.new()
 	add_child(_spatial)
 	_priority.resize(POOL_SIZE)
@@ -92,11 +116,28 @@ func _toggle_loop(voice: AudioStreamPlayer) -> void:
 func stop_world() -> void:
 	if _spatial: _spatial.stop_all()
 
+func play_report(sound_name: String, pitch: float) -> void:
+	if not SHOT_MIX.has(sound_name):
+		play(sound_name, -3.8, pitch) # Bow release retains its charge-dependent pitch.
+		return
+	_play_voice(sound_name, SHOT_MIX[sound_name].db, pitch, 0.022, SHOT_BUS)
+
+func play_report_at(sound_name: String, point: Vector3, pitch: float) -> void:
+	if not SHOT_MIX.has(sound_name):
+		play_at(sound_name, point, -10.5, pitch, 2)
+		return
+	if _silent or _muted or _sfx_gain_db <= -75.0 or not _spatial or not _sounds.has(sound_name): return
+	var mix: Dictionary = SHOT_MIX[sound_name]
+	_spatial.emit_at(_sounds[sound_name], point, mix.db - 4.0, pitch, 2, SHOT_BUS, mix.range_m, SHOT_UNIT_M)
+
 func play_at(sound_name: String, point: Vector3, db: float, pitch := 1.0, priority := 1) -> void:
 	if _silent or _muted or _sfx_gain_db <= -75.0 or not _spatial or not _sounds.has(sound_name): return
 	_spatial.emit_at(_sounds[sound_name], point, db + _sfx_gain_db, pitch, priority)
 
 func play(sound_name: String, volume_db: float = -4.0, pitch: float = 1.0, jitter: float = 0.035) -> void:
+	_play_voice(sound_name, volume_db + _sfx_gain_db, pitch, jitter, &"Master")
+
+func _play_voice(sound_name: String, volume_db: float, pitch: float, jitter: float, bus: StringName) -> void:
 	if _muted or _sfx_gain_db <= -75.0 or not _sounds.has(sound_name):
 		return
 	var priority := 1
@@ -118,7 +159,9 @@ func play(sound_name: String, volume_db: float = -4.0, pitch: float = 1.0, jitte
 	_priority[chosen] = priority
 	_next_player = (chosen+1)%POOL_SIZE
 	var p := _players[chosen]
+	p.stop()
+	p.bus = bus
 	p.stream = _sounds[sound_name]
-	p.volume_db = volume_db + _sfx_gain_db
+	p.volume_db = volume_db
 	p.pitch_scale = pitch + _rng.randf_range(-jitter, jitter)
 	p.play()

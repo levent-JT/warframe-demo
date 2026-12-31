@@ -135,7 +135,7 @@ func fire_discharge(
 	if WeaponSpecs.is_bow(selected_gun) and override_damage > float(stats.get("damage", 50.0)):
 		var base_d := float(stats.get("damage", 50.0))
 		pitch_val = lerpf(0.94, 1.22, clampf((override_damage - base_d) / 250.0, 0.0, 1.0))
-	_audio.play(String(stats.report), -3.8, pitch_val)
+	_audio.play_report(String(stats.report), pitch_val)
 
 	if _cam_rig.first_person_view:
 		_viewmodel.trigger_shot_fx(selected_gun, ads_blend)

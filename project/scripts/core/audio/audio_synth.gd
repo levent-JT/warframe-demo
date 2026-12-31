@@ -55,14 +55,15 @@ func _report(low: float, sweep: float, decay: float, bite: float, bolt: float, w
 		mid += 0.25 * (noise - mid)
 		bass += 0.042 * (mid - bass)
 		phase += TAU * (low + sweep * exp(-t * decay * 2.7)) / SAMPLE_RATE
-		var snap := (high - bass) * bite * exp(-t * 171.0)
+		# Keep the midrange attack without the full noise spike at the muzzle.
+		var snap := (lerpf(mid, high, 0.55) - bass) * bite * exp(-t * 171.0)
 		var pressure := (sin(phase) * 0.57 + sin(phase * 1.91) * 0.14 + bass * 1.4) * exp(-t * decay)
 		var blast := (mid - bass) * 0.96 * exp(-t * decay * 1.27)
 		var steel := 0.0
 		if t > bolt:
 			var u := t - bolt
-			steel = (sin(10760.0 * u) * 0.12 + sin(17510.0 * u) * 0.06 + high * 0.31) * exp(-u * 99.0)
-		dry[i] = (snap + pressure + blast + steel) * minf(1.0, t * 4200.0)
+			steel = (sin(10760.0 * u) * 0.12 + sin(17510.0 * u) * 0.06 + mid * 0.23) * exp(-u * 99.0)
+		dry[i] = (snap + pressure + blast + steel) * smoothstep(0.0, 0.0009, t)
 	return make_wav(_add_arena_reverb(dry, 0.20, wet))
 
 func _resonance(freq: float, decay: float, grit: float, bounce: float = 0.0) -> AudioStreamWAV:
