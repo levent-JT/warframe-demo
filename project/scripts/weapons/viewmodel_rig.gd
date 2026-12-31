@@ -145,6 +145,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 			var glb_node := Foundry.instantiate_glb_skin(gun_id, normalized, true)
 			if glb_node != null:
 				mi.visible = false
+				WeaponModelFactory.mount_loading_shell(glb_node, mi)
 				root.add_child(glb_node)
 				WeaponModelFactory.set_layer_recursive(glb_node, 2)
 				_skin_nodes[gun_id] = glb_node

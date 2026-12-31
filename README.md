@@ -207,6 +207,14 @@ M4 和制式黑钢分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/mode
 
 项目内置目录即插件（Drop-In）武器皮肤机制，覆盖全部 15 把枪械与近战武器，支持 **L1 纯 JSON 换色与枪焰/曳光/刀光配色**、**L2 自定义着色器与贴图**、**L3 自定义程序化网格或外部 GLB 模型**。新增皮肤只需在 `project/skins/weapons/<weapon_id>/<skin_id>/` 放入 `skin.json`（及可选资源），**不修改任何公共代码文件**即可自动出现在配装菜单并同步 1P/3P/展示棚。详细字段、坐标系规范、三档复制即用模板与无头自检命令见 **[project/skins/weapons/README.md](project/skins/weapons/README.md)**。
 
+首次选用 725、SK12 和极光时会显示下列模型。已保存的配装沿用原选择，在配装页切换主武器皮肤即可选回「原厂涂装」。三款模型均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，经 [Objaverse](https://huggingface.co/datasets/allenai/objaverse) 获取，已按游戏内握把和枪口位置调整比例与坐标。
+
+| 武器与外观 | 原作与作者 | WARGAME 改动 |
+| --- | --- | --- |
+| 725 · 胡桃木 · 叠管 | [Browning Citori 725 Low Poly](https://sketchfab.com/3d-models/browning-citori-725-low-poly-7ac13026fbb44cbaa7c4b89cf9b2b5b6) · Aldensin | 重制木纹与金属，分离折管，增加铰链和光纤准星。 |
+| SK12 · 黑钢 · 短导轨 | [Saiga 12](https://sketchfab.com/3d-models/saiga-12-3041f2a1a2c842e9a781cfdafbb82627) · Pieter Ferreira | 移除散放道具和原瞄具，调整弹匣、握把和机械瞄具。 |
+| 极光 · 离子 · 白瓷 | [Sci fi Sniper Rifle](https://sketchfab.com/3d-models/sci-fi-sniper-rifle-bf19b2ff1cf54f1a8038040c4aa5d913) · pasquill | 移除展示道具与脚架，加装发光模块、发射器与瞄具。 |
+
 ## 工程入口
 
 ```text
@@ -245,7 +253,7 @@ project/
 仓库包含试玩资产、预导入缓存和便携版引擎，离线即可运行。
 - **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
-- **武器与第一人称装备**：15 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、5 套可选 GLB 外观 和 AWP M200-幻影专属模型与着色器。
+- **武器与第一人称装备**：15 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、8 套可选 GLB 外观和 AWP M200-幻影专属模型与着色器。
 - **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、28 个 Forward+ 着色器与 10 个公共着色器头文件。
 
 ### 近期演进

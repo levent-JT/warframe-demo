@@ -13,6 +13,7 @@ const LANCE_SKIN_NAMES := {
 	"m200_phantom": "CF M200-幻影",
 }
 const DEFAULT_WEAPON_SKIN := "default"
+const INITIAL_SKINS := {"725": "citori", "sk12": "saiga", "flux": "ion"}
 
 # Delta Force (三角洲行动) popular 1x optics for Rifles & SMGs
 const DEFAULT_OPTIC_1X := "panoramic"
@@ -30,6 +31,16 @@ static func get_skins_for_weapon(gun_id: String) -> Array:
 
 static func default_skin_for_weapon(gun_id: String) -> String:
 	return Registry.default_skin_id(gun_id)
+
+# Fresh selections may prefer an installed skin. Keep factory IDs stable for
+# saved loadouts, AI weapons and the viewmodel's procedural fallback mesh.
+static func initial_skin_for_weapon(gun_id: String) -> String:
+	if INITIAL_SKINS.has(gun_id):
+		var id: String = INITIAL_SKINS[gun_id]
+		var desc := Registry.get_descriptor(gun_id, id)
+		if desc.get("glb_available", false):
+			return id
+	return default_skin_for_weapon(gun_id)
 
 static func validate_weapon_skin(gun_id: String, value: Variant) -> String:
 	var list := get_skins_for_weapon(gun_id)

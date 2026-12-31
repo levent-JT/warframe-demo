@@ -19,8 +19,7 @@ static var cache := {}
 static var mat_cache := {}
 # Keep recent packed scenes alive across loadout previews. Instances own
 # their animation state, while the heavy texture resources stay shared.
-# Five bundled GLBs plus room for drop-ins. Never retain an unbounded
-# catalog of user textures, and never load a scene before it is requested.
+# Bound the cache for bundled and drop-in skins. Only load on demand.
 const SKIN_CACHE_SIZE := 8
 static var cache_revision := 0
 static var _skin_scenes := {}

@@ -226,8 +226,9 @@ func _on_mobility_changed(v: float) -> void:
 	_sync_mobility_label()
 
 func _pick_primary(gid: String) -> void:
+	if gid != _draft.get("primary", ""):
+		_draft["primary_skin"] = Skins.initial_skin_for_weapon(gid)
 	_draft["primary"] = gid
-	_draft["primary_skin"] = Skins.validate_weapon_skin(gid, _draft.get("primary_skin", ""))
 	_preview_secondary = false
 	_mark_dirty()
 	_sync_ui()

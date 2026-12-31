@@ -107,7 +107,7 @@ static var _derived := {}
 static func get_weapon_skin(gun_id: String) -> String:
 	if weapon_skins.has(gun_id):
 		return Skins.validate_weapon_skin(gun_id, weapon_skins[gun_id])
-	return Skins.default_skin_for_weapon(gun_id)
+	return Skins.initial_skin_for_weapon(gun_id)
 
 static func set_weapon_skin(gun_id: String, skin_id: String) -> String:
 	var validated := Skins.validate_weapon_skin(gun_id, skin_id)
