@@ -119,13 +119,14 @@ func setup(manager: LoadoutManager) -> void:
 	body.add_child(_mob_slider)
 
 	# 3. Primary Weapon + Skin + Optional 1x Optic
-	body.add_child(HudStyles.make_label("③ 主武器 (9 款)", 12, HudStyles.MENU_ICE))
+	var primary_list := LoadoutManager.primary_weapons()
+	body.add_child(HudStyles.make_label("③ 主武器 (%d 款)" % primary_list.size(), 12, HudStyles.MENU_ICE))
 	var pri_grid := GridContainer.new()
 	pri_grid.columns = 3
 	pri_grid.add_theme_constant_override("h_separation", 6)
 	pri_grid.add_theme_constant_override("v_separation", 4)
 	body.add_child(pri_grid)
-	for gid: String in LoadoutManager.primary_weapons():
+	for gid: String in primary_list:
 		var short_name := String(WeaponSpecs.STATS[gid].title).get_slice(" ", 0)
 		var pb := HudStyles.make_menu_button(pri_grid, short_name, 28, 12)
 		pb.pressed.connect(_pick_primary.bind(gid))
@@ -383,6 +384,25 @@ func _format_weapon_stats(gid: String) -> String:
 	if not WeaponSpecs.STATS.has(gid):
 		return ""
 	var st := WeaponSpecs.get_gun_stats(gid)
+	if st.has("beam_duration"):
+		return "蓄力 %.1fs · 每秒 %d 次 × %d 伤 · 末段 %d\n每匣 %d 次 · 间隔 %.2fs · 换弹 %.1f / %.1fs" % [
+			st.beam_duration, st.beam_hz, st.beam_damage, st.damage, int(st.mag / st.ammo_cost),
+			60.0 / float(st.rpm), st.tactical_reload, st.reload]
+	if int(st.pellets) > 1:
+		var rate := "不限射速" if st.get("uncapped", false) else "%.0f 发/秒" % (float(st.rpm) / 60.0)
+		var reload_text: String
+		if st.has("shell_time"):
+			reload_text = "准备 %.1fs + %.1fs/颗" % [st.reload_start, st.shell_time]
+		else:
+			reload_text = "换弹 %.1fs" % st.reload
+		var curve := ""
+		if st.has("falloff_steps"):
+			for threshold: Vector2 in st.falloff_steps:
+				curve += " · %.0f m 起 %.0f" % [threshold.x, float(st.damage) * threshold.y]
+		else:
+			curve = " · %.0f m 内满伤，%.0f m 降至 %.0f" % [st.falloff_start, st.falloff_end,
+				float(st.damage) * WeaponSpecs.falloff_multiplier(st, st.falloff_end)]
+		return "%s · 弹匣 %d · %s\n每发 %d 颗 × %.0f 伤害%s" % [rate, st.mag, reload_text, st.pellets, st.damage, curve]
 	var end_m := float(st.get("falloff_end", 0.0))
 	var retained := WeaponSpecs.falloff_multiplier(st, end_m)
 	var range_text := "\n全距离满伤"

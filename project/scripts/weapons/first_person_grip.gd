@@ -34,7 +34,22 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 		# Rear grip anchors are at palm center. Raise the index to the trigger.
 		rear.y += 0.017
 		var right_reach: float = parts.get("handle_reach",0.0)
-		if reload_phase >= 0.0:
+		if reload_phase >= 0.0 and WeaponSpecs.get_gun_stats(id).has("shell_time"):
+			var reach := smoothstep(0.0, 0.42, player.reload_duration - player.reload_timer) * smoothstep(0.0, 0.12, player.reload_timer)
+			var feed := player.combat_sys.shell_insert_weight()
+			var palm := Vector3(-0.053, -0.074, 0.02).lerp(Vector3(-0.018, -0.005, -0.022), feed)
+			front = front.lerp(palm, reach)
+			twist = lerpf(twist, 0.26, reach)
+			relax = reach * 0.35
+		elif reload_phase >= 0.0 and parts.has(&"BarrelPair"):
+			var reach := smoothstep(0.12, 0.42, reload_phase) - smoothstep(0.64, 0.85, reload_phase)
+			var press := smoothstep(0.44, 0.62, reload_phase)
+			var breech := Vector3(-0.032, 0.099, 0.03 - 0.051 * press)
+			front = (parts.BarrelPair.transform * front as Vector3).lerp(breech, reach)
+			front.x -= 0.085 * sin(PI * reach)
+			twist = lerpf(twist, -0.38, reach)
+			relax = 0.46 * reach
+		elif reload_phase >= 0.0:
 			var t := reload_phase
 			var reach := smoothstep(0.0, 0.12, t) - smoothstep(0.57, 0.68, t)
 			var rack := smoothstep(0.60, 0.70, t) - smoothstep(0.91, 1.0, t)

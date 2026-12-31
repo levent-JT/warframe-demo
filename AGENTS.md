@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 178 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 184 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -80,7 +80,7 @@ wargame/
       ├─ presentation/ (capture_director, showcase_camera_controller)
       ├─ player/     (player_controller, player_input_buffer, player_input_frame, action_cancel_policy,
       │               parkour_movement, maneuver_priority, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
-      │               ledge_mantle_solver, player_camera_rig, camera_boom, ads_transition, weapon_combat, weapon_trigger, weapon_reload, loadout_inventory, bow_charge_controller,
+      │               ledge_mantle_solver, player_camera_rig, camera_boom, ads_transition, weapon_combat, weapon_trigger, weapon_reload, beam_cycle, loadout_inventory, bow_charge_controller,
       │               smart_lock_scanner, ballistics_solver, melee_combat, combat_feedback)
       ├─ characters/ (roster, avatar_layout, body_plan, body_profiles, combat_hit_rig, playable_avatar, avatar_shader_driver, character_registry,
       │               character_visual_rig, avatar_material_library, first_person_arm_mesh, first_person_arms,
@@ -95,11 +95,12 @@ wargame/
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator,
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
-      │  ├─ definitions/ (standard_weapons, special_weapons, melee_weapons, weapon_skins)
+      │  ├─ definitions/ (standard_weapons, special_weapons, shotguns, melee_weapons, weapon_skins)
       │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
+      │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
-      │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle)
+      │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle, charge_beam)
       ├─ world/      (circuit_maps, circuit_theme, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
       │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
@@ -128,12 +129,12 @@ wargame/
 - 射击判定以 `characters/body_profiles.gd` 为唯一尺寸表。新增角色在 `BY_HERO` 指定档位，未登记时回退少年档。站立高度 / 头球半径 / 躯干胶囊半径（cm）依次为儿童 145 / 15 / 14、少年 165 / 13 / 17、成人 180 / 11 / 20。保持头球下缘与躯干上缘相切、腿胶囊覆盖至髋部。训练靶由 `CharacterRegistry` 合并同一尺寸表，`CharacterAnimator` 只更新姿态。
 - `combat_hit_rig.gd` 挂在玩家或竞技场对手的物理根节点下。每个物理步从 `RunnerRig.sync_hits()` 读取髋、胸、头与腿骨姿态，第一人称也持续采样。世界、靶与对手、玩家移动、玩家受击的碰撞位值分别是 1、2、4、8。玩家射线掩码为 3，AI 射线掩码为 11 并排除自身。阵亡关闭受击层，换人和复活时重新应用体型。所有档位共用原移动胶囊（半径 0.42 m，站高 1.82 m，低姿 1.06 m）。
 - 外观在 `AvatarLayout.MODEL_FIT`（出战与展示棚）及 `CharacterRegistry.model_scale`（训练靶的独立源模型）等比校准。射击判定禁止读取网格包围盒或显示缩放。XPBD 保持 240 Hz，开放布片受压时最多做 6 轮应变修正，满足约束时提前退出。
-- `WeaponSpecs.STATS` 汇合 12 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（首发 `long_dagger` 长匕首，位于 `long_dagger_geometry.gd`）二选一**：带近战副武器时按 `E`/`2`/滚轮使用该近战武器；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 10 把枪与长匕首均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
+- `WeaponSpecs.STATS` 汇合 15 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（首发 `long_dagger` 长匕首，位于 `long_dagger_geometry.gd`）二选一**：带近战副武器时按 `E`/`2`/滚轮使用该近战武器；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 13 把枪与长匕首均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
-- 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、狙击枪 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
+- 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、725 为 60 m、SK12 为 55 m、狙击枪和极光 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
 - 脚步与机动声由 `core/audio/movement_audio.gd` 的 `MIX` 管理，`TacticalAudio.play_motion()` 接收动作、世界位置和音调。第一、第三人称和离线对手共用 `RunnerRig.play_step()` 读取 `GroundStride.landed` 与踝点，按物理帧采样，避免视角切换时重复。蹲走无脚步，慢步 / 跑步 / 冲刺上限 10 / 16 / 22 m。机动单次发声定位在触发点，滑铲和滑翔循环随角色移动并在打断后淡出。独立三维声源池与 `Movement` 总线限峰 −15 dBFS，切图由 `stop_world()` 停止。听距基于当前监听位置，不参与 AI 决策。
-- 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
+- 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 15 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
 - `ArmorFoundry` 按需缓存最近使用的 8 个皮肤 GLB 场景，实例各自维护动画。`viewmodel_rig.gd` 与 `rig/runner_weapon_display.gd` 按皮肤描述对象复用模型，第三人称另检查远近档。`clear_caches()` 递增 `cache_revision`，下次应用时重建。
 - `standard_weapons.gd` 的 `atlas` 与 `fittings` 分别声明枪身贴图和附加网格。第一人称保留枪机、扳机、弹匣和拉机柄节点，世界模型合批时先写入枪身 UV 与切线，再给无贴图配件写入负 U。图集枪在远近切换时复用同一模型。`weapon_finish.gdshader` 接管枪械表面，保留顶点色透明通道的材质编号。角色、弓与刀沿用原材质。
@@ -158,7 +159,9 @@ wargame/
 - 场地使用 20 张 2K 颜色和 ARM 贴图、9 张 2K OpenGL 法线及 2 张 512×512 箭头贴图。Windows Forward+ 重导入目标为颜色、ARM 和箭头 BC7，法线 BC5，均使用 Mipmaps。各地图独立创建 `StandardMaterial3D`，多个材质槽共用同一张 ORM 贴图（R 为 AO，G 为粗糙度，B 为金属度），实际采样次数由渲染器决定。钢构件保留 AO 和法线，暗钢、钢、金属包边分别使用 0.38、0.35、0.32 的固定粗糙度。`mesh_batcher.gd` 通过 `geometry/` 写入世界坐标 UV 与正交切线，斜坡使用坡宽和真实坡长，圆柱使用弧长和轴向距离。竞技地图交战区按 28 m 网格划分静态大件，远景按方向分组，训练场保留原批次。特效只共享静态资源，烟雾、枪焰与刀光的可变参数由实例持有。曳光弹使用 `tracer.gdshader` 的 `UV.y` 和 `bolt_fade`。
 
 - `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
-- `weapon_trigger.gd` 按枪保存下次可开火时间，切枪只更新拔枪时间。`weapon_reload.gd` 管理换弹、上膛音效和完成时补弹。重选当前枪保留进度。`prepare_shot` 同步更新姿态和锁定，`ballistics_solver.gd` 对锁定和普通射击统一检查第三人称枪口遮挡。
+- `weapon_trigger.gd` 按枪保存下次可开火时间，切枪只更新拔枪时间。`weapon_reload.gd` 管理换弹、上膛音效、整匣换弹和逐颗装填。重选当前枪保留进度。`prepare_shot` 同步更新姿态和锁定，`ballistics_solver.gd` 对锁定和普通射击统一检查第三人称枪口遮挡。
+- `shotguns.gd` 定义 725 和 SK12。每发 10 道射线，各自判定距离和头部倍率，按目标汇总伤害。霰弹开镜保留 `spread_ads`，准星圆弧对应散布半径。725 的 `uncapped` 允许每次扳机更新发射一发，`falloff_steps` 按升序给出起始距离和保留比例，30 / 50 m 起每颗为 5 / 1。SK12 在 10–35 m 从 6 线性降到 1，每次开始装填先等 0.5 s，再每 0.3 s 提交一颗。打断保留已提交弹药。
+- 极光 `flux` 每次耗 2 格，`beam_cycle.gd` 使用扳机时钟，在 [0, 0.5) s 每 0.1 s 结算一次 3 点伤害，0.5 s 时结算一次 80 点。每帧复用弹道射线和遮挡判定，非伤害帧只更新 `charge_beam.gd` 的光束端点。切枪、近战、重置和禁用输入时取消光束并停声。
 - `maneuver_priority.gd` 决定同帧机动输入的执行顺序，`camera_boom.gd` 处理镜头避障与回弹。`cloth/xpbd_constraints.gd` 继承碰撞模块并原位求解约束，`xpbd_cloth.gd` 继承该模块并控制 240 Hz 子步、惯性与气流。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
 - `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 同步驱动全局着色器参数 `cloth_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，让主体、描边和深度边缘光共用形变与接触修正。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
@@ -176,12 +179,12 @@ wargame/
     - **重落地与取消**：垂直落速超过 Warframe 原版 `20.0 m/s` 触发 `0.42s` 三点拍地硬直，落地前按蹲滑铲、翻滚、空中滑翔或二段跳可 100% 无硬直取消。子弹跳不打断换弹但打断开镜（需松开重按右键再次开镜）。
     - **全套 Warframe 1:1 近战与枪托近战（`melee_combat.gd`）**：数据驱动自 `WeaponSpecs.get_melee_stats(selected_melee)`。副武器为近战（首发 **长匕首 `long_dagger`**）时启用完整近战连斩（地面软准星吸附三连斩 `MELEE_1/2/3`、仅限真滑铲/空滑触发的 360° 旋风斩 `MELEE_SPIN`、防无限飞天衰减的空中定向双段斩 `MELEE_AIR`/`MELEE_AIR_2`、**Aim Glide 滑翔近战协同**与 Glide-Kick、**贴墙高速飞扑斩 `MELEE_WALL`**、`-38°` 俯角门限的定向空中下砸 `65ms` 举刀蓄势 → `36 m/s` 俯冲 → `5.4–6.8m` 震地冲击波 → `0ms` 翻滚/子弹跳 Slam Cancel）；副武器为手枪时自动启用 **枪托近战（`gun_butt`）**，全程保持 `active_weapon = "rifle"` 不掏刀，固定 **`50` 伤害**、**`0.5×` 命中距离与震地半径**（`1.625–2.125 m` / 砸地 `2.7–3.4 m`）、**`2.0×` 动作时长与硬直**（`dur 0.42–0.68 s`、下砸蓄势 `130 ms` / 砸地硬直 `0.60 s`、`combo_gate 0.72`）、**显著缩短的空中前进位移与贴墙冲速**（`air_lunge 4.2`、`air_lift_scale 0.42`、`wall_speed 12.2`、`slam_dive_speed 28.0`），配套 3P 与 1P 全 9 态双手持枪砸击/挥扫/高举砸地动画、紧凑 `0.52×` 钝击挥风特效（`BUTT_*`）与低沉钝击音效。
   - 远程伤害统一经 `WeaponSpecs.damage_at(id, distance_m, override_damage, is_head)` 结算。玩家和 AI 取最终射线起点到实际命中点的三维距离。蓄力值只替换基础伤害，距离系数只乘一次。命中头部碰撞体时统一应用 `WeaponSpecs.HEADSHOT_MULT = 1.5`，AI 自身伤害系数另算。生命与护盾按 1:1 承伤。零伤害不触发命中、爆头增益或回盾延迟。
-  - 逐把调节时只改 `weapons/definitions/standard_weapons.gd`（M4、WSP）或 `special_weapons.gd`（其余远程武器）中的 `falloff_start`、`falloff_end`（米，起点非负、终点大于起点）和 `falloff_min`（远端保留比例，0–1）。`1.0` 关闭衰减。缺失或无效区间按全距离满伤处理。配装页与射击共用 `WeaponSpecs.get_gun_stats()` 和 `falloff_multiplier()`。近战、枪托和皮肤不参与数值配置。
+  - 逐把调节时只改 `weapons/definitions/standard_weapons.gd`（M4、WSP）、`shotguns.gd`（霰弹）或 `special_weapons.gd`（其余远程武器）中的 `falloff_start`、`falloff_end`（米，起点非负、终点大于起点）和 `falloff_min`（远端保留比例，0–1）。`falloff_steps` 优先于线性区间。线性模式下 `1.0` 关闭衰减。缺失或无效区间按全距离满伤处理。配装页与射击共用 `WeaponSpecs.get_gun_stats()` 和 `falloff_multiplier()`。近战、枪托和皮肤不参与数值配置。
   - 步枪（`m4`、`ak`、`knell`、`latron`）统一使用 `falloff_start = 100.0`、`falloff_end = 200.0`、`falloff_min = 0.5`。100 米内满伤，150 米保留 75%，200 米起保留 50%，区间内线性插值。狙击枪和微冲单独分类。
   - 微冲（`wsp`）使用 `falloff_start = 50.0`、`falloff_end = 100.0`、`falloff_min = 0.25`。50 米内满伤，此后每 10 米线性减少基础伤害的 15%，100 米起保留 25%。
   - 副武器手枪按两档线性衰减。沙漠之鹰（`deagle`）50–100 米从 80 降至 60（75%），弗里斯（`furis`）和格洛克（`glock`）30–80 米分别从 20 降至 5、从 35 降至 8.75（25%）。
   - 主武器智慧手枪（`smart_pistol`）20 米内 15 伤，每 5 米线性减少 1 点，70 米起 5 伤。`WeaponSpecs.smart_range()` 从武器定义读取 70 米上限，供扫描、锁定射线和配装页共用。相机决定视野，索敌距离按最终射线起点到目标瞄准点计算，避免第三人称镜头后移缩短锁定范围。射击伤害仍按实际碰撞点计算。
-  - 武器数值与弹道平衡：**12 把远程武器（9 主 + 3 副）**，全默认武器参考 OW 极低后坐力（仅格洛克三连发具备真实上跳后坐力）；全武器实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），**开镜必定精准（`0.0 rad` 零散射）**；AWP 与巴雷特实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
+  - 武器数值与弹道平衡：**15 把远程武器（12 主 + 3 副）**，全默认武器参考 OW 极低后坐力（仅格洛克三连发具备真实上跳后坐力）；常规枪械实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），开镜消除瞄准误差，霰弹保留弹群散布，极光始终沿准星发射；AWP、巴雷特与极光实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
 
 ---
 
@@ -231,9 +234,9 @@ wargame/
 
 黄泉、雷电将军、芙宁娜、胡桃、流萤、卡芙卡的 `_play.res` 与 `_detail.res` 需成对维护。修正腰部与远离手臂的衣料误绑时，保留真实袖口、衣摆内外层共用的权重及 `CUSTOM1` 接触参数。胡桃的硬帽沿计入 `head_support`，两侧垂带用 `HatRibbonL/R` 各 4 个 XPBD 控制点绑定头部，沿长度从刚性帽沿过渡到软带。8 个带骨位于手指骨之前，垂带末端不参与抬升整个人物。黄泉的燕尾控制点覆盖至两侧下摆。黄泉、雷电将军的 `Sleeve` 布片分别挂在前臂 7、13，按静止姿态的纵深投影到两列六行。12 个袖骨放在最后 8 个手指骨之前，更新模型时必须同步手指索引和骨骼包围盒。`fabric_motion.gd` 在 240 Hz 子步插值挂点，布片使用独立分组 7，保留手臂、躯干、裙摆及地面碰撞，允许手臂从胸前经过。
 
-### 4.2 武器系统（12 把重做武器：9 主武器 + 3 副武器，定义于 `weapon_specs.gd` 与 `weapons/definitions/`）
+### 4.2 武器系统（15 把重做武器：12 主武器 + 3 副武器，定义于 `weapon_specs.gd` 与 `weapons/definitions/`）
 
-默认初始武器为 `m4`（3 号槽位）；全武器默认后坐力极低（OW 参考，仅格洛克 `glock` 带真实后坐力），腰射带动态散射、开镜 strictly `0.0 rad` 精准，伤害打盾与打血 1:1 不区分（暂不提供霰弹枪与激光武器）。
+默认初始武器为 `m4`（3 号槽位）；全武器默认后坐力极低（OW 参考，仅格洛克 `glock` 带真实后坐力），常规枪械腰射带动态散射、开镜消除瞄准误差，伤害打盾与打血 1:1 不区分。
 
 | 键位 | ID | 武器（类别） | 射击模式 | 射速 / 周期 | 单发伤害 | 弹匣 | 换弹 | 专属机制 / 瞄具 |
 |---|---|---|---|---|---:|---:|---:|---|
@@ -249,12 +252,15 @@ wargame/
 | `0` | `deagle` | 沙漠之鹰（副武器） | 点射 | `260` RPM | `80` | `7` | `2.5s` | OW 极低后坐力重型手枪 |
 | `-` | `furis` | 弗里斯（副武器） | 全自动 | `600` RPM | `20` | `50` | `2.0s` | OW 极低后坐力全自动手枪 |
 | `=` | `glock` | 格洛克（副武器） | 三连发 | 综合 `540` RPM（组内 900 + 间隔 0.133s） | `35` | `24` | `3.0s` | **唯一带真实上跳与微横摆后坐力**的三连发手枪 |
+| `[` | `725` | 725 双管霰弹枪 | 连射 | 无冷却 | `10×10` | `2` | `2.0s` | 按住连发双管，30 / 50 米阶梯衰减 |
+| `]` | `sk12` | SK12 全自动霰弹枪 | 全自动 | `360` RPM | `10×6` | `15` | `0.5s + 0.3s/颗` | 装满空仓 5 秒，开火可打断 |
+| `\` | `flux` | 极光充能步枪 | 单次充能 | `26` RPM | `5×3 + 80` | `6` | `4.0 / 5.1s` | 每次耗 2 格，3× 镜 |
 
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、178 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、184 个运行时 GDScript。
 
 ---
 

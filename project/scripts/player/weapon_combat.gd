@@ -14,6 +14,7 @@ signal slam_preview_updated(visible: bool, world_pos: Vector3)
 signal melee_slash_fx(pos: Vector3, basis: Basis, kind: String, color: Color, slash_scale: float, slash_alpha: float)
 signal wall_attack_fx(pos: Vector3, dir: Vector3)
 
+const BeamCycle = preload("res://scripts/player/beam_cycle.gd")
 const BowCharge = preload("res://scripts/player/bow_charge_controller.gd")
 const SmartScanner = preload("res://scripts/player/smart_lock_scanner.gd")
 const Trigger = preload("res://scripts/player/weapon_trigger.gd")
@@ -25,6 +26,7 @@ var ammo: Dictionary:
 	get: return inventory.ammo
 var overdrive: float = 0.0
 
+var beam := BeamCycle.new()
 var bow_ctrl := BowCharge.new()
 var smart_scanner := SmartScanner.new()
 var ballistics := BallisticsSolver.new()
@@ -141,6 +143,7 @@ func reset() -> void:
 	_reload.reset()
 	_trigger.reset()
 	overdrive = 0.0
+	_cancel_beam()
 	cancel_bow_draw()
 	clear_smart_lock()
 	inventory.reset()
@@ -171,11 +174,23 @@ func refresh_smart_lock() -> void:
 func cancel_combat_state() -> String:
 	return melee.cancel_combat_state()
 
+func _cancel_beam() -> void:
+	if beam.active:
+		beam.active = false
+		_audio.stop_beam()
+		ballistics.beam_cancelled.emit()
+
 func clear_trigger_queue() -> void:
+	_cancel_beam()
 	_trigger.clear_queue()
 	cancel_bow_draw()
 
+func shell_insert_weight() -> float:
+	return _reload.insert_weight()
+
 func queue_fire_tap() -> void:
+	if _reload.can_interrupt_with_fire() and get_current_ammo() > 0:
+		cancel_reload("SHOOT")
 	if melee.combat != "NONE":
 		_cancel_cb.call("SHOOT")
 		active_weapon = "rifle"
@@ -251,14 +266,14 @@ func switch_gun(target_gun: String) -> void:
 	_audio.play("weapon_swap", -7.0)
 
 func try_start_reload() -> void:
-	if reload_timer > 0.0 or get_current_ammo() >= get_current_max_ammo():
+	if beam.active or reload_timer > 0.0 or get_current_ammo() >= get_current_max_ammo():
 		return
 	if melee.combat != "NONE":
 		_cancel_cb.call("RELOAD")
 	active_weapon = "rifle"
 	clear_trigger_queue()
 	clear_smart_lock()
-	_reload.begin(selected_gun, _audio)
+	_reload.begin(inventory, _audio)
 
 func tick_timers(dt: float) -> void:
 	if overdrive > 0.0:
@@ -284,6 +299,15 @@ func tick_trigger(dt: float, held: bool, can_fire: bool, melee_pending: bool) ->
 		return
 	var in_melee := melee.combat != "NONE"
 	_trigger.advance(dt, in_melee, held)
+	if beam.active:
+		prepare_shot.emit()
+		_trigger.tap_life = 0.0
+		beam.advance(dt, ballistics, selected_gun)
+		if not beam.active:
+			_audio.stop_beam()
+			if get_current_ammo() <= 0:
+				try_start_reload()
+		return
 	if WeaponSpecs.is_bow(selected_gun):
 		_tick_charge_trigger(dt, held, melee_pending)
 		return
@@ -322,19 +346,26 @@ func _perform_shoot(override_damage: float = -1.0) -> float:
 		_cancel_cb.call("SHOOT")
 	active_weapon = "rifle"
 
-	if get_current_ammo() <= 0:
+	var stats := WeaponSpecs.get_gun_stats(selected_gun)
+	var cost := int(stats.get("ammo_cost", 1))
+	if get_current_ammo() < cost:
 		try_start_reload()
 		return 0.0
 
 	prepare_shot.emit()
-	var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
 	var is_smart := WeaponSpecs.is_smart_aim(selected_gun)
 	# prepare_shot presents the current pose and scans once. Reacquire
 	# only if an earlier discharge in the same frame killed the lock.
 	if is_smart and smart_scanner.target != null and not smart_scanner.target.alive:
 		refresh_smart_lock()
 	if overdrive <= 0.0:
-		ammo[selected_gun] = int(ammo[selected_gun]) - 1
+		ammo[selected_gun] = int(ammo[selected_gun]) - cost
+
+	if stats.has("beam_duration"):
+		beam.start(stats)
+		_audio.start_beam()
+		beam.advance(0.0, ballistics, selected_gun)
+		return 60.0 / float(stats.rpm)
 
 	var lock_bot: TargetBot = smart_scanner.target if is_smart else null
 	var lock_pt: Vector3 = smart_scanner.point if lock_bot != null else Vector3.ZERO

@@ -28,6 +28,8 @@ func update(player: PlayerController) -> void:
 	var extra_tag := ""
 	if WeaponSpecs.is_bow(player.selected_gun) and cs.bow_drawing:
 		extra_tag = "蓄力 %d 伤" % int(roundf(cs.get_bow_damage()))
+	elif cs.beam.active:
+		extra_tag = "蓄力 %d%%" % roundi(cs.beam.progress() * 100.0)
 	elif WeaponSpecs.is_smart_aim(player.selected_gun) and cs.smart_lock_target != null:
 		extra_tag = "锁定 %.0fm" % cs.smart_lock_dist
 
@@ -61,7 +63,9 @@ func update(player: PlayerController) -> void:
 		_reload = reload
 		_ammo = ammo
 		_inf_ammo = inf_ammo
-		if reload >= 0:
+		if reload >= 0 and WeaponSpecs.get_gun_stats(_weapon).has("shell_time"):
+			_lbl_ammo.text = "%d/%d  %.1fs" % [ammo, max_ammo, reload * 0.1]
+		elif reload >= 0:
 			_lbl_ammo.text = "RELOAD %.1fs" % (reload * 0.1)
 		elif inf_ammo:
 			_lbl_ammo.text = "∞ / %d" % max_ammo

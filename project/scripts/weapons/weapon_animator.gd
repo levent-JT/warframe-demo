@@ -36,6 +36,12 @@ func set_skin_model(gun_id: String, model: Node3D) -> void:
 		_factory_parts.erase(gun_id)
 	if not model or not model.transform.is_equal_approx(Transform3D.IDENTITY):
 		return
+	for part in [&"BarrelPair", &"LoadingShell"]:
+		var node := model.get_node_or_null(NodePath(part)) as Node3D
+		if node:
+			_parts[gun_id][part] = node
+		else:
+			_parts[gun_id].erase(part)
 	var pistol := WeaponSpecs.is_pistol(gun_id)
 	var manual := WeaponSpecs.is_bolt_action(gun_id)
 	var bolt_name := "Slide" if pistol else ("BoltAction" if manual else "BoltCarrier")
@@ -107,7 +113,7 @@ func on_shot(gun_id: String) -> void:
 
 
 func step_firearm(
-	player: PlayerController, spring: ViewmodelRecoilSpring, _vfx: ViewmodelVfx, dt: float, show_guns: bool
+	player: PlayerController, spring: ViewmodelRecoilSpring, vfx: ViewmodelVfx, dt: float, show_guns: bool
 ) -> Node3D:
 	var gun_id: String = player.selected_gun
 	var spec: Dictionary = WeaponSpecs.get_gun_spec(gun_id)
@@ -120,6 +126,11 @@ func step_firearm(
 	var bolt_cycle: float = _step_bolt_cycle(dt)
 	var rp: float = -1.0 if player.reload_timer <= 0.0 else clampf(1.0 - player.reload_timer / maxf(0.01, player.reload_duration), 0.0, 1.0)
 
+	if gun_parts.has(&"BarrelPair"):
+		if show_guns and rp >= 0.22 and float(gun_parts.get("last_reload", -1.0)) < 0.22:
+			for i in player.get_current_max_ammo() - player.get_current_ammo():
+				vfx.eject_shell(active_gun.transform, gun_id)
+		gun_parts.last_reload = rp
 	_animate_articulated_parts(player, spec, gun_parts, rp, bolt_cycle)
 	_apply_firearm_pose(player, spring, spec, active_gun, bolt_cycle, rp, show_guns)
 	if _arms:
@@ -225,6 +236,16 @@ func _animate_articulated_parts(
 	var reloading := rp >= 0.0
 	var rack: float = (smoothstep(0.68, 0.80, rp) - smoothstep(0.83, 0.94, rp)) if reloading else 0.0
 
+	if gp.has(&"BarrelPair"):
+		var hinge := Vector3(0.0, 0.066, -0.036)
+		var open := smoothstep(0.04, 0.24, rp) - smoothstep(0.74, 0.92, rp)
+		var turn := Basis(Vector3.RIGHT, -0.52 * open)
+		gp.BarrelPair.transform = Transform3D(turn, hinge - turn * hinge)
+	if gp.has(&"LoadingShell"):
+		var feed := player.combat_sys.shell_insert_weight()
+		gp.LoadingShell.visible = feed > 0.01
+		gp.LoadingShell.position = Vector3(-0.036, -0.052, 0.02).lerp(Vector3(0, 0.017, -0.024), feed)
+
 	# 1. Flat-face Trigger rotation around real top trigger pin
 	if trig != null:
 		var t_rest: Vector3 = gp["trig_rest_rot"]
@@ -297,7 +318,12 @@ func _apply_firearm_pose(
 	if WeaponSpecs.is_bow(gun_id):
 		rot.z -= 0.085 * Grip.draw_fraction(player)
 
-	if rp >= 0.0:
+	if rp >= 0.0 and WeaponSpecs.get_gun_stats(gun_id).has("shell_time"):
+		var present := smoothstep(0.0, 0.32, player.reload_duration - player.reload_timer) * smoothstep(0.0, 0.14, player.reload_timer)
+		var load_shell := player.combat_sys.shell_insert_weight()
+		rot += Vector3(0.10 + load_shell * 0.022, -0.18, 0.52) * present
+		pos += Vector3(-0.05, -0.032 + load_shell * 0.008, 0.012) * present
+	elif rp >= 0.0:
 		var tilt: float = smoothstep(0.0, 0.25, rp) - smoothstep(0.62, 1.0, rp)
 		var insert_bump: float = sin(PI * smoothstep(0.48, 0.62, rp))
 		var bolt_bump: float = sin(PI * smoothstep(0.72, 0.92, rp))

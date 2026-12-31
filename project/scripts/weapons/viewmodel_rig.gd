@@ -242,7 +242,9 @@ func trigger_shot_fx(gun_id: String, ads_blend: float) -> void:
 
 	var gun := _get_active_gun_node(gun_id)
 	if not WeaponSpecs.is_bow(gun_id):
-		_vfx.eject_shell(gun.transform, gun_id)
+		var stats := WeaponSpecs.get_gun_stats(gun_id)
+		if not stats.has("beam_duration") and not stats.get("break_action", false):
+			_vfx.eject_shell(gun.transform, gun_id)
 		_vfx.spawn_smoke(gun.transform, gun_id)
 		_vfx.trigger_muzzle(gun.transform, gun_id, ads_blend, gun.visible)
 

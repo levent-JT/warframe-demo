@@ -290,7 +290,7 @@ static func _mount_part(parent: Node3D, id: StringName, mesh: ArrayMesh, mat: Ma
 		child.set_meta(&"weapon_action", true)
 		set_layer_recursive(child, 2)
 	child.transform = Transform3D.IDENTITY
-	child.visible = true
+	child.visible = id != &"LoadingShell"
 	child.mesh = mesh
 	child.material_override = mat
 

@@ -90,6 +90,7 @@ var air := 0.0
 var lift := 0.0
 var roll := 0.0
 var reload := 0.0
+var shell_push := 0.0
 var swing := 0.0
 var spin := 0.0
 var slam := 0.0
@@ -214,6 +215,7 @@ func reset_motion() -> void:
 	slam = 0.0
 	ads = 0.0
 	reload = 0.0
+	shell_push = 0.0
 
 # Calculate full poses at the simulation rate. Consuming state only on a
 # render frame used to skip launch / landing events during short links.
@@ -268,6 +270,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	lift = _motion.glide.x
 	roll = _motion.roll
 	_launch = _motion.launch
+	shell_push = p.combat_sys.shell_insert_weight()
 	reload = sin(PI*clampf(p.reload_timer/maxf(0.01,p.reload_duration),0,1))
 	var t := clampf(p.combat_timer/maxf(p.combat_duration,0.01),0,1)
 	var slash := sin(PI*pow(t,0.62)) if p.combat.begins_with("MELEE_") else 0.0

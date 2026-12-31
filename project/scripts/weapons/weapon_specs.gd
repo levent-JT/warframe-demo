@@ -1,7 +1,7 @@
 class_name WeaponSpecs
 extends RefCounted
 
-# Centralized, read-only Gen-2 weapon configuration & capability query table (12 reworked weapons).
+# Centralized, read-only Gen-2 weapon configuration & capability query table (all ranged weapons).
 # Single source of truth for weapon attributes, capabilities, optical zoom math, and per-weapon active skins.
 
 const VIEW_FOV := 66.0
@@ -9,6 +9,7 @@ const HEADSHOT_MULT := 1.5
 
 const Standard = preload("res://scripts/weapons/definitions/standard_weapons.gd")
 const Special = preload("res://scripts/weapons/definitions/special_weapons.gd")
+const Shotguns = preload("res://scripts/weapons/definitions/shotguns.gd")
 const MeleeDefs = preload("res://scripts/weapons/definitions/melee_weapons.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 const RIFLE_SIGHT = Standard.RIFLE_SIGHT
@@ -63,6 +64,9 @@ const GUN_ORDER: Array[String] = [
 	"deagle",
 	"furis",
 	"glock",
+	"725",
+	"sk12",
+	"flux",
 ]
 
 # Active per-weapon skin selection map (gun_id -> skin_id) + backward-compatible lance_skin mirror.
@@ -92,6 +96,9 @@ const STATS := {
 	"deagle": Special.DEAGLE,
 	"furis": Special.FURIS,
 	"glock": Special.GLOCK,
+	"725": Shotguns.DOUBLE,
+	"sk12": Shotguns.SK12,
+	"flux": Special.FLUX,
 }
 
 static var _derived := {}
@@ -177,9 +184,9 @@ static func dynamic_spread(id: String, ads: float, h_speed: float, airborne: boo
 	var stats := get_gun_stats(id)
 	var a := clampf(ads, 0.0, 1.0)
 	var hip := 1.0 - a
-	# ADS is strictly pinpoint accurate across all weapons (0.0 rad spread, zero bloom/move/air penalty).
+	# Full ADS removes aim error. Multi-pellet rounds retain their intrinsic cone.
 	if hip <= 0.001:
-		return 0.0
+		return float(stats.spread_ads)
 	var base: float = lerpf(float(stats.spread_hip), float(stats.spread_ads), a)
 	var move_ratio := clampf(h_speed / 9.6, 0.0, 1.45)
 	var move_pen := float(stats.get("hip_move_pen", 0.016)) * move_ratio
@@ -190,6 +197,13 @@ static func dynamic_spread(id: String, ads: float, h_speed: float, airborne: boo
 
 # Per-weapon distances are metres. falloff_min is the retained fraction, not the loss.
 static func falloff_multiplier(stats: Dictionary, distance_m: float) -> float:
+	if stats.has("falloff_steps"):
+		var factor := 1.0
+		for threshold: Vector2 in stats.falloff_steps:
+			if distance_m < threshold.x:
+				break
+			factor = threshold.y
+		return factor
 	var retained := float(stats.get("falloff_min", 1.0))
 	if retained >= 1.0 or retained < 0.0 or not is_finite(retained):
 		return 1.0

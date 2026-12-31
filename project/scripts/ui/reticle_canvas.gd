@@ -124,7 +124,18 @@ func _draw_crosshair(c: Vector2, pulse: float) -> void:
 	var focal := 0.5 * size.y / tan(deg_to_rad(_player.camera.fov) * 0.5)
 	var live_rad := _player.combat_sys.ballistics.get_live_spread(gun_id)
 
-	# Full ADS pinpoint dot (zero spread!) for non-scoped / non-1x weapons
+	# Show the actual pellet cone, including the tighter pattern through sights.
+	if _player.active_weapon == "rifle" and WeaponSpecs.pellet_count(gun_id) > 1:
+		var radius := maxf(4.5, focal * live_rad)
+		for i in 4:
+			var a := PI * 0.5 * i
+			draw_arc(c, radius, a - 0.52, a + 0.52, 20, bg, 3.5, true)
+			draw_arc(c, radius, a - 0.52, a + 0.52, 20, fg, 1.5, true)
+		draw_circle(c, 2.4, bg)
+		draw_circle(c, 1.3, fg)
+		return
+
+	# Full ADS pinpoint dot for non-scoped / non-1x weapons
 	if _player.active_weapon == "rifle" and live_rad <= 0.0001 and _player.ads_blend > 0.85:
 		draw_circle(c, 3.0, bg)
 		draw_circle(c, 1.7, HudStyles.ACCENT_CYAN if WeaponSpecs.is_smart_aim(gun_id) else fg)

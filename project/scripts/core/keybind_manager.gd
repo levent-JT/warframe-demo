@@ -34,6 +34,9 @@ const ACTION_DEFS := [
 	{"id": "weapon_10", "label": "副武器 0 · 沙漠之鹰", "type": "key", "code": KEY_0},
 	{"id": "weapon_11", "label": "副武器 - · 弗里斯 (全自动)", "type": "key", "code": KEY_MINUS},
 	{"id": "weapon_12", "label": "副武器 = · 格洛克 (三连发)", "type": "key", "code": KEY_EQUAL},
+	{"id": "weapon_13", "label": "主武器 [ · 725 (双管霰弹枪)", "type": "key", "code": KEY_BRACKETLEFT},
+	{"id": "weapon_14", "label": "主武器 ] · SK12 (全自动霰弹枪)", "type": "key", "code": KEY_BRACKETRIGHT},
+	{"id": "weapon_15", "label": "主武器 \\ · 极光 (充能步枪)", "type": "key", "code": KEY_BACKSLASH},
 	{"id": "perspective", "label": "切换第三 / 第一人称", "type": "key", "code": KEY_F},
 	{"id": "shoulder", "label": "左右换肩", "type": "key", "code": KEY_Q},
 	{"id": "toggle_autosprint", "label": "切换自动冲刺", "type": "key", "code": KEY_V},
@@ -181,6 +184,9 @@ func get_binding_label(action_id: String) -> String:
 	match code:
 		KEY_MINUS: return "-"
 		KEY_EQUAL: return "="
+		KEY_BRACKETLEFT: return "["
+		KEY_BRACKETRIGHT: return "]"
+		KEY_BACKSLASH: return "\\"
 		KEY_ALT: return "Alt"
 		KEY_CTRL: return "Ctrl"
 		KEY_SHIFT: return "Shift"

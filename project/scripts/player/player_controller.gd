@@ -36,6 +36,7 @@ var viewmodel: ViewmodelRig
 var camera: Camera3D
 
 signal perspective_changed(third: bool)
+const BeamEffect = preload("res://scripts/weapons/vfx/charge_beam.gd")
 const Runner = preload("res://scripts/characters/runner_rig.gd")
 const CancelPolicy = preload("res://scripts/player/action_cancel_policy.gd")
 var avatar := Runner.new()
@@ -228,6 +229,10 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	movement.mantle_fx.connect(func(pt: Vector3, n: Vector3):
 		combat_sys.melee.reset_air_melee()
 		mantle_fx.emit(pt, n))
+	var beam_fx := BeamEffect.new()
+	add_child(beam_fx)
+	combat_sys.ballistics.beam_traced.connect(beam_fx.trace)
+	combat_sys.ballistics.beam_cancelled.connect(beam_fx.clear)
 	combat_sys.prepare_shot.connect(_present_shot)
 	combat_sys.ballistics.feedback.strongest.connect(combat_feedback.emit)
 	combat_sys.melee.feedback.strongest.connect(combat_feedback.emit)

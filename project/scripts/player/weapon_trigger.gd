@@ -73,6 +73,7 @@ func tick_gun(dt: float, inventory: Inventory, held: bool, blocked: bool,
 		if stats.has("burst") and _burst_left == 0:
 			_burst_left = mini(int(stats.burst), inventory.current_ammo())
 		var cadence: float = fire.call()
+		# A zero-cooldown automatic fires once per input update, never spins inside this loop.
 		if cadence <= 0.0:
 			break
 		remaining += cadence

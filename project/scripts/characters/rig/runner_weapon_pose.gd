@@ -288,7 +288,8 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				hand = melee_left_hand if use_melee_left else (pivot+torso*Vector3(-0.34,0.12,-0.18))
 				wrist_basis = melee_left_basis if use_melee_left else (torso*Basis(Vector3.RIGHT,-0.4))
 			else:
-				hand = hand.lerp(weapon.transform*Vector3(-0.026,-0.11,0.01),reload)
+				var load_point := Vector3(-0.026, -0.11, 0.01).lerp(Vector3(-0.018, -0.012, -0.022), rig.shell_push)
+				hand = hand.lerp(weapon.transform * load_point, reload)
 				wrist_basis = aim * support_axis
 			var run_hand := Vector3(
 				-0.240+0.060*pump-0.010*pump*pump,

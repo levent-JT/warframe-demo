@@ -111,4 +111,21 @@ func build() -> Dictionary:
 	for i in sole.size():
 		heel[offset + i] += sole[i] * smoothstep(0.0, 0.004, float(i) / SAMPLE_RATE)
 	sounds["footstep"] = make_wav(heel)
+	sounds["double_shot"] = _report(48.0, 162.0, 16.0, 1.14, 0.045, 0.29)
+	sounds["auto_shot"] = _report(60.0, 188.0, 25.0, 1.01, 0.031, 0.21)
+	sounds["beam_rise"] = _charge_rise()
+	sounds["flux_pulse"] = _report(54.0, 490.0, 18.0, 0.66, 0.026, 0.28)
 	return sounds
+
+func _charge_rise() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(SAMPLE_RATE * 0.5))
+	var phase := 0.0
+	var hum := 0.0
+	for i in samples.size():
+		var u := float(i) / samples.size()
+		phase += TAU * (140.0 + 680.0 * u * u) / SAMPLE_RATE
+		hum += 0.15 * (_rng.randf_range(-1.0, 1.0) - hum)
+		var lift := smoothstep(0.0, 0.07, u) * (0.14 + 0.24 * u)
+		samples[i] = (sin(phase) + sin(phase * 1.97) * 0.27 + hum * 0.55) * lift
+	return make_wav(samples)

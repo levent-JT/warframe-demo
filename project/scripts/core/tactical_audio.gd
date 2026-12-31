@@ -7,6 +7,9 @@ var _rng := RandomNumberGenerator.new()
 const SHOT_BUS := &"Gunshots"
 const SHOT_UNIT_M := 8.0
 const SHOT_MIX := {
+	"flux_pulse":        {"db": -11.5, "range_m": 80.0},
+	"double_shot":       {"db": -11.5, "range_m": 60.0},
+	"auto_shot":         {"db": -12.0, "range_m": 55.0},
 	"pistol_shot":       {"db": -11.0, "range_m": 45.0},
 	"heavy_pistol_shot": {"db": -10.5, "range_m": 55.0},
 	"smg_shot":          {"db": -11.5, "range_m": 50.0},
@@ -28,6 +31,7 @@ var _next_player: int = 0
 
 const MovementAudio = preload("res://scripts/core/audio/movement_audio.gd")
 var _movement: MovementAudio
+var _beam: AudioStreamPlayer
 var _sfx_gain_db: float = 0.0
 var _muted: bool = false
 
@@ -85,6 +89,11 @@ func _initialize_playback() -> void:
 		_players.append(p)
 
 	_sounds = SoundBank.new().build()
+	_beam = AudioStreamPlayer.new()
+	_beam.stream = _sounds["beam_rise"]
+	_beam.bus = SHOT_BUS
+	_beam.volume_db = -14.0
+	add_child(_beam)
 	_movement = MovementAudio.new(_sounds)
 	add_child(_movement)
 
@@ -97,7 +106,15 @@ func update_continuous(point: Vector3, sliding: bool, slide_speed: float, aim_gl
 		var enabled := not _muted and _sfx_gain_db > -75.0
 		_movement.update_loops(point, sliding and enabled, slide_speed, aim_gliding and enabled, dt)
 
+func start_beam() -> void:
+	if _beam and not _muted and _sfx_gain_db > -75.0:
+		_beam.play()
+
+func stop_beam() -> void:
+	if _beam: _beam.stop()
+
 func stop_world() -> void:
+	stop_beam()
 	if _spatial: _spatial.stop_all()
 	if _movement: _movement.stop_all()
 

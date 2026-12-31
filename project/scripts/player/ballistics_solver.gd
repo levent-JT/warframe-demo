@@ -17,6 +17,8 @@ var _viewmodel: ViewmodelRig
 var _cam_rig: PlayerCameraRig
 var _cover := PhysicsRayQueryParameters3D.new()
 signal discharge_started()
+signal beam_traced(start: Vector3, end: Vector3, phase: float)
+signal beam_cancelled()
 var _shot_ray: RayCast3D
 
 var _victims: Array[TargetBot] = []
@@ -95,6 +97,9 @@ func update_recoil_render(dt: float, held: bool, selected_gun: String) -> void:
 	recoil_target *= d
 	recoil_roll *= exp(-24.0 * dt)
 
+func trace_beam(gun: String, damage: float, phase: float) -> void:
+	_resolve_raycast_pattern(gun, _cam_rig.ads_blend, damage, null, Vector3.ZERO, phase)
+
 func fire_discharge(
 	selected_gun: String,
 	override_damage: float = -1.0,
@@ -110,7 +115,8 @@ func fire_discharge(
 	var ads_blend: float = _cam_rig.ads_blend
 	var weave: float = sin(float(_spray_count) * 0.95)
 	discharge_started.emit()
-	_resolve_raycast_pattern(selected_gun, ads_blend, override_damage, smart_target, smart_point)
+	_resolve_raycast_pattern(selected_gun, ads_blend, override_damage, smart_target, smart_point,
+			1.0 if stats.has("beam_duration") else -1.0)
 
 	var cadence: float = float(stats.get("bow_nock_cd", 60.0 / maxf(1.0, float(stats.get("rpm", 600.0)))))
 	var impulse := float(stats.get("kick", 0.0018))
@@ -141,7 +147,7 @@ func fire_discharge(
 		_viewmodel.trigger_shot_fx(selected_gun, ads_blend)
 	else:
 		(_cam_rig.camera.get_parent() as PlayerController).avatar.fired(selected_gun)
-	return cadence
+	return 0.0 if stats.get("uncapped", false) else cadence
 
 func get_live_spread(selected_gun: String) -> float:
 	if _cam_rig == null or _cam_rig.camera == null:
@@ -158,7 +164,8 @@ func _resolve_raycast_pattern(
 	ads_blend: float,
 	override_damage: float,
 	smart_target: TargetBot,
-	smart_point: Vector3
+	smart_point: Vector3,
+	beam_phase := -1.0
 ) -> void:
 	var cam: Camera3D = _cam_rig.camera
 	var origin: Vector3 = cam.global_position
@@ -181,7 +188,7 @@ func _resolve_raycast_pattern(
 	var spread_angle := WeaponSpecs.dynamic_spread(selected_gun, ads_blend, h_speed, airborne, crouching, bloom)
 	var has_smart_lock := smart_target != null and is_instance_valid(smart_target) and smart_target.alive
 
-	var phase: float = randf() * TAU
+	var phase: float = randf() * TAU if spread_angle > 0.00005 else 0.0
 	var victim_count: int = 0
 	feedback.begin()
 	var start := _cam_rig.shot_origin()
@@ -204,9 +211,10 @@ func _resolve_raycast_pattern(
 		if has_smart_lock:
 			dir = start.direction_to(smart_point)
 		elif spread_angle > 0.00005:
-			# Hipfire & partial-ADS incur real angular spread; full ADS has spread_angle == 0.0 (100% pinpoint!).
+			# One central pellet plus stratified rings. Single-projectile spread stays random.
 			var a: float = phase + float(i) * 2.399963
-			var r: float = sqrt(randf()) * spread_angle
+			var radius := randf() if pellets == 1 else (float(i) / float(pellets - 1))
+			var r: float = sqrt(radius) * spread_angle
 			dir = (fwd + right * (cos(a) * r) + up * (sin(a) * r)).normalized()
 
 		if has_smart_lock:
@@ -226,15 +234,21 @@ func _resolve_raycast_pattern(
 			var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
 			if not barrel_hit.is_empty():
 				if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):
-					_emit_cover_hit(start, barrel_hit)
+					_emit_cover_hit(start, barrel_hit, beam_phase)
 					continue
 			elif muzzle.distance_squared_to(target) > 0.0001:
 				_cover.from = muzzle
 				_cover.to = target
 				var obstruction := space.intersect_ray(_cover)
 				if not obstruction.is_empty() and target.distance_squared_to(obstruction.position) > 0.000001:
-					_emit_cover_hit(muzzle, obstruction)
+					_emit_cover_hit(muzzle, obstruction, beam_phase)
 					continue
+
+		if beam_phase >= 0.0:
+			var end := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
+			beam_traced.emit(muzzle, end, beam_phase)
+			if override_damage == 0.0 or not _shot_ray.is_colliding() or not _shot_ray.get_collider().has_meta("bot"):
+				continue
 
 		if _shot_ray.is_colliding():
 			var col_obj: Object = _shot_ray.get_collider()
@@ -243,14 +257,14 @@ func _resolve_raycast_pattern(
 			if col_obj.has_meta("bot"):
 				var bot: TargetBot = col_obj.get_meta("bot") as TargetBot
 				if not bot or not bot.alive:
-					shot_fired.emit(muzzle, pt, nrm, false, "")
+					if beam_phase < 0.0: shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
 				var is_head: bool = bool(col_obj.get_meta("is_head"))
 				# Use the final hit ray, excluding the third-person camera boom.
 				var dist_m := _shot_ray.global_position.distance_to(pt)
 				var final_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage, is_head)
 				if final_dmg <= 0.0:
-					shot_fired.emit(muzzle, pt, nrm, false, "")
+					if beam_phase < 0.0: shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
 				var idx: int = 0
 				while idx < victim_count and _victims[idx] != bot:
@@ -266,7 +280,7 @@ func _resolve_raycast_pattern(
 					_critical[idx] = 1
 					_points[idx] = pt
 					any_headshot = true
-				shot_fired.emit(muzzle, pt, nrm, false, "armor")
+				if beam_phase < 0.0: shot_fired.emit(muzzle, pt, nrm, false, "armor")
 			else:
 				var surf: String = str(col_obj.get_meta("surface", "concrete"))
 				shot_fired.emit(muzzle, pt, nrm, true, surf)
@@ -280,5 +294,8 @@ func _resolve_raycast_pattern(
 	headshot = any_headshot
 	feedback.finish(_audio)
 
-func _emit_cover_hit(origin: Vector3, hit: Dictionary) -> void:
+func _emit_cover_hit(origin: Vector3, hit: Dictionary, beam_phase: float) -> void:
+	if beam_phase >= 0.0:
+		beam_traced.emit(origin, hit.position, beam_phase)
+		return
 	shot_fired.emit(origin, hit.position, hit.normal, true, str(hit.collider.get_meta("surface", "concrete")))

@@ -1,6 +1,9 @@
 extends "res://scripts/weapons/geometry/weapon_components.gd"
 
 const BUILDERS := {
+	"flux": preload("res://scripts/weapons/geometry/flux_geometry.gd"),
+	"over_under": preload("res://scripts/weapons/geometry/over_under_geometry.gd"),
+	"auto_shotgun": preload("res://scripts/weapons/geometry/auto_shotgun_geometry.gd"),
 	"awp": preload("res://scripts/weapons/geometry/awp_geometry.gd"),
 	"barrett": preload("res://scripts/weapons/geometry/barrett_geometry.gd"),
 	"ak": preload("res://scripts/weapons/geometry/ak_geometry.gd"),

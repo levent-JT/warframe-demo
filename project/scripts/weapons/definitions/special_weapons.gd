@@ -82,6 +82,25 @@ const BARRETT := {
 	"default_skin": "",
 }
 
+# Flux lance. A trigger press pays for one complete sweep and its final pulse.
+const FLUX := {
+	"title": "极光  充能步枪",
+	"slot_type": "primary",
+	"geometry": "flux",
+	"mag": 6, "ammo_cost": 2,
+	"reload": 5.1, "tactical_reload": 4.0,
+	"damage": 80.0, "pellets": 1,
+	"beam_duration": 0.5, "beam_hz": 10.0, "beam_damage": 3.0,
+	"rpm": 26.0, "fire_mode": "semi", "semi": true,
+	"scoped": true, "zoom_mult": 3.0, "ads_time": 0.185,
+	"kick": 0.0046, "length": 0.68,
+	"report": "flux_pulse", "pitch": 1.0,
+	"spread_hip": 0.0, "spread_ads": 0.0,
+	"hip_move_pen": 0.0, "hip_air_pen": 0.0, "hip_bloom": 0.0,
+	"vm_sight": Vector3(0.0, 0.18, 0.025),
+}
+
+
 # ==============================================================================
 # Primary Rifles
 # ==============================================================================

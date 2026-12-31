@@ -11,7 +11,7 @@ const Palette = preload("res://scripts/weapons/weapon_skin_palette.gd")
 
 const FIREARM_IDS: Array[String] = [
 	"awp", "barrett", "m4", "ak", "wsp", "knell",
-	"latron", "bow", "smart_pistol", "deagle", "furis", "glock",
+	"latron", "bow", "smart_pistol", "deagle", "furis", "glock", "725", "sk12", "flux",
 ]
 const ALLOWED_SCOPE_STYLES: Array[String] = ["", "classic", "phantom", "orokin"]
 const ALLOWED_TOP_KEYS: Array[String] = [
@@ -23,7 +23,9 @@ const ALLOWED_TOP_KEYS: Array[String] = [
 const FORBIDDEN_STAT_KEYS: Array[String] = [
 	"damage", "rpm", "effective_rpm", "mag", "reload", "spread", "spread_hip", "spread_ads",
 	"zoom_mult", "ads_time", "reach", "mobility", "hp", "shield", "hs_mult",
-	"falloff_start", "falloff_end", "falloff_min",
+	"falloff_start", "falloff_end", "falloff_min", "falloff_steps",
+	"pellets", "uncapped", "shell_time", "reload_start", "tactical_reload", "ammo_cost",
+	"beam_duration", "beam_hz", "beam_damage",
 ]
 
 static var _loaded := false
