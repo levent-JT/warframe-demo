@@ -74,8 +74,15 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		# Keep the trailing ankle under the hip. Farther back, the knee
 		# sweeps below the floor while the planted foot hands off to a run.
 		var slide_ankle := Vector3(-0.145, 0.105, -0.78) if i == 0 else Vector3(0.245, 0.118, 0.085)
-		var folded := Vector3(-.248,.152,-.569) if i == 0 else Vector3(.175,.122,.129)
+		# Let the outside heel clear the floor; pivot on the ball of the
+		# inside foot rather than sweeping both legs around the same axis.
+		var folded := Vector3(-.275,.177,-.513) if i == 0 else Vector3(.087,.122,.055)
 		slide_ankle = slide_ankle.lerp(folded,draw_in)
+		if i==0:
+			slide_ankle += Vector3(-.054,.015,.035)*m.sweep.push*(1.-draw_in)
+			slide_ankle += Vector3(-.045,0.,-.067)*m.sweep.catch
+		else:
+			slide_ankle.z -= .034*m.sweep.load_weight
 		ankle = ankle.lerp(slide_ankle, slide_reach)
 		# Warframe 3-point Superhero Hard Landing: wide planted Right lead leg + dropped Left kneeling leg!
 		if hl_w > 0.001:
@@ -175,7 +182,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		var pole := Vector3(s*(knee_splay+duck*0.22),0,-1)
 		# Slide knee poles: lead leg (left) points forward-up; trailing leg (right) points forward-outward-down near floor!
 		var slide_pole := Vector3(-0.18, 0.55, -0.82) if i == 0 else Vector3(0.55, -0.32, -0.76)
-		slide_pole = slide_pole.lerp(Vector3(-.5,.31,-.86) if i==0 else Vector3(.37,-.21,-.94),draw_in)
+		slide_pole = slide_pole.lerp(Vector3(-.58,.23,-.86) if i==0 else Vector3(.48,-.33,-.91),draw_in)
 		pole = pole.lerp(slide_pole, dive)
 		if hl_w > 0.001 or slam_rec_w > 0.001:
 			var kneel_w := maxf(hl_w, slam_rec_w)
@@ -189,7 +196,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var slide_sole := Basis.from_euler(Vector3(0.52, 0.24, 0.0)) if i == 0 else Basis.from_euler(Vector3(-0.78, -0.45, 0.0))
 		if draw_in > 0.:
-			slide_sole = slide_sole.slerp(Basis.from_euler(Vector3(-.18,.36,.14) if i==0 else Vector3(-1.03,-.22,0)),draw_in)
+			slide_sole = slide_sole.slerp(Basis.from_euler(Vector3(-.12,.38,.16) if i==0 else Vector3(-1.03,.26,0)),draw_in)
 		var sole := _stride.soles[i].slerp(slide_sole, dive)
 		if hl_w > 0.001 or slam_rec_w > 0.001:
 			var kneel_w := maxf(hl_w, slam_rec_w)

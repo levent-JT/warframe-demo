@@ -88,14 +88,18 @@ static func solve_blade(
 		var forward := -target.basis.z
 		var level := forward.slide(Vector3.UP)
 		if level.length_squared()>.01:
-			var tilt := .075*sweep.load_weight-.036*sweep.follow
+			var tilt := .075*sweep.load_weight+.048*sweep.reach-.028*sweep.follow
 			var to := (level.normalized()+Vector3.UP*tilt).normalized()
 			target.basis = Basis(Quaternion(forward.normalized(),to))*target.basis
-		target.origin.y += .09*sweep.tuck
+		target.origin.y += .105*sweep.tuck+.042*sweep.catch
 		var arc := ready.interpolate_with(target,blend)
 		b_pos = arc.origin
 		b_rot = arc.basis
-		var counter := Vector3(-.4,-.16,.05+.16*sweep.reach)
+		# Counterbalance a one-handed sweep with the outside arm, then
+		# release the elbow as the blade passes the leading knee.
+		var counter := Vector3(-.32,-.21,-.09)
+		counter += Vector3(-.174,.102,.295)*sweep.reach
+		counter += Vector3(.092,-.062,.074)*sweep.follow
 		left_hand = left_hand.lerp(shoulders + torso*counter,blend)
 		left_basis = left_basis.slerp(torso*Basis.from_euler(Vector3(-.33,.46,-.53)),blend)
 	elif preview and not spec.has("hit_phase"):

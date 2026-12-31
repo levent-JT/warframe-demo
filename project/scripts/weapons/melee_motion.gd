@@ -157,22 +157,24 @@ static func wall(spec: Dictionary, t: float, pitch: float, first := false) -> Tr
 static func spin_grip(style: String, wind: float, extend: float, finish: float) -> Transform3D:
 	var hand := Vector3(.32,-.21,-.26)
 	var rot := Vector3(.15,-1.08,-1.33)
-	var travel := Vector3(.16,.045,-.10)
+	var travel := Vector3(.218,.125,-.205)
 	match style:
 		"draw_cut", "cleave":
 			hand = Vector3(.19,-.19,-.32)
-			travel = Vector3(.115,.04,-.136)
+			travel = Vector3(.067,.112,-.247) if style=="draw_cut" else Vector3(.042,.136,-.267)
 			rot.y = -.86 if style == "draw_cut" else -.69
 		"thrust":
-			hand = Vector3(.29,-.225,-.115)
-			travel = Vector3(-.135,.087,-.081)
-			rot = Vector3(.16,.66,.46)
+			hand = Vector3(.32,-.225,-.18)
+			travel = Vector3(-.035,.148,-.171)
+			rot = Vector3(.16,.87,.46)
 		"lash":
 			rot = Vector3(.18,-1.21,-1.08)
-			travel = Vector3(.18,.07,-.085)
-	hand += travel*extend + Vector3(-.165,.01,-.018)*finish
-	hand += Vector3(.02,-.045,.055)*wind
-	rot.y += -.13*wind + (.38 if style=="thrust" else .68)*finish
+			travel = Vector3(.235,.11,-.155)
+	var across := Vector3(-.205,.051,-.046)
+	if style=="thrust": across = Vector3(-.113,.066,-.021)
+	hand += travel*extend + across*finish
+	hand += Vector3(.034,-.028,.076)*wind
+	rot.y += -.19*wind + (.38 if style=="thrust" else .89)*finish
 	rot.x += .12*wind-.09*finish
 	rot.z += .17*finish
 	return Transform3D(Basis.from_euler(rot),hand)
