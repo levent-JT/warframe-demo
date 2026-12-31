@@ -27,6 +27,9 @@ var _target_gun := Transform3D.IDENTITY
 var _grip_anchor := Vector3.ZERO
 var _foregrip := Vector3.ZERO
 var _offhand := 0.0
+# x = support hand release, y = uninhibited ground swing.
+var arm_release := Vector2.ZERO
+var _previous_release := Vector2.ZERO
 
 var _weapon_display := WeaponDisplay.new()
 var skeleton := Skeleton3D.new()
@@ -187,6 +190,8 @@ func reset_motion() -> void:
 	_prev_vy_cloth = 0.0
 	_last_combat_cloth = "NONE"
 	_sampled = false
+	arm_release = Vector2.ZERO
+	_previous_release = Vector2.ZERO
 	_poses.reset()
 	_cycle = false
 	_ik.reset()
@@ -276,6 +281,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	ads = _raise_weight(p.cam_rig.pose_ads)
 	var displayed := weapon.transform
 	var active_id := p.selected_melee if (p.active_weapon == "blade" and WeaponSpecs.is_melee_weapon(p.selected_melee)) else p.selected_gun
+	_previous_release = arm_release
 	_previous_anchor = _grip_anchor if _sampled and grip == active_id else Vector3.ZERO
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
 	weapon.transform = displayed
@@ -305,6 +311,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		_apply_weapon_mesh()
 	render_grip = _grip_anchor
 	var turn_load := Vector2.ZERO
+	var release := Vector2.ZERO
 	if _sampled and not preview:
 		var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 		if not p.mouse_captured or p.hitstop_timer>0.0:
@@ -312,6 +319,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		basis = Basis(Vector3.UP, _facing.interpolated_yaw(alpha))
 		_poses.interpolate(skeleton,alpha)
 		turn_load = _stride.capture.support_load(alpha)
+		release = _previous_release.lerp(arm_release, alpha)
 		weapon.transform = _last_gun.interpolate_with(_current_gun,alpha)
 		# Interpolating two world-space positions cuts across a rotating
 		# wrist arc. Reattach the grip to the interpolated local chain.
@@ -348,9 +356,8 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var impact := maxf(maxf(_tuck, _backflip), maxf(compression * 7., _motion.firing * 4.2))
 		costume.reload_weight = 0. if preview else reload
 		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)
-		costume.free_arm = 0. if preview else _motion.relaxed.x*(1.0-ads)*(1.0-reload)*(1.0-lift)*(1.0-_motion.wall_latch)
-		if WeaponSpecs.is_bow(grip):
-			costume.free_arm = 0.0 if preview else bow_transfer
+		costume.free_arm = bow_transfer if WeaponSpecs.is_bow(grip) and not preview else release.x
+		costume.sprint_curl = smoothstep(0.48, 0.95, release.y)
 		costume.focus_target = 0. if preview else minf(1.,maxf(ads,impact))
 		costume.follow(skeleton,weapon,render_grip,dt,p.velocity if not preview else Vector3.ZERO,basis.get_euler().y,grip)
 
