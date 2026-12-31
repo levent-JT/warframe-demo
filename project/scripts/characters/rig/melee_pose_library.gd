@@ -6,8 +6,18 @@ extends RefCounted
 # never bloats firearm holding or arm IK code.
 
 const Pose = preload("res://scripts/characters/parkour_pose.gd")
+const Motion = preload("res://scripts/weapons/melee_motion.gd")
 
-static func body_turn(kind: String, phase: float, air: float) -> Vector4:
+static func body_turn(kind: String, phase: float, air: float, grip: String) -> Vector4:
+	if WeaponSpecs.is_melee_weapon(grip) and kind in Motion.STRIKES:
+		var spec := WeaponSpecs.get_melee_stats(grip)
+		if spec.anim_style == "thrust":
+			var push := smoothstep(.06,spec.hit_phase,phase)*(1.-smoothstep(.45,.92,phase))
+			return Vector4(-.12+.19*push,-.32+.53*push,-.15*push,push*(1.-air))
+		if spec.anim_style == "cleave" and kind == "MELEE_3":
+			var drop := smoothstep(.23,.66,phase)
+			return Vector4(.08,-.14+.26*drop,.18-.5*drop,drop*(1.-air))
+		phase = clampf(phase+.31-float(spec.get("hit_phase",.31)),0.,1.)
 	var arc := sin(PI * clampf(phase * 1.18, 0.0, 1.0))
 	var hip := smoothstep(0.0, 0.65, phase)
 	var swing := smoothstep(0.05, 0.62, phase)
@@ -27,6 +37,7 @@ static func body_turn(kind: String, phase: float, air: float) -> Vector4:
 	return Vector4.ZERO
 
 static func solve_blade(
+	spec: Dictionary,
 	shoulders: Vector3,
 	root: Basis,
 	torso: Basis,
@@ -49,7 +60,14 @@ static func solve_blade(
 	var left_hand := shoulders + torso * Vector3(-0.26, -0.18 - breath * 0.01, -0.28 - 0.08 * pump)
 	var left_basis := torso * Basis.from_euler(Vector3(0.42, 0.35, -0.35))
 
-	if preview:
+	if spec.has("hit_phase") and (preview or mk == "NONE" or mk in Motion.STRIKES):
+		var ready := Transform3D(torso,shoulders)*Motion.stance(spec.anim_style,pump,breath,preview)
+		if not preview and mk in Motion.STRIKES:
+			var cut := Transform3D(root,shoulders)*Motion.stroke(spec,mk,mp_m)
+			ready = ready.interpolate_with(cut, mw*Motion.strength(mp_m))
+		b_pos = ready.origin
+		b_rot = ready.basis
+	elif preview:
 		b_pos = shoulders + torso * Vector3(0.25, -0.24 + breath * 0.01, -0.32)
 		b_rot = torso * Basis.from_euler(Vector3(0.26 + breath * 0.02, -0.44, -0.36))
 		left_hand = shoulders + torso * Vector3(-0.24, -0.26, -0.18)
@@ -120,8 +138,10 @@ static func solve_blade(
 				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(lerpf(-0.65, 1.05, wu), 0.22, -0.24)), slam_dive_w)
 			"MELEE_SLAM_RECOVERY":
 				var stab_hold := 1.0 - smoothstep(0.48, 0.96, m.slam_recover_prog)
-				var floor_stab := Vector3(0.14, 0.26, -0.36)
-				var r_stab := root * Basis.from_euler(Vector3(-1.54, 0.0, -0.10))
+				var length := absf(spec.tip_offset.z)
+				var floor_stab := Vector3(0.14, 0.58 if length > .8 else .26, -.36)
+				var pitch := -asin(.54/length) if length > .8 else -1.54
+				var r_stab := root * Basis.from_euler(Vector3(pitch, 0.0, -0.10))
 				b_pos = b_pos.lerp(floor_stab, slam_rec_w * stab_hold)
 				b_rot = b_rot.slerp(r_stab, slam_rec_w * stab_hold)
 				var floor_palm := Vector3(-0.34, 0.07, -0.24)

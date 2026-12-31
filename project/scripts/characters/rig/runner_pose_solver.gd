@@ -152,7 +152,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		var rec_depth := 1.0 - smoothstep(0.52, 1.0, m.slam_recover_prog) * 0.72
 		pivot = pivot.lerp(Vector3(0.04, lerpf(0.76, 0.38, rec_depth), -0.04), slam_rec_w)
 
-	var turn := MeleePoses.body_turn(m.melee_kind, m.melee_phase, air) * m.melee_weight.x
+	var turn := MeleePoses.body_turn(m.melee_kind, m.melee_phase, air,rig.grip) * m.melee_weight.x
 	if not rig.preview and not rig.enemy:
 		turn = rig.melee_blend.turn(turn, dt)
 	turn *= (1.0 - dodge_w) * (1.0 - _launch)

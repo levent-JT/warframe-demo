@@ -13,7 +13,10 @@ const LANCE_SKIN_NAMES := {
 	"m200_phantom": "CF M200-幻影",
 }
 const DEFAULT_WEAPON_SKIN := "default"
-const INITIAL_SKINS := {"725": "citori", "sk12": "saiga", "flux": "ion"}
+const INITIAL_SKINS := {
+	"725": "citori", "sk12": "saiga", "flux": "ion",
+	"katana": "red_moon", "greatsword": "frost", "spear": "jade", "whip": "thorn",
+}
 
 # Delta Force (三角洲行动) popular 1x optics for Rifles & SMGs
 const DEFAULT_OPTIC_1X := "panoramic"
@@ -38,7 +41,7 @@ static func initial_skin_for_weapon(gun_id: String) -> String:
 	if INITIAL_SKINS.has(gun_id):
 		var id: String = INITIAL_SKINS[gun_id]
 		var desc := Registry.get_descriptor(gun_id, id)
-		if desc.get("glb_available", false):
+		if desc.get("glb_available", false) or desc.get("mesh_available",false):
 			return id
 	return default_skin_for_weapon(gun_id)
 

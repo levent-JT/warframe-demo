@@ -111,6 +111,7 @@ func build_all(rig: Node3D) -> Dictionary:
 		"roots": roots,
 		"blade_root": blade_root,
 		"melee_mesh": melee_mesh,
+		"melee_hand": khand,
 		"parts": parts_by_gun,
 		"katana_edge_mat": _mats.katana_edge_mat,
 		"laser_beams": laser_beams,

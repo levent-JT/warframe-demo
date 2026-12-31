@@ -156,7 +156,10 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	# During a handoff the bow moves past the released palm. Its origin
 	# no longer indicates which hand is holding the riser.
 	var bow := WeaponSpecs.is_bow(gun_id)
-	var support := 1.0 if bow else 1.0-smoothstep(0.23,0.53,_source[8].origin.distance_to(gun.position))
+	var grip_z := 0.
+	if WeaponSpecs.is_melee_weapon(gun_id):
+		grip_z = float(WeaponSpecs.get_melee_stats(gun_id).get("support_z",0.))
+	var support := 1.0 if bow else 1.0-smoothstep(0.23,0.53,_source[8].origin.distance_to(gun.position + gun_axis.z*grip_z))
 	for side in 2:
 		var i := 3+side*6
 		var leg := skin_pose[0]*profile.pivots[i]
@@ -272,7 +275,8 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		_joint(i+5,wrist)
 	gun.basis = gun.basis.orthonormalized().scaled(Vector3.ONE*_hand_scale)
 	gun.position = body[14].origin-gun.basis*socket
-	var release := free_arm if bow else smoothstep(0.15,0.36,body[8].origin.distance_to(gun.position))
+	var contact := gun.position + gun.basis.z*grip_z
+	var release := free_arm if bow else smoothstep(0.15,0.36,body[8].origin.distance_to(contact))
 	# The support hand opens while leaving the foregrip, then closes
 	# around the magazine. Repeated shots hold the trigger under load.
 	var transfer := 4.*reload_weight*(1.-reload_weight)

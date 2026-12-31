@@ -2,12 +2,12 @@ extends RefCounted
 
 # Extensible Single-Source-of-Truth Registry for Melee Weapons + Gun-Butt Fallback.
 # Secondary loadout slot chooses between Pistols (deagle/furis/glock -> E uses Gun-Butt melee)
-# and Melee Weapons (long_dagger & future blades -> E and slot 2 use the equipped melee weapon).
+# and Melee Weapons (E attacks, slot 2 equips the weapon in the arena).
 
 const DEFAULT_MELEE := "long_dagger"
 const GUN_BUTT_ID := "gun_butt"
 const MELEE_ORDER: Array[String] = [
-	"long_dagger",
+	"long_dagger", "katana", "greatsword", "spear", "whip",
 ]
 
 const MELEE_STATS := {
@@ -90,6 +90,76 @@ const MELEE_STATS := {
 		"vm_offset": Vector3(0.0, 0.0, -0.02),
 		"vm_idle_pos": Vector3(0.30, -0.34, -0.44),
 		"vm_idle_rot": Vector3(0.32, 0.24, 0.42),
+	},
+	"katana": {
+		"title": "武士刀  绯月", "short_name": "武士刀", "category": "sword",
+		"anim_style": "draw_cut", "geometry": "katana", "is_gun_butt": false,
+		"tip_offset": Vector3(0, .054, -.967), "support_z": .134,
+		"damage_1": 65., "damage_2": 75., "damage_3": 105.,
+		"damage_spin": 110., "damage_air": 80., "damage_wall": 125., "damage_slam": 145.,
+		"dur_1": .245, "dur_2": .245, "dur_3": .32, "dur_spin": .34,
+		"dur_air": .26, "dur_wall": .36, "dur_slam_windup": .075, "dur_slam_recovery": .32,
+		"combo_gate": .47, "combo_reset_sec": .95, "hit_phase": .30, "hit_dot": .20,
+		"reach": 3.85, "reach_spin": 4.45, "reach_air": 4., "reach_wall": 4.75,
+		"slam_radius_min": 5.5, "slam_radius_max": 7.,
+		"lunge_1": 5.5, "lunge_2": 5.1, "lunge_3": 8., "spin_speed": 16.4,
+		"sfx_pitch": 1.09, "slam_sfx_pitch": .98, "slash_scale": 1.19, "slash_fwd": .56,
+		"slash_color": Color("ff5372"), "heavy_color": Color("ffb874"),
+		"vm_scale": .84, "vm_offset": Vector3.ZERO,
+		"vm_idle_pos": Vector3(.245,-.235,-.48), "vm_idle_rot": Vector3(.62,.16,-.62),
+	},
+	"greatsword": {
+		"title": "重剑  霜陨", "short_name": "重剑", "category": "heavy_blade",
+		"anim_style": "cleave", "geometry": "greatsword", "is_gun_butt": false,
+		"tip_offset": Vector3(0,0,-1.39), "support_z": .177,
+		"damage_1": 105., "damage_2": 120., "damage_3": 165.,
+		"damage_spin": 145., "damage_air": 115., "damage_wall": 155., "damage_slam": 185.,
+		"dur_1": .44, "dur_2": .47, "dur_3": .59, "dur_spin": .54,
+		"dur_air": .42, "dur_wall": .46, "dur_slam_windup": .14, "dur_slam_recovery": .49,
+		"combo_gate": .64, "combo_reset_sec": 1.34, "hit_phase": .44, "hit_dot": .11,
+		"reach": 4.4, "reach_spin": 5., "reach_air": 4.5, "reach_wall": 5.1,
+		"slam_radius_min": 6.3, "slam_radius_max": 8.,
+		"lunge_1": 3.7, "lunge_2": 3.8, "lunge_3": 5.6, "spin_speed": 13.4,
+		"air_lunge": 7.6, "air_lift_scale": .70, "wall_speed": 18., "slam_dive_speed": 40.,
+		"sfx_pitch": .72, "slam_sfx_pitch": .78, "slash_scale": 1.38, "slash_fwd": .62,
+		"slash_color": Color("ff932f"), "heavy_color": Color("ff4e23"),
+		"vm_scale": .72, "vm_offset": Vector3.ZERO,
+		"vm_idle_pos": Vector3(.24,-.225,-.53), "vm_idle_rot": Vector3(.65,.10,-.81),
+	},
+	"spear": {
+		"title": "长枪  破阵", "short_name": "长枪", "category": "polearm",
+		"anim_style": "thrust", "geometry": "spear", "is_gun_butt": false, "trail": "THRUST",
+		"tip_offset": Vector3(0,0,-1.72), "support_z": -.325,
+		"damage_1": 75., "damage_2": 80., "damage_3": 120.,
+		"damage_spin": 100., "damage_air": 90., "damage_wall": 145., "damage_slam": 140.,
+		"dur_1": .30, "dur_2": .31, "dur_3": .39, "dur_spin": .41,
+		"dur_air": .29, "dur_wall": .35, "dur_slam_windup": .09, "dur_slam_recovery": .35,
+		"combo_gate": .54, "combo_reset_sec": 1.1, "hit_phase": .33, "hit_dot": .88,
+		"reach": 5.25, "reach_spin": 5.1, "reach_air": 5.25, "reach_wall": 5.9,
+		"slam_radius_min": 5., "slam_radius_max": 6.3, "magnet_pad": .55,
+		"lunge_1": 6.3, "lunge_2": 6.6, "lunge_3": 9., "wall_speed": 23.,
+		"sfx_pitch": .94, "slam_sfx_pitch": .95, "slash_scale": 1.28, "slash_fwd": .87,
+		"slash_color": Color("29ebbb"), "heavy_color": Color("eaffab"),
+		"vm_scale": .78, "vm_offset": Vector3.ZERO,
+		"vm_idle_pos": Vector3(.26,-.25,-.40), "vm_idle_rot": Vector3(.31,.13,.35),
+	},
+	"whip": {
+		"title": "鞭子  流电", "short_name": "鞭子", "category": "whip",
+		"anim_style": "lash", "geometry": "whip", "is_gun_butt": false,
+		"tip_offset": Vector3(0,0,-2.56), "flexible": true,
+		"damage_1": 45., "damage_2": 55., "damage_3": 80.,
+		"damage_spin": 85., "damage_air": 60., "damage_wall": 95., "damage_slam": 115.,
+		"dur_1": .31, "dur_2": .32, "dur_3": .39, "dur_spin": .39,
+		"dur_air": .30, "dur_wall": .37, "dur_slam_windup": .09, "dur_slam_recovery": .34,
+		"combo_gate": .55, "combo_reset_sec": 1.1, "hit_phase": .39, "hit_dot": .06,
+		"reach": 6., "reach_spin": 6.35, "reach_air": 5.8, "reach_wall": 6.4,
+		"slam_radius_min": 5.8, "slam_radius_max": 7.3,
+		"lunge_1": 2.6, "lunge_2": 2.7, "lunge_3": 4.1, "magnet_pad": .15,
+		"air_lunge": 7.8, "sfx_pitch": 1.29, "slam_sfx_pitch": 1.08,
+		"slash_scale": 1.68, "slash_fwd": .65, "slash_alpha": .78,
+		"slash_color": Color("ba85ff"), "heavy_color": Color("66deff"),
+		"vm_scale": .78, "vm_offset": Vector3.ZERO,
+		"vm_idle_pos": Vector3(.29,-.23,-.38), "vm_idle_rot": Vector3(.56,.02,.1),
 	},
 }
 

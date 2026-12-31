@@ -10,6 +10,8 @@ extends RefCounted
 # - Firearm ADS optical-axis pinning & Katana combo poses + glowing cutting edge
 
 const Handling = preload("res://scripts/weapons/weapon_handling.gd")
+const Motion = preload("res://scripts/weapons/melee_motion.gd")
+var melee_hand: Node3D
 const Grip = preload("res://scripts/weapons/first_person_grip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 var _arms: Arms
@@ -162,13 +164,24 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 	var by: float = idle_pos.y + spring.sway.y * 1.1 - spring.bob_y + spring.air_y_lag + (1.0 - spring.swap_blend) * -0.50
 	var bz: float = idle_pos.z
 	var brot: Vector3 = idle_rot
+	var styled := mspec.has("hit_phase")
+	var frame := Transform3D(Basis.from_euler(brot),Vector3(bx,by,bz))
 
 	vfx.hide_slash()
 	var edge_glow: float = 0.0
 	var glow_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "slash_color", mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color)
 	var heavy_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "heavy_color", mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color)
 
-	if player.combat != "NONE":
+	if styled and player.combat in Motion.STRIKES:
+		var t := clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
+		frame = frame.interpolate_with(Motion.stroke(mspec,player.combat,t,true),Motion.strength(t))
+		var progress := clampf((t-mspec.hit_phase+.2)/.4,0.,1.)
+		var flip := -1. if player.combat in ["MELEE_2","MELEE_AIR_2"] else 1.
+		var heavy := player.combat == "MELEE_3"
+		if mspec.anim_style != "thrust":
+			var angle := 1.43 if heavy and mspec.anim_style in ["cleave","lash"] else -.39*flip
+			vfx.show_slash(heavy_col if heavy else glow_col,sin(PI*progress)*.86,progress,Vector3(.26,0,angle),flip)
+	elif player.combat != "NONE":
 		var t: float = clampf(player.combat_timer / maxf(0.01, player.combat_duration), 0.0, 1.0)
 		var swing: float = sin(minf(1.0, t * 1.55) * PI * 0.5)
 		var arc_alpha: float = sin(((t - 0.08) / 0.50) * PI) * 0.88 if (t > 0.08 and t < 0.58) else 0.0
@@ -225,8 +238,15 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 			_katana_edge_mat.emission = glow_col
 			_katana_edge_mat.emission_energy_multiplier = edge_glow * 2.4
 
-	_blade_root.position = Vector3(bx, by, bz)
-	_blade_root.rotation = brot
+	if not styled or player.combat not in Motion.STRIKES:
+		frame = Transform3D(Basis.from_euler(brot),Vector3(bx,by,bz))
+	_blade_root.transform = frame
+	var use_arms := styled and _arms != null and spring.swap_blend >= .5
+	if melee_hand:
+		melee_hand.visible = not styled or _arms == null
+	if use_arms:
+		_arms.visible = true
+		Motion.view_hands(_arms,frame,mspec)
 
 
 func _step_bolt_cycle(dt: float) -> float:

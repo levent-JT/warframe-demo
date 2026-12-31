@@ -354,6 +354,9 @@ func update_player(p: PlayerController, dt: float) -> void:
 		pose(dt,p.yaw,0.0 if preview else p.pitch,p.velocity,gun,p.recoil_kick)
 		render_grip = _grip_anchor
 		if WeaponSpecs.is_bow(grip): Bow.apply_draw(weapon,0.0 if preview else bow_draw)
+	if _weapon_display.flex:
+		_weapon_display.flex.update_motion(p,dt,preview)
+		weapon.set_meta(&"flex_tip",_weapon_display.flex.tip_position())
 	_key.visible = preview
 	_rim.visible = preview
 	if preview:

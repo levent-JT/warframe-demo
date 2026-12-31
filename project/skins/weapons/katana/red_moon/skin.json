@@ -1,0 +1,17 @@
+{
+	"id": "red_moon",
+	"weapon": "katana",
+	"name": "绯月 · 鸦羽",
+	"author": "WARGAME",
+	"description": "黑漆菱卷、镂空金轮和绯红刃纹。",
+	"sort_order": 10,
+	"mesh_script": "geometry.gd",
+	"shader": "res://shaders/melee_enamel.gdshader",
+	"shader_params": {
+		"light_color": "#ff2545"
+	},
+	"fx": {
+		"slash_color": "#ff4566",
+		"heavy_color": "#ffc46a"
+	}
+}

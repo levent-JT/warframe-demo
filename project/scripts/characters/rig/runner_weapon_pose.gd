@@ -164,6 +164,11 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		support = Vector3(-0.041, -0.019, 0.13)
 	var pivot := _bones[0].origin
 	var is_blade := WeaponSpecs.is_melee(grip)
+	var melee_spec := WeaponSpecs.get_melee_stats(WeaponSpecs.resolve_melee_id(grip)) if is_blade else {}
+	var two_handed := melee_spec.has("support_z")
+	if two_handed:
+		free = 0.
+		support = Vector3(0,0,melee_spec.support_z)
 	var firearm := not (bow or is_blade or preview) and _cycle
 	var butt_w := 0.0 if (is_blade or preview or not rig.melee_blend.allows_butt()) else strike
 	var braced := GroundWeapon.brace(grip, air, dodge_w, _launch, dive) * free if firearm else 0.0
@@ -179,7 +184,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	var use_melee_left := false
 	if is_blade:
 		var b_res := MeleePoses.solve_blade(
-			shoulders, root, torso, m, preview, _breath, pump,
+			melee_spec, shoulders, root, torso, m, preview, _breath, pump,
 			dodge_w, _launch, slam_dive_w, slam_rec_w, wall_atk_w
 		)
 		weapon.transform = b_res["weapon_xform"] as Transform3D
@@ -267,6 +272,9 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	if firearm and not WeaponSpecs.is_pistol(grip):
 		support_axis = Basis(Vector3.UP, -0.43 * jog_w) * support_axis
 	rig._offhand = 0.0
+	if two_handed:
+		rig._foregrip = support
+		rig._offhand = (1.-free)*(1.-dodge_w)*(1.-_launch)*(1.-vault_w)*(1.-hl_w)*(1.-m.wall_latch)
 	if _cycle and not is_blade:
 		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap+vault_w+hl_w+dj_tuck))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
 		held = maxf(held, butt_w * (1.0 - reload) * (1.0 - swap) * (1.0 - vault_w) * (1.0 - m.wall_latch))
@@ -301,7 +309,9 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var wrist_basis := aim
 		var elbow_axis := Vector3.ZERO
 		if i==0:
-			if is_blade:
+			if two_handed:
+				wrist_basis = aim * Basis(Vector3.BACK,1.16 if support.z<0. else .38)
+			elif is_blade:
 				hand = melee_left_hand if use_melee_left else (pivot+torso*Vector3(-0.34,0.12,-0.18))
 				wrist_basis = melee_left_basis if use_melee_left else (torso*Basis(Vector3.RIGHT,-0.4))
 			elif handling:
@@ -340,7 +350,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
 			# Ground Slide off-hand balance sweep (when not ADS/reloading/gun-butt melee)
 			var slide_arm_w := (0.0 if bow else dive) * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
-			if slide_arm_w > 0.001:
+			if slide_arm_w > 0.001 and not two_handed:
 				var sl_hand := shoulders + root * Vector3(-0.36, -0.32, 0.22)
 				hand = hand.lerp(sl_hand, slide_arm_w)
 				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-0.55, 0.35, -0.28)), slide_arm_w)

@@ -194,6 +194,7 @@ static func _load_manifest(path: String, expected_weapon: String, folder_id: Str
 
 	# Check the file once per scan, including when choosing a skin each frame.
 	var glb_path := Palette.resolve_asset_path(skin_dir, String(raw.get("glb", "")))
+	var mesh_path := Palette.resolve_asset_path(skin_dir, String(raw.get("mesh_script", "")))
 	var pal_out: Dictionary = (raw["palette"] as Dictionary).duplicate(true) if raw.get("palette") is Dictionary else {}
 	var sp_out: Dictionary = (raw["shader_params"] as Dictionary).duplicate(true) if raw.get("shader_params") is Dictionary else {}
 	var fx_out: Dictionary = (raw["fx"] as Dictionary).duplicate(true) if raw.get("fx") is Dictionary else {}
@@ -213,7 +214,8 @@ static func _load_manifest(path: String, expected_weapon: String, folder_id: Str
 		"palette": pal_out,
 		"shader": Palette.resolve_asset_path(skin_dir, String(raw.get("shader", ""))),
 		"shader_params": sp_out,
-		"mesh_script": Palette.resolve_asset_path(skin_dir, String(raw.get("mesh_script", ""))),
+		"mesh_script": mesh_path,
+		"mesh_available": mesh_path != "" and ResourceLoader.exists(mesh_path),
 		"glb": glb_path,
 		"grip_profile": String(raw.get("grip_profile", "")),
 		"glb_available": glb_path != "" and ResourceLoader.exists(glb_path),

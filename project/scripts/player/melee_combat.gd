@@ -41,7 +41,13 @@ var _body: CharacterBody3D
 var _audio: TacticalAudio
 var _cam_rig: PlayerCameraRig
 
-var selected_melee: String = WeaponSpecs.DEFAULT_MELEE
+var selected_melee: String = WeaponSpecs.DEFAULT_MELEE:
+	set(value):
+		if value != selected_melee:
+			melee_combo_step = 0
+			melee_combo_count = 0
+			melee_combo_reset_timer = 0.
+		selected_melee = value
 var combat: String = "NONE"
 var combat_timer: float = 0.0
 var combat_duration: float = 0.0
@@ -178,7 +184,14 @@ func _emit_world_slash(kind: String, ms: Dictionary) -> void:
 		var up_a := Vector3.RIGHT if absf(aim_f.y) > 0.94 else Vector3.UP
 		basis = Basis.looking_at(aim_f, up_a)
 		pos = _body.global_position + Vector3.UP * 1.08 + aim_f * (fwd_pad + 0.03)
-	melee_slash_fx.emit(pos, basis, kind, col, float(ms.get("slash_scale", 1.0)), float(ms.get("slash_alpha", 0.92)))
+	var trail := kind
+	if kind in ["MELEE_1", "MELEE_2", "MELEE_3", "MELEE_AIR", "MELEE_AIR_2"]:
+		trail = str(ms.get("trail", kind))
+	melee_slash_fx.emit(pos, basis, trail, col, float(ms.get("slash_scale", 1.0)), float(ms.get("slash_alpha", 0.92)))
+
+func _start_trail(ms: Dictionary) -> void:
+	if not ms.has("hit_phase"):
+		_emit_world_slash(combat, ms)
 
 func start_melee(
 	wish_dir: Vector3,
@@ -229,7 +242,7 @@ func start_melee(
 		_cam_rig.add_fov_kick(float(ms.get("fov_kick_wall", 7.6)))
 		_audio.play("melee_spin", -3.5, 1.24 * sfx_pitch)
 		wall_attack_fx.emit(_body.global_position, launch_dir)
-		_emit_world_slash(combat, ms)
+		_start_trail(ms)
 		return
 
 	# 2. Warframe Slide Spin Attack: ONLY during genuine ground SLIDE (>= 75% slide_min_speed) or AIR_SLIDE.
@@ -251,7 +264,7 @@ func start_melee(
 			air_melee_count += 1
 		_cam_rig.add_fov_kick(float(ms.get("fov_kick_spin", 6.8)))
 		_audio.play("melee_spin", -4.0, 1.08 * sfx_pitch)
-		_emit_world_slash(combat, ms)
+		_start_trail(ms)
 		return
 
 	# 3. Airborne Melee: Directional Ground Slam (<= -38 deg) vs Directional Air Slash combo.
@@ -304,7 +317,7 @@ func start_melee(
 		var fk_air: float = float(ms.get("fov_kick_air", 3.2))
 		_cam_rig.add_fov_kick(fk_air if air_melee_count <= 2 else fk_air * 0.45)
 		_audio.play("melee_swing", -4.8, (1.22 if is_second_air else 1.14) * sfx_pitch)
-		_emit_world_slash(combat, ms)
+		_start_trail(ms)
 		return
 
 	# 4. Grounded 3-Hit Combo with soft reticle magnetism
@@ -319,18 +332,24 @@ func start_melee(
 	_body.velocity.x = lerpf(_body.velocity.x, lunge_dir.x * lunge_spd, l_blend)
 	_body.velocity.z = lerpf(_body.velocity.z, lunge_dir.z * lunge_spd, l_blend)
 	_audio.play("melee_swing", -4.8, (1.02 + float(step) * 0.11) * sfx_pitch)
-	_emit_world_slash(combat, ms)
+	_start_trail(ms)
 
 func update_combat(dt: float) -> float:
 	if combat == "NONE":
 		return 0.0
+	var previous := combat_timer
 	combat_timer += dt
 	if combat == "MELEE_SLAM_DIVE":
 		return 0.0
 
 	var hitstop: float = 0.0
 	var ms: Dictionary = WeaponSpecs.get_melee_stats(selected_melee)
-	if not combat_hit_fired and combat != "MELEE_SLAM_RECOVERY" and combat_timer >= combat_duration * 0.22:
+	var hit_time := combat_duration * float(ms.get("hit_phase", .22))
+	# Start the trail on the forward stroke. A cancelled windup leaves no slash.
+	var trail_time := hit_time * .52
+	if ms.has("hit_phase") and combat != "MELEE_SLAM_RECOVERY" and previous < trail_time and combat_timer >= trail_time:
+		_emit_world_slash(combat, ms)
+	if not combat_hit_fired and combat != "MELEE_SLAM_RECOVERY" and combat_timer >= hit_time:
 		combat_hit_fired = true
 		var origin: Vector3 = _body.global_position + Vector3.UP * _cam_rig.eye_height
 		var dir: Vector3 = wall_attack_dir if combat == "MELEE_WALL" else _cam_rig.get_camera_forward()
@@ -426,6 +445,9 @@ func melee_hit_check(kind: String, origin: Vector3, dir: Vector3, reach: float, 
 	var hits: int = 0
 	feedback.begin()
 	var is_heavy: bool = kind in ["slam", "spin", "wall"] or combat == "MELEE_3"
+	var radial := kind in ["slam", "spin", "blast"]
+	var ms := WeaponSpecs.get_melee_stats(selected_melee)
+	var min_dot := .14 if kind == "wall" else float(ms.get("hit_dot", .22))
 	for node: Node in _body.get_tree().get_nodes_in_group("target_bots"):
 		if not (node is TargetBot):
 			continue
@@ -437,9 +459,13 @@ func melee_hit_check(kind: String, origin: Vector3, dir: Vector3, reach: float, 
 		var dist: float = to_bot.length()
 		if dist > reach:
 			continue
-		var radial := kind == "slam" or kind == "spin" or kind == "blast"
-		if not radial and to_bot.normalized().dot(dir) <= (0.14 if kind == "wall" else 0.22) and dist >= 1.45:
-			continue
+		if not radial:
+			# Relax the cone at arm's length, without turning a thrust into a rear hit.
+			var threshold := min_dot
+			if dist < 1.45:
+				threshold = min_dot * smoothstep(.55,1.45,dist) if ms.has("hit_dot") else -2.
+			if to_bot.normalized().dot(dir) <= threshold:
+				continue
 		_sight.from = origin
 		_sight.to = center
 		if not _body.get_world_3d().direct_space_state.intersect_ray(_sight).is_empty():

@@ -6,6 +6,7 @@ extends Node3D
 # and dynamic L1/L2/L3 drop-in skins for ALL firearms (GLB & procedural) + melee weapons.
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const Flexible = preload("res://scripts/weapons/geometry/flexible_whip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const VIEW_FOV := WeaponSpecs.VIEW_FOV
@@ -28,6 +29,7 @@ var _skin_nodes: Dictionary = {}
 var _applied_skins := {}
 var _cache_revision := -1
 var _melee_mesh: MeshInstance3D
+var _flex: Flexible
 var _melee_skin_node: Node3D
 
 
@@ -46,6 +48,7 @@ func setup() -> void:
 	_base_weapon_mats = built.get("weapon_mats", {})
 
 	_animator = WeaponAnimator.new()
+	_animator.melee_hand = built.melee_hand
 	_animator.setup(
 		built["parts"] as Dictionary,
 		blade_root,
@@ -184,6 +187,10 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 	if _already_equipped("blade", desc):
 		return
 	_applied_skins["blade"] = desc
+	if _flex:
+		_flex.hide()
+		_flex.queue_free()
+		_flex = null
 	if is_instance_valid(_melee_skin_node):
 		_melee_skin_node.hide()
 		_melee_skin_node.queue_free()
@@ -208,6 +215,9 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 	_melee_mesh.material_override = Foundry.material_for_skin(mid, sid, false)
 	_melee_mesh.scale = vm_scale
 	_melee_mesh.position = vm_pos
+	if mspec.get("flexible",false) and Flexible.supports(_melee_mesh.mesh,desc):
+		_flex = Flexible.new()
+		_flex.mount(_melee_mesh)
 
 
 func set_sniper_skin(skin_id: String) -> void:
@@ -277,6 +287,8 @@ func update_rig(player: PlayerController, dt: float) -> void:
 		beam.visible = show_laser
 
 	_animator.step_katana(player, _spring, _vfx)
+	if _flex and blade_root.visible:
+		_flex.update_motion(player,dt)
 
 
 func _get_active_gun_node(gun_id: String) -> Node3D:

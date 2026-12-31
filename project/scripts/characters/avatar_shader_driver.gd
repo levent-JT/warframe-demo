@@ -63,6 +63,8 @@ func push_surface_state(
 	obstacles.sync(global_xf)
 	var is_blade := WeaponSpecs.is_melee(gun_id)
 	var tip: Vector3 = WeaponSpecs.get_melee_tip_offset(gun_id) if is_blade else WeaponSpecs.get_gun_spec(gun_id).muzzle_offset
+	if is_blade and gun.has_meta(&"flex_tip"):
+		tip = gun.get_meta(&"flex_tip")
 	var muzzle := gun.transform * tip
 	var clearance := (0.028 if is_blade else 0.063) * hand_scale
 	model.set_instance_shader_parameter(&"weapon_tip", Vector4(muzzle.x, muzzle.y, muzzle.z, clearance))

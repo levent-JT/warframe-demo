@@ -193,6 +193,9 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color, s
 	var dur := 0.22
 	var spin_r := 0.0
 	match kind:
+		"THRUST":
+			sc = Vector3(.21, .72, 1.78)
+			dur = .15
 		"MELEE_1":
 			tilt = Basis.from_euler(Vector3(0.18, 0.0, -0.48))
 		"MELEE_2":

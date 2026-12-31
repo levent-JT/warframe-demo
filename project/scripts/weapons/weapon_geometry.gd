@@ -1,5 +1,6 @@
 extends "res://scripts/weapons/geometry/weapon_components.gd"
 
+const Arsenal = preload("res://scripts/weapons/geometry/melee_arsenal.gd")
 const BUILDERS := {
 	"flux": preload("res://scripts/weapons/geometry/flux_geometry.gd"),
 	"over_under": preload("res://scripts/weapons/geometry/over_under_geometry.gd"),
@@ -14,15 +15,16 @@ const BUILDERS := {
 	"deagle": preload("res://scripts/weapons/geometry/deagle_geometry.gd"),
 	"furis": preload("res://scripts/weapons/geometry/furis_geometry.gd"),
 	"glock": preload("res://scripts/weapons/geometry/glock_geometry.gd"),
-	"long_dagger": preload("res://scripts/weapons/geometry/long_dagger_geometry.gd"),
 }
 
 func blade(melee_id: String = WeaponSpecs.DEFAULT_MELEE) -> void:
 	var geom: String = String(WeaponSpecs.get_melee_stats(melee_id).get("geometry", "long_dagger"))
-	if BUILDERS.has(geom):
-		BUILDERS[geom].build_into(self)
-	else:
-		preload("res://scripts/weapons/geometry/long_dagger_geometry.gd").build_into(self)
+	match geom:
+		"katana": Arsenal.katana(self)
+		"greatsword": Arsenal.greatsword(self)
+		"spear": Arsenal.spear(self)
+		"whip": Arsenal.whip(self)
+		_: preload("res://scripts/weapons/geometry/long_dagger_geometry.gd").build_into(self)
 
 func generate(id: String) -> void:
 	var geometry: String = String(WeaponSpecs.STATS.get(id, WeaponSpecs.Standard.M4).geometry)

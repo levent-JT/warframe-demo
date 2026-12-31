@@ -93,7 +93,8 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	var sec_val := String(d.get("secondary", base.secondary))
 	if not (sec_val in secondaries):
 		sec_val = String(base.secondary)
-	var sec_skin := Skins.validate_weapon_skin(sec_val, d.get("secondary_skin", base.secondary_skin))
+	var fallback := String(base.secondary_skin) if sec_val == base.secondary else Skins.initial_skin_for_weapon(sec_val)
+	var sec_skin := Skins.validate_weapon_skin(sec_val, d.get("secondary_skin", fallback))
 
 	var optic_val := Skins.validate_optic_1x(d.get("optic_1x", base.optic_1x))
 	return {

@@ -1,12 +1,14 @@
 extends RefCounted
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const Flexible = preload("res://scripts/weapons/geometry/flexible_whip.gd")
 const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 
 var foundry := Foundry.new()
 var skin_node: Node3D
 var handling: Handling
+var flex: Flexible
 var _descriptor := {}
 var _revision := -1
 var _distant := false
@@ -33,6 +35,11 @@ func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
 	_descriptor = desc
 	_distant = distant
 	handling = null
+	if flex:
+		flex.hide()
+		flex.queue_free()
+		flex = null
+		if weapon.has_meta(&"flex_tip"): weapon.remove_meta(&"flex_tip")
 	if is_instance_valid(skin_node):
 		skin_node.hide()
 		skin_node.queue_free()
@@ -53,6 +60,9 @@ func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
 		var firearm := WeaponSpecs.STATS.has(wid) and not WeaponSpecs.is_bow(wid)
 		var use_default := not firearm and (enemy or not SkinRegistry.has_custom_visual(desc))
 		weapon.material_override = base_material if use_default else Foundry.material_for_skin(wid, skin_id, false)
+		if WeaponSpecs.is_melee_weapon(wid) and WeaponSpecs.get_melee_stats(wid).get("flexible",false) and Flexible.supports(weapon.mesh,desc):
+			flex = Flexible.new()
+			flex.mount(weapon)
 	if flash_material != null:
 		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):
 			var mc := SkinRegistry.resolve_fx_color(desc, "muzzle_color", Color(1.0, 0.65, 0.22))

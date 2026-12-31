@@ -1,0 +1,17 @@
+{
+	"id": "frost",
+	"weapon": "greatsword",
+	"name": "霜陨 · 冰冠",
+	"author": "WARGAME",
+	"description": "冰晶双刃、镂空翼锷和星形蓝宝石。",
+	"sort_order": 10,
+	"mesh_script": "geometry.gd",
+	"shader": "res://shaders/melee_enamel.gdshader",
+	"shader_params": {
+		"light_color": "#50caff"
+	},
+	"fx": {
+		"slash_color": "#75caff",
+		"heavy_color": "#e6faff"
+	}
+}
