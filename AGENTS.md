@@ -71,8 +71,8 @@ wargame/
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 29 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 190 个运行时 GDScript，按职责组织为 7 个一级目录
+   ├─ shaders/                         # 30 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
+   └─ scripts/                         # 191 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -96,7 +96,7 @@ wargame/
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, shotguns, melee_weapons, weapon_skins)
-      │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, melee_arsenal, flexible_whip, melee_ornament, awp_geometry, barrett_geometry, ak_geometry,
+      │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, melee_arsenal, flexible_whip, melee_ornament, melee_forge, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
       │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
@@ -130,8 +130,8 @@ wargame/
 - `combat_hit_rig.gd` 挂在玩家或竞技场对手的物理根节点下。每个物理步从 `RunnerRig.sync_hits()` 读取髋、胸、头与腿骨姿态，第一人称也持续采样。世界、靶与对手、玩家移动、玩家受击的碰撞位值分别是 1、2、4、8。玩家射线掩码为 3，AI 射线掩码为 11 并排除自身。阵亡关闭受击层，换人和复活时重新应用体型。所有档位共用原移动胶囊（半径 0.42 m，站高 1.82 m，低姿 1.06 m）。
 - 外观在 `AvatarLayout.MODEL_FIT`（出战与展示棚）及 `CharacterRegistry.model_scale`（训练靶的独立源模型）等比校准。射击判定禁止读取网格包围盒或显示缩放。XPBD 保持 240 Hz，开放布片受压时最多做 6 轮应变修正，满足约束时提前退出。
 - `WeaponSpecs.STATS` 汇合 15 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（`long_dagger`、`katana`、`greatsword`、`spear`、`whip`）二选一**：带近战副武器时按 `E` 攻击，竞技场可用 `2`/滚轮切出；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 13 把枪与 5 把近战的原厂模型均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
-- `WeaponSpecs.MELEE_ORDER` 控制副武器的近战顺序。新增四把近战的 `hit_phase` 同步伤害与动作，`hit_dot` 区分突刺和横扫，旋风斩与下砸使用径向判定。首段/二段/三段伤害与基础距离分别为武士刀 65/75/105（3.85 m）、重剑 105/120/165（4.4 m）、长枪 75/80/120（5.25 m）、鞭子 45/55/80（6 m）。`melee_motion.gd` 共用挥击曲线和握点，`support_z` 指定双手持械时的辅助手位置。`flexible_whip.gd` 用独立 MultiMesh 实例驱动 32 节和鞭尖，仅影响外观。
-- `WeaponSkins.INITIAL_SKINS` 选择首次配装的可用模型，保留已保存的原厂 `default`。四款东方幻想皮肤见 `project/skins/weapons/{katana/red_moon,greatsword/frost,spear/jade,whip/thorn}`。共用 `melee_ornament.gd` 与 `melee_enamel.gdshader`，形状及刀光配色由各自目录定义。
+- `WeaponSpecs.MELEE_ORDER` 控制副武器的近战顺序。新增四把近战的 `hit_phase` 同步伤害与动作，`hit_dot` 区分突刺和横扫，旋风斩与下砸使用径向判定。首段/二段/三段伤害与基础距离分别为武士刀 65/75/105（3.85 m）、重剑 105/120/165（4.4 m）、长枪 75/80/120（5.25 m）、鞭子 45/55/80（6 m）。`melee_motion.gd` 共用挥击曲线和握点，`support_z` 指定双手持械时的辅助手位置。`flexible_whip.gd` 用独立 MultiMesh 实例驱动 鞭身和鞭尖（原厂和夜棘 32 段，编皮长鞭 96 段，鞭身总长 2.208 m），仅影响外观。
+- `WeaponSkins.INITIAL_SKINS` 让首次配装优先选用写实款，已保存的皮肤 ID（含 `default`）保持不变。`katana/kuro`、`greatsword/montante`、`spear/ash`、`whip/rawhide` 共用 `melee_forge.gd` 和 `melee_forge.gdshader`。模型的顶点色 A 通道区分金属、木材、编皮、皮革和丝绳，`fx` 的刀光颜色 A 通道调节挥动残影的透明度。四款东方幻想皮肤见 `project/skins/weapons/{katana/red_moon,greatsword/frost,spear/jade,whip/thorn}`。共用 `melee_ornament.gd` 与 `melee_enamel.gdshader`，形状及刀光配色由各自目录定义。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、725 为 60 m、SK12 为 55 m、狙击枪和极光 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
@@ -265,7 +265,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、29 个 `.gdshader` + 11 个 `.gdshaderinc`、190 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、30 个 `.gdshader` + 11 个 `.gdshaderinc`、191 个运行时 GDScript。
 
 ---
 

@@ -364,15 +364,16 @@ func _sync_ui() -> void:
 	var sec := String(_draft.get("secondary", WeaponSpecs.DEFAULT_SECONDARY))
 	for gid: String in _secondary_btns.keys():
 		HudStyles.style_menu_button(_secondary_btns[gid] as Button, gid == sec, false, 8)
+	var sec_skin := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	if WeaponSpecs.is_melee_weapon(sec):
 		var ms := WeaponSpecs.get_melee_stats(sec)
+		var title := String(Skins.get_skin_descriptor(sec, sec_skin).get("title_override", ""))
 		_sec_stats_lbl.text = "%s · 连击 %d/%d/%d · 范围 %.2f m\n首击 %.0f ms · 旋风 %d · 空击 %d · 飞扑 %d · 下砸 %d" % [
-			ms.title, int(ms.damage_1), int(ms.damage_2), int(ms.damage_3), float(ms.reach),
+			title if title != "" else ms.title, int(ms.damage_1), int(ms.damage_2), int(ms.damage_3), float(ms.reach),
 			ms.dur_1*ms.get("hit_phase",.22)*1000., int(ms.damage_spin), int(ms.damage_air), int(ms.damage_wall), int(ms.damage_slam)
 		]
 	else:
 		_sec_stats_lbl.text = _format_weapon_stats(sec) + "\n未携近战：按 E 改用枪托近战 (50伤 · 0.5×范围 · 2.0×僵直 · 短空移)"
-	var sec_skin := String(_draft.get("secondary_skin", Skins.DEFAULT_WEAPON_SKIN))
 	var sec_skins := Skins.get_skins_for_weapon(sec)
 	_sec_skin_btn.text = "%s%s" % [Skins.get_weapon_skin_name(sec, sec_skin), ("  (%d款 · 点击切换)" % sec_skins.size()) if sec_skins.size() > 1 else ""]
 	HudStyles.style_menu_button(_sec_skin_btn, sec_skins.size() > 1, false, 8)

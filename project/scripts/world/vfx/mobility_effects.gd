@@ -228,7 +228,7 @@ func spawn_melee_slash(pos: Vector3, basis: Basis, kind: String, color: Color, s
 	node.transform = Transform3D(basis * tilt, pos)
 	node.scale = sc * 0.85
 	node.visible = true
-	mat.set_shader_parameter("slash_color", Color(color.r, color.g, color.b, 1.0))
+	mat.set_shader_parameter("slash_color", color)
 	mat.set_shader_parameter("flip_dir", flip)
 	mat.set_shader_parameter("slash_progress", 0.0)
 	mat.set_shader_parameter("slash_alpha", slash_alpha)

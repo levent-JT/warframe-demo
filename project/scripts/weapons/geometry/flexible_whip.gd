@@ -11,6 +11,8 @@ const START := Vector3(0,0,-.2)
 static var _link_mesh: ArrayMesh
 static var _tip_mesh: ArrayMesh
 var _tip: MeshInstance3D
+var _tip_scale := .64
+var _subdivisions := 1
 var _unroll := 0.
 var _bend := 0.
 var _clock := 0.
@@ -20,6 +22,8 @@ static func supports(mesh: Mesh, desc: Dictionary) -> bool:
 
 func mount(handle: MeshInstance3D) -> void:
 	var parts: Array = handle.mesh.get_meta(&"whip_parts",[])
+	_tip_scale = clampf(handle.mesh.get_meta(&"whip_tip_scale",.64),.1,1.)
+	_subdivisions = clampi(handle.mesh.get_meta(&"whip_subdivisions",1),1,4)
 	if parts.is_empty() and not _link_mesh:
 		var link := C.new()
 		P.tube(link,C.BLACK,0,-72,3,9.,10.)
@@ -36,7 +40,7 @@ func mount(handle: MeshInstance3D) -> void:
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = _link_mesh if parts.is_empty() else parts[0]
-	multimesh.instance_count = COUNT
+	multimesh.instance_count = COUNT * _subdivisions
 	_tip = MeshInstance3D.new()
 	_tip.mesh = _tip_mesh if parts.is_empty() else parts[1]
 	add_child(_tip)
@@ -68,8 +72,9 @@ func update_motion(player: PlayerController, dt: float, preview := false) -> voi
 func _curve() -> void:
 	var point := START
 	var axis := Basis.IDENTITY
-	for i in COUNT:
-		var t := (i+.5)/COUNT
+	var steps := COUNT * _subdivisions
+	for i in steps:
+		var t := (i+.5)/steps
 		# Release the loop from the grip outwards. The tip lags behind
 		# the handle, with constant link spacing even during cancellation.
 		var coil := maxf(0.,t-.14-_unroll*.86)
@@ -77,9 +82,9 @@ func _curve() -> void:
 		var sway := (.12+.06*sin(_clock*3.+t*4.))*(1.-_unroll) + _bend*(t*t-.15)
 		var tangent := Vector3(sway,-sin(curl),-cos(curl)).normalized()
 		axis = Basis.looking_at(tangent,Vector3.RIGHT) * Basis(Vector3.BACK,-PI*.5)
-		var width := lerpf(1.,.64,t)
+		var width := lerpf(1.,_tip_scale,t)
 		multimesh.set_instance_transform(i,Transform3D(axis * Basis.from_scale(Vector3(width,width,1)),point))
-		point += tangent*STEP
+		point += tangent*(STEP/_subdivisions)
 	_tip.transform = Transform3D(axis,point)
 
 func tip_position() -> Vector3:

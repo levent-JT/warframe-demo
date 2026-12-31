@@ -15,7 +15,7 @@ const LANCE_SKIN_NAMES := {
 const DEFAULT_WEAPON_SKIN := "default"
 const INITIAL_SKINS := {
 	"725": "citori", "sk12": "saiga", "flux": "ion",
-	"katana": "red_moon", "greatsword": "frost", "spear": "jade", "whip": "thorn",
+	"katana": "kuro", "greatsword": "montante", "spear": "ash", "whip": "rawhide",
 }
 
 # Delta Force (三角洲行动) popular 1x optics for Rifles & SMGs

@@ -1,0 +1,15 @@
+{
+	"id": "kuro",
+	"weapon": "katana",
+	"name": "黑绳打刀",
+	"author": "WARGAME",
+	"title_override": "武士刀  黑绳打刀",
+	"description": "黑色丝绳菱卷，素铁透镡，黄铜刀鎺，浅弧研磨刃。",
+	"sort_order": 5,
+	"mesh_script": "geometry.gd",
+	"shader": "res://shaders/melee_forge.gdshader",
+	"fx": {
+		"slash_color": "#a7b3bd18",
+		"heavy_color": "#c7ced327"
+	}
+}

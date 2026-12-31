@@ -1,0 +1,15 @@
+{
+	"id": "montante",
+	"weapon": "greatsword",
+	"name": "双手大剑",
+	"author": "WARGAME",
+	"title_override": "重剑  双手大剑",
+	"description": "双刃开槽钢剑，配弯曲十字护手、护环和褐色缠皮握柄。",
+	"sort_order": 5,
+	"mesh_script": "geometry.gd",
+	"shader": "res://shaders/melee_forge.gdshader",
+	"fx": {
+		"slash_color": "#a7b3bd18",
+		"heavy_color": "#c7ced327"
+	}
+}

@@ -55,5 +55,5 @@ void fragment() {
 
 	vec3 col = mix(slash_color.rgb, core_color.rgb, clamp(edge_core * 0.92 + spark_lines * 0.45, 0.0, 1.0));
 	ALBEDO = col * (1.0 + (emission_boost - 1.0) * (edge_core * 0.75 + 0.25));
-	ALPHA = alpha;
+	ALPHA = alpha * slash_color.a;
 }

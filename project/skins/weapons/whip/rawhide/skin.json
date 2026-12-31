@@ -1,0 +1,15 @@
+{
+	"id": "rawhide",
+	"weapon": "whip",
+	"name": "编皮长鞭",
+	"author": "WARGAME",
+	"title_override": "鞭子  编皮长鞭",
+	"description": "深棕皮条交编，菠萝结止滑，带腕绳和渐细鞭梢。",
+	"sort_order": 5,
+	"mesh_script": "geometry.gd",
+	"shader": "res://shaders/melee_forge.gdshader",
+	"fx": {
+		"slash_color": "#ad947511",
+		"heavy_color": "#bfaf9718"
+	}
+}
