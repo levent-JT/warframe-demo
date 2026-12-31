@@ -1,0 +1,10 @@
+{
+	"id": "saiga",
+	"weapon": "sk12",
+	"name": "黑钢 · 短导轨",
+	"author": "Pieter Ferreira (CC BY 4.0) / WARGAME",
+	"description": "Saiga 12 · https://sketchfab.com/3d-models/saiga-12-3041f2a1a2c842e9a781cfdafbb82627 · https://creativecommons.org/licenses/by/4.0/ · WARGAME 移除散放道具和原瞄具，调整弹匣、握把和机械瞄具。",
+	"sort_order": 10,
+	"glb": "saiga.glb",
+	"use_glb_materials": true
+}
