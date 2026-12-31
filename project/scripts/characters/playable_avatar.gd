@@ -250,7 +250,9 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 			var incoming := _source[i+3].origin.direction_to(_source[i+5].origin)
 			var axis := (_source[i+4].origin-_source[i+3].origin).slide(incoming).normalized()
 			if axis.is_zero_approx(): axis = _source[i+3].basis.z.slide(incoming).normalized()
-			axis = Quaternion(incoming,dir)*axis
+			# Very small direction changes can round to the identity rotation.
+			# The elbow offset must stay perpendicular to the new reach axis.
+			axis = (Quaternion(incoming,dir) * axis).slide(dir).normalized()
 			if side==0:
 				var weight := 0.0 if bow or WeaponSpecs.is_melee(gun_id) else hold*(1.0-listen)*(1.0-reload_weight)
 				axis = _grip_fit.elbow_plane(axis,dir,gun_axis,weight,dt)

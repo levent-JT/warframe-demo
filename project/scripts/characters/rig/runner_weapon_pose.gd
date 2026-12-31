@@ -280,7 +280,9 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		var s: float = i*2.0-1.0
 		var shoulder := shoulders+torso.x*s*Plan.SHOULDER
 		var hand := weapon.transform*(rear if i else support)
+		var wrist_offset := Vector3(0.009*s,0,0.072)
 		var wrist_basis := aim
+		var elbow_axis := Vector3.ZERO
 		if i==0:
 			if is_blade:
 				hand = melee_left_hand if use_melee_left else (pivot+torso*Vector3(-0.34,0.12,-0.18))
@@ -288,25 +290,33 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			else:
 				hand = hand.lerp(weapon.transform*Vector3(-0.026,-0.11,0.01),reload)
 				wrist_basis = aim * support_axis
-			var run_hand := GroundWeapon.free_palm(pump, pulse) if firearm else Vector3(
+			var run_hand := Vector3(
 				-0.240+0.060*pump-0.010*pump*pump,
 				-0.385+0.085*pump+0.050*pump*pump-0.018*pulse,
 				-0.065-0.275*pump)
 			var spread := Vector3(-0.42-0.12*m.descent,-0.26+0.20*m.scissor,0.08-0.26*m.ascent)
 			var goal := shoulders+root*run_hand.lerp(spread,air)
+			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+1.25*_launch,0.24-0.22*pump,-0.16-0.14*pump))
+			if firearm and free > 0.0:
+				elbow_axis = root * GroundWeapon.upper_arm(rig._stride)
+				var moving := GroundWeapon.free_hand(root, shoulder, elbow_axis, rig._stride, wrist_offset)
+				var swing_w := (1.0-air)*(1.0-_launch)
+				goal = goal.lerp(moving.origin, swing_w)
+				swing_basis = swing_basis.slerp(moving.basis, swing_w)
 			# Bullet Jump: pull free arm sleekly tight along upper chest/lead shoulder (no outstretched antenna arm!)
 			goal = goal.lerp(shoulders+root*Vector3(-0.15, 0.16, -0.26), _launch)
 			var open := lerpf(free,1.0,_launch) * (1.0 - (m.melee_weight.x if is_blade else butt_w))
-			hand = hand.lerp(goal,open)
 			var arc := Vector3(-0.14,0.025,-0.14)
 			if firearm:
-				# On a fast return to the grip, lead with the palm. Waiting
-				# until the gun is up forces the elbow to catch up in one frame.
+				# Keep the trailing elbow bent while it clears the hip.
 				var reach := smoothstep(4.0, 12.0, -m.relaxed.y)
-				var path := Vector3(-0.105, -0.012, -0.046).lerp(Vector3(-0.046, 0.054, -0.078), reach)
+				var trailing := 1.0 - smoothstep(-0.88, 0.28, pump)
+				open += 0.48 * open * (1.0-open) * trailing * reach * (1.0-air) * (1.0-_launch)
+				var regrip := Vector3(-0.046, 0.054, -0.078).lerp(Vector3(-0.02, -0.012, -0.028), trailing)
+				var path := Vector3(-0.105, -0.012, -0.046).lerp(regrip, reach)
 				arc = arc.lerp(path, (1.0-air)*(1.0-_launch))
+			hand = hand.lerp(goal,open)
 			hand += root*arc*(4.0*open*(1.0-open))
-			var swing_basis := root*Basis.from_euler(Vector3(-0.32+0.78*pump+1.25*_launch,0.24-0.22*pump,-0.16-0.14*pump))
 			wrist_basis = wrist_basis.slerp(swing_basis,open)
 			# Ground Slide off-hand balance sweep (when not ADS/reloading/gun-butt melee)
 			var slide_arm_w := (0.0 if bow else dive) * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
@@ -349,12 +359,14 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 				var support_pose: Transform3D = rig.melee_blend.support(arm_frame, Transform3D(wrist_basis, hand))
 				hand = support_pose.origin
 				wrist_basis = support_pose.basis
-		var wrist := hand+wrist_basis*Vector3(0.009*s,0,0.072)
+		var wrist := hand + wrist_basis * wrist_offset
 		if i==0:
 			wrist += root*Vector3(-.045,0,-.065)*sin(PI*_launch)
 		var index: int = 6+i*6
 		var pole := root*Vector3(s*(0.46+lift*0.38),-0.93,0.48+0.51*free)
-		if i==0 and free>0.01 and _launch<0.1 and dodge_w<0.1 and air<0.5:
+		if i == 0 and firearm:
+			pole = pole.normalized().lerp(elbow_axis, loose_w)
+		elif i==0 and free>0.01 and _launch<0.1 and dodge_w<0.1 and air<0.5:
 			# Athletic sprint elbow points cleanly down-back-outward (never chicken-winging behind neck!)
 			var sprint_pole := root*Vector3(-0.32,-0.82,0.48)
 			pole = pole.lerp(sprint_pole,free*(1.0-air))

@@ -73,26 +73,41 @@ static func sprint(root: Basis, shoulders: Vector3, rear: Vector3, stride: Strid
 		motion: Pose, leverage: float) -> Transform3D:
 	# Let the elbow lead the gun. Its forward arc is longer than the
 	# backswing, while the muzzle absorbs the second beat of the stride.
-	var drive := stride.arm_pump
+	var drive := 0.94 * stride.arm_pump + 0.34 * stride.arm_lead
 	var swing := drive * leverage
+	# The wrist lifts before the muzzle. Keep the barrel quieter on
+	# longer weapons without locking the shoulder to the receiver.
+	var lift := (0.91 * stride.arm_pump + 0.42 * stride.arm_lead) * leverage
 	var beat := stride.pulse
 	var load := motion.wrist_load.x
 	var axis := root * Basis.from_euler(Vector3(
-		-0.34 - 0.062 * swing - 0.017 * beat - 0.23 * load,
+		-0.34 - 0.042 * stride.arm_pump * leverage - 0.012 * beat - 0.23 * load,
 		0.19 + 0.046 * swing + 0.34 * motion.carry_turn.x, -0.16 - 0.045 * swing))
-	var hand := Vector3(0.265 - 0.014 * swing,
-		-0.348 - 0.033 * swing + 0.038 * drive * drive + 0.008 * beat - 0.08 * load,
-		-0.205 + 0.132 * swing - 0.026 * drive * drive - 0.10 * load)
+	var hand := Vector3(0.26 - 0.015 * swing + 0.009 * stride.arm_lead,
+		-0.35 - 0.061 * lift + 0.025 * drive * drive + 0.011 * beat - 0.08 * load,
+		-0.223 + 0.145 * swing - 0.016 * drive * drive - 0.10 * load)
 	return Transform3D(axis, shoulders + root * hand - axis * rear)
 
-static func free_palm(pump: float, pulse: float) -> Vector3:
-	# Lift toward the sternum, pass outside the belt, then open the elbow
-	# behind the hip. Keep some forward reach even at the rear extreme.
-	return Vector3(-0.26 + 0.044 * pump,
-		-0.385 + 0.098 * pump + 0.055 * pump * pump + 0.008 * pulse,
-		-0.162 - 0.27 * pump + 0.024 * pump * pump)
+# Start from the live shoulder. The upper arm leads the forearm, making
+# the wrist travel on two different arcs on its way up and back down.
+static func upper_arm(stride: Stride) -> Vector3:
+	var lead := 0.90 * stride.arm_pump + 0.43 * stride.arm_lead
+	var angle := -0.36 + 0.67 * lead
+	var outward := 0.23 - 0.08 * lead + 0.04 * stride.arm_lead
+	return Vector3(-outward, -cos(angle), -sin(angle)).normalized()
+
+static func free_hand(root: Basis, shoulder: Vector3, elbow_axis: Vector3,
+		stride: Stride, wrist_offset: Vector3) -> Transform3D:
+	var pitch := -0.18 + 0.73 * stride.arm_pump + 0.115 * stride.arm_lead
+	var inward := 0.21 + 0.105 * stride.arm_pump
+	var fore := Vector3(inward, sin(pitch), -cos(pitch)).normalized()
+	var wrist := shoulder + elbow_axis * Plan.ARM + root * fore * Plan.FOREARM
+	# Let the palm trail the forearm slightly on the upswing.
+	var palm := root * Basis.looking_at(fore) * Basis.from_euler(Vector3(
+			-0.04 - 0.12 * stride.arm_lead, 0.065, -0.19 - 0.13 * stride.arm_pump))
+	return Transform3D(palm, wrist - palm * wrist_offset)
 
 static func relaxed_wrist(axis: Basis, forearm: Vector3, weight: float) -> Basis:
 	# Swing only, retaining the natural roll of the palm.
 	var swing := Quaternion(-axis.z, forearm)
-	return Basis(Quaternion.IDENTITY.slerp(swing, 0.80 * weight)) * axis
+	return Basis(Quaternion.IDENTITY.slerp(swing, 0.30 * weight)) * axis

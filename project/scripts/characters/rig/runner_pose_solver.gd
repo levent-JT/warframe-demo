@@ -190,9 +190,13 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		pivot.x += 0.009 * shift
 		hip_roll = stance.roll + 0.011 * shift
 
-	var sprint_free := m.relaxed.x * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
-	var jog_free := m.jog.x * (1.0 - sprint_free) * (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
-	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * (1.0 - sprint_free) * (1.0 - jog_free)) * gait * support
+	# Use one set of weights for lean, turn and shoulder counter-rotation.
+	# Do not add a flash of the shouldered pose when jog and sprint overlap.
+	var travel_w := (1.0 - ads) * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w)
+	var sprint_free := clampf(m.relaxed.x, 0.0, 1.0) * travel_w
+	var jog_free := clampf(m.jog.x * travel_w, 0.0, travel_w - sprint_free)
+	var ready_w := 1.0 - sprint_free - jog_free
+	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * ready_w) * gait * support
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
 	var hip_yaw := 0.025 * shift + m.drift + stride_sys.twist + 0.58 * dive + 0.28 * m.kick.x * air + leap * 0.43 + reach * 0.26 + 0.28 * hl_w + 0.30 * slam_rec_w
 	hip_yaw += turn.x + cut.y
@@ -238,12 +242,21 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 
 	var loose := (1.0 - dodge_w) * (1.0 - dive) * (1.0 - _launch) * (1.0 - hl_w) * (1.0 - slam_rec_w)
 	nod -= m.heave.x * loose
-	var base_twist := lerpf(lerpf(-0.43, -0.18, jog_free), 0.0, sprint_free)
+	# Keep the chest in phase with the leading elbow instead of waiting
+	# for the pelvis to reverse. Two-handed carries allow less rotation.
+	var sprint_turn := sprint_free * stride_sys.forward_run * (1.0 - m.melee_weight.x) * (1.0 - reload)
+	if WeaponSpecs.is_bow(rig.grip) or WeaponSpecs.is_melee(rig.grip):
+		sprint_turn = 0.0
+	elif WeaponSpecs.is_heavy_caliber(rig.grip):
+		sprint_turn *= 0.55
+	var base_twist := -0.43 * ready_w - 0.18 * jog_free
 	# Let the arms carry most of the swing instead of rotating the rib cage
 	# through the entire opposite hip arc, especially with a shouldered rifle.
-	var counter_rot := lerpf(lerpf(0.42, 0.52, jog_free), 0.63, sprint_free)
+	var counter_rot := 0.42 * ready_w + 0.52 * jog_free + 0.63 * sprint_free
 	nod += turn.z - 0.78 * cut.x
-	var twist := base_twist - counter_rot * stride_sys.drive + turn.y + 0.14 * gait * (1.0 - sprint_free) * (1.0 - jog_free) * (1.0 - ads)
+	var chest_swing := lerpf(counter_rot * stride_sys.drive,
+			0.159 * stride_sys.arm_pump + 0.028 * stride_sys.arm_lead, sprint_turn)
+	var twist := base_twist - chest_swing + turn.y + 0.14 * gait * ready_w * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
 	twist -= leap * 0.49 + reach * 0.34 + 0.42 * dive + 0.18 * m.kick.x * air + 0.24 * m.wall.x * m.torso_wall_side
 	if hl_w > 0.001:
@@ -256,6 +269,9 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var shoulder_sway := (-0.72 * stride_sys.bank - (0.012 + 0.010 * sprint_free) * stride_sys.arm_pump) * support
 	# Keep the head over the support line without damping the turn itself.
 	shoulder_sway *= 1.0 - 0.55 * stride_sys.forward_run
+	# Let the supporting shoulder absorb foot contact. Compensate the
+	# sideways displacement of a pitched chest as the shoulders rotate.
+	shoulder_sway += (0.10 * stride_sys.bank + 0.027 * stride_sys.arm_pump) * sprint_turn
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)

@@ -20,6 +20,7 @@ var step := 0.0
 var pressure := 0.0
 var pulse := 0.0
 var arm_pump := 0.0
+var arm_lead := 0.0
 var stride_pitch := 0.0
 var hips := REST_HIPS
 var twist := -0.21
@@ -143,7 +144,11 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	step = cos(TAU*(phase+0.133))*gait
 	# The free arm and the weapon have different filtering delays. Lead
 	# the footfall so the visible hand passes the hip as the knees cross.
-	arm_pump = direction.z * cos(TAU * (phase + 0.05 + 0.16 * _forward_load)) * gait
+	# Quadrature lets shoulders, elbows and loaded hands share a step
+	# without reversing at once. Both signals fade with forward travel.
+	var arm_phase := TAU * (phase + 0.05 + 0.16 * _forward_load)
+	arm_pump = direction.z * cos(arm_phase) * gait
+	arm_lead = -direction.z * sin(arm_phase) * gait
 	# Preserve the foot and arm timing without swinging the whole pelvis
 	# through a second large arc while the runner is changing direction.
 	drive = direction.z*step*(0.140+0.078*running)
