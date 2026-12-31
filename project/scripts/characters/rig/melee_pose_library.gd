@@ -9,15 +9,31 @@ const Pose = preload("res://scripts/characters/parkour_pose.gd")
 const Motion = preload("res://scripts/weapons/melee_motion.gd")
 
 static func body_turn(kind: String, phase: float, air: float, grip: String) -> Vector4:
-	if WeaponSpecs.is_melee_weapon(grip) and kind in Motion.STRIKES:
+	if WeaponSpecs.is_melee_weapon(grip) and (kind in Motion.STRIKES or kind=="MELEE_WALL"):
 		var spec := WeaponSpecs.get_melee_stats(grip)
-		if spec.anim_style == "thrust":
-			var push := smoothstep(.06,spec.hit_phase,phase)*(1.-smoothstep(.45,.92,phase))
-			return Vector4(-.12+.19*push,-.32+.53*push,-.15*push,push*(1.-air))
-		if spec.anim_style == "cleave" and kind == "MELEE_3":
-			var drop := smoothstep(.23,.66,phase)
-			return Vector4(.08,-.14+.26*drop,.18-.5*drop,drop*(1.-air))
-		phase = clampf(phase+.31-float(spec.get("hit_phase",.31)),0.,1.)
+		var contact := float(spec.get("hit_phase",.22))
+		var load := smoothstep(0.,contact*.44,phase)
+		var recover := 1.-smoothstep(contact+.18,1.,phase)
+		var drive := smoothstep(.015,contact,phase)*recover
+		var end := kind=="MELEE_3"
+		var reach := drive*(1.-air)
+		if kind=="MELEE_WALL":
+			return Vector4(-.13,-.38,-.08,0.)*drive
+		if spec.anim_style=="thrust" or (end and spec.anim_style=="dagger"):
+			var coil := load*recover-drive
+			return Vector4(-.14*coil+.13*drive,-.36*coil+.23*drive,-.16*drive,reach*(1. if end else .61))
+		if end and spec.anim_style=="cleave":
+			var drop := Motion.swing_phase(contact,phase)
+			return Vector4(.08,-.14+.26*drop,.18-.51*drop,reach)*load*recover
+		# Hips lead the shoulders. Settle over the front foot while the
+		# blade continues through contact, then release the twist.
+		var side := -1. if kind in ["MELEE_2","MELEE_AIR_2"] else 1.
+		var hip := Motion.swing_phase(contact,phase+.048)
+		var chest := Motion.swing_phase(contact,phase+.012)
+		var turn := Vector4(side*lerpf(-.26,.31,hip),side*lerpf(-.64,.74,chest),-.11*side,0.)
+		turn *= load*recover*(1.29 if end else 1.)
+		turn.w = reach*(.86 if end else .41)
+		return turn
 	var arc := sin(PI * clampf(phase * 1.18, 0.0, 1.0))
 	var hip := smoothstep(0.0, 0.65, phase)
 	var swing := smoothstep(0.05, 0.62, phase)
@@ -82,86 +98,55 @@ static func solve_blade(
 		var counter := Vector3(-.4,-.16,.05+.16*sweep.reach)
 		left_hand = left_hand.lerp(shoulders + torso*counter,blend)
 		left_basis = left_basis.slerp(torso*Basis.from_euler(Vector3(-.33,.46,-.53)),blend)
-	elif spec.has("hit_phase") and (preview or mk == "NONE" or mk in Motion.STRIKES):
-		var ready := Transform3D(torso,shoulders)*Motion.stance(spec.anim_style,pump,breath,preview)
-		if not preview and mk in Motion.STRIKES:
-			var cut := Transform3D(root,shoulders)*Motion.stroke(spec,mk,mp_m)
-			ready = ready.interpolate_with(cut, mw*Motion.strength(mp_m))
-		b_pos = ready.origin
-		b_rot = ready.basis
-	elif preview:
+	elif preview and not spec.has("hit_phase"):
 		b_pos = shoulders + torso * Vector3(0.25, -0.24 + breath * 0.01, -0.32)
 		b_rot = torso * Basis.from_euler(Vector3(0.26 + breath * 0.02, -0.44, -0.36))
 		left_hand = shoulders + torso * Vector3(-0.24, -0.26, -0.18)
 		left_basis = torso * Basis.from_euler(Vector3(-0.18, 0.25, -0.15))
-	elif mw > 0.01:
-		var t_sw := smoothstep(0.04, 0.58, mp_m)
-		var t_ret := smoothstep(0.72, 1.0, mp_m)
-		var act := mw * (1.0 - t_ret * 0.72)
-		match mk:
-			"MELEE_1", "MELEE_AIR":
-				var p0 := shoulders + root * Vector3(0.42, 0.22, -0.16)
-				var p1 := shoulders + root * Vector3(-0.26, -0.24, -0.52)
-				var arc_mid := root * Vector3(0.06, 0.04, -0.24) * sin(PI * t_sw)
-				var r0 := root * Basis.from_euler(Vector3(0.55, -1.15, -1.25))
-				var r1 := root * Basis.from_euler(Vector3(-0.48, 1.25, -1.05))
-				b_pos = b_pos.lerp(p0.lerp(p1, t_sw) + arc_mid, act)
-				b_rot = b_rot.slerp(r0.slerp(r1, t_sw), act)
-				left_hand = left_hand.lerp(shoulders + root * Vector3(-0.34, -0.12, 0.16), act)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-0.45, 0.42, -0.25)), act)
-			"MELEE_2", "MELEE_AIR_2":
-				var p0 := shoulders + root * Vector3(-0.28, -0.26, -0.38)
-				var p1 := shoulders + root * Vector3(0.44, 0.16, -0.36)
-				var arc_mid := root * Vector3(0.02, -0.02, -0.24) * sin(PI * t_sw)
-				# Begin the return cut with the edge still turned in. Roll
-				# the wrist over the sweep instead of flipping at the catch.
-				var r0 := root * Basis.from_euler(Vector3(-0.32, 1.22, 0.12))
-				var r1 := root * Basis.from_euler(Vector3(0.46, -1.08, 1.28))
-				b_pos = b_pos.lerp(p0.lerp(p1, t_sw) + arc_mid, act)
-				b_rot = b_rot.slerp(r0.slerp(r1, t_sw), act)
-				left_hand = left_hand.lerp(shoulders + root * Vector3(-0.36, -0.22, 0.10), act)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-0.30, 0.28, -0.32)), act)
-			"MELEE_3":
-				var coil_t := smoothstep(0.0, 0.20, mp_m)
-				var thrust_t := smoothstep(0.16, 0.56, mp_m)
-				var p_coil := shoulders + root * Vector3(0.28, -0.26, 0.08)
-				var p_end := shoulders + root * Vector3(0.05, -0.10, -0.66)
-				var tgt_p := b_pos.lerp(p_coil, coil_t).lerp(p_end, thrust_t)
-				var tgt_r := root * Basis.from_euler(Vector3(0.06, -0.12, -0.14))
-				b_pos = b_pos.lerp(tgt_p, act)
-				b_rot = b_rot.slerp(tgt_r, act)
-				left_hand = left_hand.lerp(shoulders + root * Vector3(-0.42, -0.06, 0.28), act)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-0.55, 0.35, -0.22)), act)
-			"MELEE_WALL":
-				var wa_p := shoulders + root * Vector3(0.08, -0.06, -0.66)
-				var wa_r := root * Basis.from_euler(Vector3(m.wall_attack_pitch * 0.45, -0.08, -0.12))
-				b_pos = b_pos.lerp(wa_p, wall_atk_w)
-				b_rot = b_rot.slerp(wa_r, wall_atk_w)
-				left_hand = left_hand.lerp(shoulders + root * Vector3(-0.32, -0.18, 0.36), wall_atk_w)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-0.85, 0.20, -0.16)), wall_atk_w)
-			"MELEE_SLAM_DIVE":
-				var wu := m.slam_windup
-				var p_up := shoulders + root * Vector3(0.06, 0.46, -0.12)
-				var p_dn := shoulders + root * Vector3(0.08, -0.24, -0.50)
-				var r_up := root * Basis.from_euler(Vector3(1.18, 0.0, -0.14))
-				var r_dn := root * Basis.from_euler(Vector3(-1.48, 0.0, -0.12))
-				b_pos = b_pos.lerp(p_dn.lerp(p_up, wu), slam_dive_w)
-				b_rot = b_rot.slerp(r_dn.slerp(r_up, wu), slam_dive_w)
-				var l_up := shoulders + root * Vector3(-0.04, 0.42, -0.10)
-				var l_dn := shoulders + root * Vector3(-0.18, -0.12, -0.34)
-				left_hand = left_hand.lerp(l_dn.lerp(l_up, wu), slam_dive_w)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(lerpf(-0.65, 1.05, wu), 0.22, -0.24)), slam_dive_w)
-			"MELEE_SLAM_RECOVERY":
-				var stab_hold := 1.0 - smoothstep(0.48, 0.96, m.slam_recover_prog)
-				var length := absf(spec.tip_offset.z)
-				var floor_stab := Vector3(0.14, 0.58 if length > .8 else .26, -.36)
-				var pitch := -asin(.54/length) if length > .8 else -1.54
-				var r_stab := root * Basis.from_euler(Vector3(pitch, 0.0, -0.10))
-				b_pos = b_pos.lerp(floor_stab, slam_rec_w * stab_hold)
-				b_rot = b_rot.slerp(r_stab, slam_rec_w * stab_hold)
-				var floor_palm := Vector3(-0.34, 0.07, -0.24)
-				left_hand = left_hand.lerp(floor_palm, slam_rec_w * stab_hold)
-				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-1.32, 0.14, -0.16)), slam_rec_w * stab_hold)
+	else:
+		var ready := Transform3D(b_rot,b_pos)
+		if spec.has("hit_phase"):
+			ready = Transform3D(torso,shoulders)*Motion.stance(spec.anim_style,pump,breath,preview)
+		var pole: bool = spec.anim_style=="thrust"
+		var target := ready
+		var weight := 0.
+		var counter := shoulders+root*Vector3(-.38,-.16,.18)
+		var off_axis := root*Basis.from_euler(Vector3(-.41,.34,-.25))
+		if not preview and mk in Motion.STRIKES:
+			var contact := float(spec.get("hit_phase",.22))
+			target = Transform3D(root,shoulders)*Motion.stroke(spec,mk,mp_m)
+			weight = mw*Motion.strength(mp_m,contact)
+			counter += root*Vector3(0,.09,.11)*sin(PI*Motion.swing_phase(contact,mp_m))
+		elif not preview and mk=="MELEE_WALL":
+			target = Transform3D(root,shoulders)*Motion.wall(spec,mp_m,m.wall_attack_pitch)
+			weight = wall_atk_w*Motion.strength(mp_m,float(spec.get("hit_phase",.22)))
+		elif not preview and mk=="MELEE_SLAM_DIVE":
+			var lift := m.slam_windup
+			var high := Vector3(.12,.35,-.14) if not pole else Vector3(.23,.12,-.09)
+			var low := Vector3(.09,-.25,-.42) if not pole else Vector3(.17,-.11,-.19)
+			var down := -.59 if pole else (-.94 if spec.has("hit_phase") else -1.41)
+			var axis := Vector3(lerpf(down,.98,lift),.26 if pole else .04,.24 if pole else -.15)
+			target = Transform3D(root*Basis.from_euler(axis),shoulders+root*low.lerp(high,lift))
+			weight = slam_dive_w
+			counter = shoulders+root*Vector3(-.22,-.13,-.33).lerp(Vector3(-.15,.34,-.16),lift)
+			off_axis = root*Basis.from_euler(Vector3(lerpf(-.65,1.05,lift),.22,-.24))
+		elif not preview and mk=="MELEE_SLAM_RECOVERY":
+			var recoil := sin(PI*clampf(m.slam_recover_prog/.42,0.,1.))
+			var low := Vector3(.11,.43,-.54) if not pole else Vector3(.16,.54,-.41)
+			if not spec.has("hit_phase"): low = Vector3(.14,.18,-.36)
+			low.y -= .052*recoil
+			var length := absf(spec.tip_offset.z)
+			var pitch := -asin(minf(.98,(low.y+.06)/length))
+			var axis := Vector3(pitch,.24 if pole else .04,.23 if pole else -.14)
+			target = Transform3D(root*Basis.from_euler(axis),low)
+			weight = slam_rec_w*(1.-smoothstep(.38,.98,m.slam_recover_prog))
+			counter = Vector3(-.34,.07,-.24)
+			off_axis = root*Basis.from_euler(Vector3(-1.32,.14,-.16))
+		var action := ready.interpolate_with(target,weight)
+		b_pos = action.origin
+		b_rot = action.basis
+		left_hand = left_hand.lerp(counter,weight)
+		left_basis = left_basis.slerp(off_axis,weight)
 	return {
 		"weapon_xform": Transform3D(b_rot, b_pos),
 		"left_hand": left_hand,

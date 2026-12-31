@@ -354,9 +354,6 @@ func update_player(p: PlayerController, dt: float) -> void:
 		pose(dt,p.yaw,0.0 if preview else p.pitch,p.velocity,gun,p.recoil_kick)
 		render_grip = _grip_anchor
 		if WeaponSpecs.is_bow(grip): Bow.apply_draw(weapon,0.0 if preview else bow_draw)
-	if _weapon_display.flex:
-		_weapon_display.flex.update_motion(p,dt,preview)
-		weapon.set_meta(&"flex_tip",_weapon_display.flex.tip_position())
 	_key.visible = preview
 	_rim.visible = preview
 	if preview:
@@ -386,7 +383,15 @@ func update_player(p: PlayerController, dt: float) -> void:
 		costume.free_arm = bow_transfer if WeaponSpecs.is_bow(grip) and not preview else release.x
 		costume.sprint_curl = smoothstep(0.48, 0.95, release.y)
 		costume.focus_target = 0. if preview else minf(1.,maxf(ads,impact))
-		costume.follow(skeleton,weapon,render_grip,dt,p.velocity if not preview else Vector3.ZERO,basis.get_euler().y,grip)
+		costume.slam_plant = -1.
+		if supported and p.combat=="MELEE_SLAM_RECOVERY":
+			costume.slam_plant = _motion.slam_recover.x*(1.-smoothstep(.33,.72,_motion.slam_recover_prog))
+		var flex = _weapon_display.flex
+		if flex: flex.advance(p,dt,preview)
+		costume.follow(skeleton,weapon,render_grip,dt,p.velocity if not preview else Vector3.ZERO,basis.get_euler().y,grip,flex)
+	elif _weapon_display.flex:
+		_weapon_display.flex.update_motion(p,dt,preview)
+		weapon.set_meta(&"flex_tip",_weapon_display.flex.tip_position())
 
 func set_distance(metres: float) -> void:
 	if (_distant and metres>=9.0) or (not _distant and metres<=12.0):

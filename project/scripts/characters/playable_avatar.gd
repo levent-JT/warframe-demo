@@ -33,6 +33,7 @@ var grip_release := -1.0
 var reload_weight := 0.
 var wall_brace := 0.
 var free_arm := 0.
+var slam_plant := -1.
 var sprint_curl := 0.0
 var _fired_weapon := ""
 var _trigger_age := 1.
@@ -139,7 +140,7 @@ func trigger(id: String) -> void:
 	_trigger_age = 0.
 	_fired_weapon = id
 
-func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,velocity: Vector3,yaw: float,gun_id: String) -> void:
+func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,velocity: Vector3,yaw: float,gun_id: String,flex = null) -> void:
 	for i in 15:
 		_source[i] = driver.get_bone_global_pose(i)
 	var pelvis := _source[0].origin
@@ -163,10 +164,32 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	# During a handoff the bow moves past the released palm. Its origin
 	# no longer indicates which hand is holding the riser.
 	var bow := WeaponSpecs.is_bow(gun_id)
+	var shared := Vector3.ZERO
 	var grip_z := 0.
 	if WeaponSpecs.is_melee_weapon(gun_id):
-		grip_z = float(WeaponSpecs.get_melee_stats(gun_id).get("support_z",0.))
+		var spec := WeaponSpecs.get_melee_stats(gun_id)
+		grip_z = float(spec.get("support_z",0.))
 	var support := 1.0 if bow else 1.0-smoothstep(0.23,0.53,_source[8].origin.distance_to(gun.position + gun_axis.z*grip_z))
+	var anchor := skin_pose[1]*profile.pivots[12]
+	var right := anchor + (_source[14].origin-_source[12].origin)*_hand_scale + carry + wrist_offset
+	# A zero weight releases downward pressure while keeping the tip
+	# above the floor. Negative means the landing has ended or was cancelled.
+	if slam_plant>=0. and not flex and WeaponSpecs.is_melee_weapon(gun_id):
+		var tip := WeaponSpecs.get_melee_tip_offset(gun_id)-socket
+		var adjusted := GripFit.plant(gun_axis,right,tip*_hand_scale,Plane(floor_up,ground+.035),slam_plant)
+		var delta := adjusted*gun_axis.inverse()
+		if grip_z!=0.: _source[8].basis = delta*_source[8].basis
+		_source[14].basis = delta*_source[14].basis
+		gun_axis = adjusted
+		gun.basis = adjusted
+	if grip_z!=0.:
+		var front := skin_pose[1]*profile.pivots[6]
+		var reach := profile.arm_lengths.x+profile.arm_lengths.y-.03
+		var off := _source[8].basis*Vector3(-.009,0,.072)
+		var span := (gun_axis*(Vector3(0,0,grip_z)-socket)+off)*_hand_scale
+		var held := support*(1.-wall_brace)*(1.-free_arm)
+		right = right.lerp(GripFit.shared_grip(right,span,front,anchor,reach),held)
+		shared = right+span
 	for side in 2:
 		var i := 3+side*6
 		var leg := skin_pose[0]*profile.pivots[i]
@@ -223,7 +246,6 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		_joint(i+2,foot)
 		var arm := skin_pose[1]*profile.pivots[i+3]
 		# Translate both grip targets relative to the dominant shoulder.
-		var anchor := skin_pose[1]*profile.pivots[12]
 		var wrist := anchor+(_source[i+5].origin-_source[12].origin)*_hand_scale
 		# Only the total reach sets the weapon scale. Keep the actual elbow
 		# split even for a released hand so the two skin segments meet.
@@ -234,9 +256,10 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 		var relaxed := elbow - _source[i+4].basis.y * b
 		wrist = relaxed.lerp(wrist+carry,hold)
 		if side==1:
-			wrist += wrist_offset
+			wrist = right
+		elif grip_z!=0.:
+			wrist = relaxed.lerp(shared,hold)
 		else:
-			var right := anchor + (_source[14].origin-_source[12].origin)*_hand_scale + carry + wrist_offset
 			var origin := right - gun_axis * (socket * _hand_scale)
 			wrist += _grip_fit.support_offset(gun_id,gun_axis,wrist,_source[8].basis,origin,_hand_scale,hold,dt)
 		if side==0 and listen>0.:
@@ -300,6 +323,8 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	if gun_id not in WeaponSpecs.GUN_SPECS: finger += .11
 	_curl(1,.987+.022*_trigger_pressure,.9 if WeaponSpecs.is_melee(gun_id) else finger)
 	_clear_floor(dt,gun)
+	if flex:
+		flex.fit_handle(gun,Plane(floor_up,ground+.022) if ground>-.84 else Plane())
 	cloth.update(dt, velocity, yaw, body, skin_pose, floor_up, ground)
 	_shader_driver.update_flutter(dt, velocity, yaw, cloth)
 	for i in skin_pose.size():

@@ -61,6 +61,7 @@ var hard_land_prog := 0.0
 var melee_kind := "NONE"
 var melee_phase := 0.0
 var melee_weight := Vector2.ZERO
+var air_cut := Vector2.ZERO
 var slam_windup := 0.0
 var slam_dive := Vector2.ZERO
 var slam_recover := Vector2.ZERO
@@ -402,6 +403,12 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	if melee_weight.x < 0.01 and not active_melee:
 		melee_kind = "NONE"
 		melee_phase = 0.0
+	# Opposite knee leads the return cut. Keep the leg transfer continuous
+	# when chaining in mid-air or cancelling into a different maneuver.
+	var lead_knee := 0.
+	if p.combat in ["MELEE_AIR","MELEE_AIR_2"]:
+		lead_knee = (1. if p.combat=="MELEE_AIR" else -1.)*(1.-smoothstep(.46,.94,melee_phase))
+	air_cut = follow(air_cut,lead_knee,38.,dt)
 	var in_slam_dive := p.combat == "MELEE_SLAM_DIVE"
 	slam_dive = follow(slam_dive, 1.0 if in_slam_dive else 0.0, 44.0 if in_slam_dive else 28.0, dt)
 	if in_slam_dive:

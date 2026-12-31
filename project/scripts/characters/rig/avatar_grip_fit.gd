@@ -13,6 +13,28 @@ func reset() -> void:
 	_elbow = Vector2.ZERO
 	_support = Vector3.ZERO
 
+# Project the pair of wrists into reach together. Translating just the
+# supporting hand here would make it slide off the handle during a hit.
+static func shared_grip(right: Vector3, span: Vector3, front: Vector3, rear: Vector3, reach: float) -> Vector3:
+	for pass_index in 3:
+		right = front+(right+span-front).limit_length(reach)-span
+		right = rear+(right-rear).limit_length(reach)
+	return right
+
+# Pitch around the dominant wrist on landing. The final height depends
+# on the avatar's arm scale and slope, not the unscaled blade length.
+static func plant(axis: Basis, wrist: Vector3, local_tip: Vector3, floor_plane: Plane, weight: float) -> Basis:
+	var tip := axis*local_tip
+	var length := tip.length()
+	if length<.001: return axis
+	var along := tip.slide(floor_plane.normal)
+	if along.length_squared()<.0001: return axis
+	var goal := clampf(-floor_plane.distance_to(wrist)/length,-.995,.995)
+	var current := tip.dot(floor_plane.normal)/length
+	var height := lerpf(current,goal,weight) if current>goal else goal
+	var to := along.normalized()*sqrt(maxf(0.,1.-height*height))+floor_plane.normal*height
+	return Basis(Quaternion(tip.normalized(),to))*axis
+
 # Preserve the palm arc between different grip shapes. Only the correction
 # is filtered. The weapon stays on the current hand throughout the swap.
 func wrist_offset(delta: Vector3, basis: Basis, dt: float) -> Vector3:

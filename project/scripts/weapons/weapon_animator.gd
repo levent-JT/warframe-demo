@@ -165,75 +165,45 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 	var bx: float = idle_pos.x + spring.sway.x * 1.1 + spring.bob_x
 	var by: float = idle_pos.y + spring.sway.y * 1.1 - spring.bob_y + spring.air_y_lag + (1.0 - spring.swap_blend) * -0.50
 	var bz: float = idle_pos.z
-	var brot: Vector3 = idle_rot
-	var styled := mspec.has("hit_phase")
-	var frame := Transform3D(Basis.from_euler(brot),Vector3(bx,by,bz))
+	var blade := WeaponSpecs.is_melee_weapon(player.selected_melee)
+	var frame := Transform3D(Basis.from_euler(idle_rot),Vector3(bx,by,bz))
 
 	vfx.hide_slash()
 	var edge_glow: float = 0.0
 	var glow_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "slash_color", mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color)
 	var heavy_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "heavy_color", mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color)
 
-	var spin_phase := -1.
-	if player.combat == "MELEE_SPIN" and player.active_weapon == "blade":
-		spin_phase = clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
-		var contact := float(mspec.get("hit_phase",.22))
-		var progress := smoothstep(.46*contact,1.54*contact,spin_phase)
-		frame = _motion.view_spin(mspec,frame,spin_phase,contact)
+	var action := player.combat if player.active_weapon == "blade" else "NONE"
+	var t := clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
+	var contact := float(mspec.get("hit_phase",.22))
+	if action == "MELEE_SPIN":
+		var progress := smoothstep(.46*contact,1.54*contact,t)
+		frame = _motion.view_spin(mspec,frame,t,contact)
 		vfx.show_slash(heavy_col,sin(PI*progress),progress,Vector3(.32,0.,-.08),1.)
-	elif styled and player.combat in Motion.STRIKES:
-		var t := clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
-		frame = frame.interpolate_with(Motion.stroke(mspec,player.combat,t,true),Motion.strength(t))
-		var progress := clampf((t-mspec.hit_phase+.2)/.4,0.,1.)
-		var flip := -1. if player.combat in ["MELEE_2","MELEE_AIR_2"] else 1.
-		var heavy := player.combat == "MELEE_3"
-		if mspec.anim_style != "thrust":
-			var angle := 1.43 if heavy and mspec.anim_style in ["cleave","lash"] else -.39*flip
-			vfx.show_slash(heavy_col if heavy else glow_col,sin(PI*progress)*.86,progress,Vector3(.26,0,angle),flip)
-	elif player.combat != "NONE":
-		var t: float = clampf(player.combat_timer / maxf(0.01, player.combat_duration), 0.0, 1.0)
-		var swing: float = sin(minf(1.0, t * 1.55) * PI * 0.5)
-		var arc_alpha: float = sin(((t - 0.08) / 0.50) * PI) * 0.88 if (t > 0.08 and t < 0.58) else 0.0
-		var slash_prog: float = clampf((t - 0.06) / 0.52, 0.0, 1.0)
-		edge_glow = maxf(arc_alpha, 0.22)
-
-		match player.combat:
-			"MELEE_1":
-				bx = lerpf(0.42, -0.36, swing); by = lerpf(-0.08, -0.22, swing); bz = -0.36 - sin(swing * PI) * 0.22
-				brot = Vector3(-0.18, lerpf(-0.92, 1.44, swing), 1.32)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.30, 0.0, -0.26), 1.0)
-			"MELEE_2":
-				bx = lerpf(-0.42, 0.40, swing); by = lerpf(-0.22, -0.05, swing); bz = -0.36 - sin(swing * PI) * 0.20
-				brot = Vector3(-0.12, lerpf(1.38, -0.98, swing), -1.28)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, 0.28), -1.0)
-			"MELEE_3":
-				bx = lerpf(0.22, -0.10, swing); by = lerpf(0.14, -0.20, swing); bz = -0.30 - sin(swing * PI) * 0.34
-				brot = Vector3(lerpf(0.68, -0.45, swing), lerpf(-0.35, 0.42, swing), 0.38)
-				glow_col = heavy_col
-				vfx.show_slash(glow_col, arc_alpha * 1.15, slash_prog, Vector3(0.22, 0.0, 0.85), 1.0)
-			"MELEE_AIR":
-				bx = lerpf(0.34, -0.32, swing); by = lerpf(0.10, -0.18, swing); bz = -0.46 - sin(swing * PI) * 0.18
-				brot = Vector3(-0.30, lerpf(-0.88, 1.28, swing), 0.96)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, 0.56), 1.0)
-			"MELEE_AIR_2":
-				bx = lerpf(-0.34, 0.32, swing); by = lerpf(-0.16, 0.10, swing); bz = -0.46 - sin(swing * PI) * 0.18
-				brot = Vector3(-0.24, lerpf(1.24, -0.88, swing), -0.96)
-				vfx.show_slash(glow_col, arc_alpha, slash_prog, Vector3(0.28, 0.0, -0.54), -1.0)
-			"MELEE_WALL":
-				bx = lerpf(0.18, -0.02, swing); by = -0.10; bz = -0.36 - sin(swing * PI) * 0.36
-				brot = Vector3(-0.08, lerpf(-0.22, 0.12, swing), 0.18)
-				glow_col = heavy_col
-				vfx.show_slash(glow_col, arc_alpha * 1.2, slash_prog, Vector3(0.24, 0.0, 0.12), 1.0)
-			"MELEE_SLAM_DIVE":
-				var windup := clampf(player.combat_timer / maxf(0.01, float(mspec.get("dur_slam_windup", 0.065))), 0.0, 1.0)
-				bx = 0.04
-				by = lerpf(0.24, -0.14, windup)
-				bz = lerpf(-0.38, -0.50, windup)
-				brot = Vector3(lerpf(0.95, -1.48, windup), 0.0, 0.0)
-				edge_glow = 0.90; glow_col = heavy_col
-			"MELEE_SLAM_RECOVERY":
-				bx = lerpf(0.02, idle_pos.x, t); by = lerpf(-0.38, idle_pos.y, t); bz = -0.36
-				brot = Vector3(lerpf(-1.25, idle_rot.x, t), lerpf(0.0, idle_rot.y, t), lerpf(0.0, idle_rot.z, t))
+	elif action in Motion.STRIKES or action == "MELEE_WALL":
+		var wall := action == "MELEE_WALL"
+		var target := Motion.wall(mspec,t,0.,true) if wall else Motion.stroke(mspec,action,t,true)
+		frame = frame.interpolate_with(target,Motion.strength(t,contact))
+		var progress := Motion.swing_phase(contact,t)
+		var flip := -1. if action in ["MELEE_2","MELEE_AIR_2"] else 1.
+		var heavy := wall or action == "MELEE_3"
+		if heavy: glow_col = heavy_col
+		edge_glow = sin(PI*progress)*.86
+		if mspec.anim_style != "thrust" and not (heavy and mspec.anim_style=="dagger"):
+			var angle := 1.43 if action=="MELEE_3" and mspec.anim_style in ["cleave","lash"] else -.39*flip
+			vfx.show_slash(glow_col,edge_glow,progress,Vector3(.26,0,angle),flip)
+	elif action == "MELEE_SLAM_DIVE":
+		var windup := player.combat_timer/maxf(.01,float(mspec.dur_slam_windup))
+		var drop := smoothstep(.53,1.4,windup)
+		var pos := Vector3(.16,.08,-.35).lerp(Vector3(.08,-.22,-.51),drop)
+		var rot := Vector3(lerpf(.8,-.79,drop),.28,-.15)
+		frame = frame.interpolate_with(Transform3D(Basis.from_euler(rot),pos),smoothstep(0.,.58,windup))
+		edge_glow = .9*drop
+		glow_col = heavy_col
+	elif action == "MELEE_SLAM_RECOVERY":
+		var recoil := sin(PI*clampf(t/.38,0.,1.))
+		var impact := Transform3D(Basis.from_euler(Vector3(-.81+.12*recoil,.28,-.15)),Vector3(.08,-.31-.04*recoil,-.47))
+		frame = impact.interpolate_with(frame,smoothstep(.21,.96,t))
 
 	if _katana_edge_mat != null:
 		var glow_active := edge_glow > 0.02
@@ -242,13 +212,11 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 			_katana_edge_mat.emission = glow_col
 			_katana_edge_mat.emission_energy_multiplier = edge_glow * 2.4
 
-	if spin_phase < 0. and (not styled or player.combat not in Motion.STRIKES):
-		frame = Transform3D(Basis.from_euler(brot),Vector3(bx,by,bz))
-	frame = _motion.view_handoff(_blade_root.transform,frame,spin_phase,dt)
+	frame = _motion.view_handoff(_blade_root.transform,frame,t if action!="NONE" else -1.,dt,action)
 	_blade_root.transform = frame
-	var use_arms := styled and _arms != null and spring.swap_blend >= .5
+	var use_arms := blade and _arms != null and spring.swap_blend >= .5
 	if melee_hand:
-		melee_hand.visible = not styled or _arms == null
+		melee_hand.visible = _arms == null
 	if use_arms:
 		_arms.visible = true
 		Motion.view_hands(_arms,frame,mspec)

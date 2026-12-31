@@ -99,6 +99,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		trail.z += 0.13*m.extend
 		if lift>.01:
 			trail = trail.lerp(_glide_ankle(rig, i, s, lead), lift)
+		var cut := m.air_cut.x*(1.-lift*.72)*(1.-m.anticipation)
+		if absf(cut)>.001:
+			var knee := Vector3(s*.17,-.32,-.24) if s*cut<0. else Vector3(s*.16,-.57,.40)
+			trail = trail.lerp(knee,absf(cut))
 		# Flying Kick (Air Slide / Glide-Slide): lead leg drives forward high, trailing leg tucks tight beneath hip!
 		var kick_ankle := Vector3(-0.12, -0.14, -0.78) if i == 0 else Vector3(0.22, -0.34, 0.08)
 		kick_ankle = kick_ankle.lerp(Vector3(-.21,-.34,-.42) if i==0 else Vector3(.18,-.43,.18),draw_in)

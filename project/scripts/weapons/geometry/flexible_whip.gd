@@ -52,6 +52,10 @@ func mount(handle: MeshInstance3D) -> void:
 	_curve()
 
 func update_motion(player: PlayerController, dt: float, preview := false) -> void:
+	advance(player,dt,preview)
+	_curve()
+
+func advance(player: PlayerController, dt: float, preview: bool) -> void:
 	var target := 0.
 	var bend := 0.
 	_clock = fmod(_clock+dt,TAU)
@@ -67,9 +71,14 @@ func update_motion(player: PlayerController, dt: float, preview := false) -> voi
 			target = 0.
 	_unroll = lerpf(_unroll,target,1.-exp(-dt*(55. if target>_unroll else 22.)))
 	_bend = lerpf(_bend,bend,1.-exp(-dt*38.))
-	_curve()
 
-func _curve() -> void:
+# Evaluate after fitting the handle to the avatar and before publishing
+# this frame's tip to the clothing shader.
+func fit_handle(handle: MeshInstance3D, floor_plane: Plane) -> void:
+	_curve(handle.transform.affine_inverse()*floor_plane if floor_plane.normal!=Vector3.ZERO else Plane())
+	handle.set_meta(&"flex_tip",tip_position())
+
+func _curve(floor_local := Plane()) -> void:
 	var point := START
 	var axis := Basis.IDENTITY
 	var steps := COUNT * _subdivisions
@@ -81,7 +90,21 @@ func _curve() -> void:
 		var curl := coil*7.36 + sin(coil*12.4)*.22 + coil*.32*sin(_clock*2.-t*3.)
 		var sway := (.12+.06*sin(_clock*3.+t*4.))*(1.-_unroll) + _bend*(t*t-.15)
 		var tangent := Vector3(sway,-sin(curl),-cos(curl)).normalized()
-		axis = Basis.looking_at(tangent,Vector3.RIGHT) * Basis(Vector3.BACK,-PI*.5)
+		# Bend the remaining links along the support plane. Include the
+		# ferrule in the last segment and preserve the actual link length.
+		if floor_local.normal != Vector3.ZERO:
+			var up := floor_local.normal
+			var span := STEP/_subdivisions + (.152 if i==steps-1 else 0.)
+			var gap := maxf(0.,floor_local.distance_to(point))
+			var down := -tangent.dot(up)
+			if down>0. and gap<down*(span+.16):
+				var along := tangent.slide(up)
+				if along.length_squared()<.0001:
+					along = (Vector3.UP if absf(up.y)<.8 else Vector3.FORWARD).slide(up)
+				var drop := minf(down,gap/(span+.16))
+				tangent = along.normalized()*sqrt(1.-drop*drop)-up*drop
+		var reference := Vector3.RIGHT if absf(tangent.x)<.999 else Vector3.UP
+		axis = Basis.looking_at(tangent,reference) * Basis(Vector3.BACK,-PI*.5)
 		var width := lerpf(1.,_tip_scale,t)
 		multimesh.set_instance_transform(i,Transform3D(axis * Basis.from_scale(Vector3(width,width,1)),point))
 		point += tangent*(STEP/_subdivisions)
