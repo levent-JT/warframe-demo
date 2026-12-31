@@ -72,7 +72,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 30 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 191 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 192 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
@@ -89,7 +89,7 @@ wargame/
       │               armor_foundry, fabric_motion, panel_solver, cloth_topology, xpbd_cloth, garment_obstacles,
       │               arena_rival, target_bot, damage_popup_pool)
       │  ├─ cloth/   (cloth_collision, xpbd_constraints, cloth_frame_transport, secondary_chain_solver)
-      │  ├─ rig/     (runner_facing, standing_pivot, locomotion_capture, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, ground_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, rotation_release, runner_lower_body, runner_showcase)
+      │  ├─ rig/     (runner_facing, standing_pivot, locomotion_capture, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, ground_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, slide_spin_pose, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
       ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator, weapon_handling, melee_motion,
@@ -131,6 +131,7 @@ wargame/
 - 外观在 `AvatarLayout.MODEL_FIT`（出战与展示棚）及 `CharacterRegistry.model_scale`（训练靶的独立源模型）等比校准。射击判定禁止读取网格包围盒或显示缩放。XPBD 保持 240 Hz，开放布片受压时最多做 6 轮应变修正，满足约束时提前退出。
 - `WeaponSpecs.STATS` 汇合 15 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（`long_dagger`、`katana`、`greatsword`、`spear`、`whip`）二选一**：带近战副武器时按 `E` 攻击，竞技场可用 `2`/滚轮切出；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 13 把枪与 5 把近战的原厂模型均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
 - `WeaponSpecs.MELEE_ORDER` 控制副武器的近战顺序。新增四把近战的 `hit_phase` 同步伤害与动作，`hit_dot` 区分突刺和横扫，旋风斩与下砸使用径向判定。首段/二段/三段伤害与基础距离分别为武士刀 65/75/105（3.85 m）、重剑 105/120/165（4.4 m）、长枪 75/80/120（5.25 m）、鞭子 45/55/80（6 m）。`melee_motion.gd` 共用挥击曲线和握点，`support_z` 指定双手持械时的辅助手位置。`flexible_whip.gd` 用独立 MultiMesh 实例驱动 鞭身和鞭尖（原厂和夜棘 32 段，编皮长鞭 96 段，鞭身总长 2.208 m），仅影响外观。
+- `characters/rig/slide_spin_pose.gd` 按角色保存旋风斩角度、角速度和收腿、蓄力、伸展、随挥的权重。连续 `MELEE_SPIN` 可在没有空闲帧的情况下重置战斗计时，表现层识别进度回绕并继承转速，取消时独立回正。旋转基准跟随滑铲方向，双手握持与横扫轨迹按 `anim_style` 分派。第一人称 `melee_motion.gd` 按武器命中相位驱动横扫，连按或中断从上一帧握姿过渡。地面滑铲以当前鞋底轮廓校正后脚接触，前脚保留收腿空间。所有过渡均不阻塞输入，伤害和打断窗口由原战斗逻辑控制。
 - `WeaponSkins.INITIAL_SKINS` 让首次配装优先选用写实款，已保存的皮肤 ID（含 `default`）保持不变。`katana/kuro`、`greatsword/montante`、`spear/ash`、`whip/rawhide` 共用 `melee_forge.gd` 和 `melee_forge.gdshader`。模型的顶点色 A 通道区分金属、木材、编皮、皮革和丝绳，`fx` 的刀光颜色 A 通道调节挥动残影的透明度。四款东方幻想皮肤见 `project/skins/weapons/{katana/red_moon,greatsword/frost,spear/jade,whip/thorn}`。共用 `melee_ornament.gd` 与 `melee_enamel.gdshader`，形状及刀光配色由各自目录定义。
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
@@ -149,7 +150,7 @@ wargame/
 - `mount_optic` 为原生 GLB 加装现有瞄具。`optic_mount.gd` 负责桥座和高倍镜。1× 仅世界模型合入外壳，第一人称沿用独立视差镜片。`WeaponAnimator.set_skin_model()` 切换活动件，`FirstPersonGrip` 跟随枪机或拉柄外端。栓动枪的旋转与后拉使用已有射击周期。切回原厂时还原初始节点引用，皮肤不参与射击结算。
 - 战弓由 `BowChargeController.draw_fraction()` 提供蓄力比例。`BowGeometry.draw_mesh()` 分开缓存第一人称、第三人称及远景网格，每个实例独立驱动 `StringDraw`，箭尾行程 0.155 m。`RunnerRig.render_grip` 与弓弦按同一帧插值，`bow_hold` 使拉弓中的子弹跳与二段跳保持双手持弓，`bow_transfer` 控制空手支撑、翻滚及落地时的换手。单手撑地期间弓弦暂时放松，独立于逻辑蓄力计时。缺少该形态键的外观保留原始握点。翻滚中断蓄力后，持续按住开火不会再次拉弓，松开也不会误射，重新按下才可蓄力。
 - `runner_rig.gd` 协调躯干、3P 自由奔跑面向与贴墙修正，依次求解下肢、持枪、翻滚接地，再发布骨架并修正脚掌和支撑手。`rig/` 中的静态方法不持有角色引用。每个角色独立持有 IK 铰链历史和姿态缓冲。第三人称地面奔跑与全套 Warframe Parkour 2.0 动作逐帧重做：
-  - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，自由跑动松键后沿原方向减速，经过低速区时保留 90 ms 朝向。停稳后朝向与相机相差超过 0.20 rad 时维持原朝向，直到相机转回或重新移动。开镜、射击与近战立即切换到相机朝向目标。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、蹬地保留屈膝余量（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 双手低持 Jog → 按枪型冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8741 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
+  - **地面奔跑与 3P 自由面向**：`rig/runner_facing.gd` 用临界阻尼跟随移动方向，自由跑动松键后沿原方向减速，经过低速区时保留 90 ms 朝向。停稳后朝向与相机相差超过 0.20 rad 时维持原朝向，直到相机转回或重新移动。开镜、射击与定向近战立即切换到相机朝向目标。滑铲或空滑中单独触发旋风斩时仍沿滑行方向转身。`parkour_pose.gd` 从角色实际转角计算骨盆惯性和肩颈转动。跨物理帧换枪只更新手掌握点，保持已有身体姿态与步相。`ground_stride.gd` 采用真实运动学步频（`~1.63 Hz` 跑 / `~1.93 Hz` 冲刺）、蹬地保留屈膝余量（`runner_ik.gd` `soften=0.016`）、生物力学正向 Trendelenburg 骨盆侧倾与 180° 反相肩盆平衡、两段摆动弧（高位后撩折腿 → 抬膝前驱动 → 主动回抓着地）、无死区 `Idle → 双手低持 Jog → 按枪型冲刺 Sprint` 连续过渡、起跑前倾/急停后仰惯性与贴地防滑蹲走（`flight=0`）；`playable_avatar.gd` 实装解析 2-Bone 腿部 IK（全 9 角色骨长误差 `0.000 mm`）；`verify_stride.gd` 6 帧率全绿（`reach 0.8741 m`、`steady slip 0.00000 m/frame`、`0` 失败）。
   - 第三人称持枪跑动由 `rig/ground_weapon_pose.gd` 按步相、握把到枪口的长度和 `WeaponSpecs` 能力标志生成。小跑与冲刺共用后握点插值，重口径枪在地面冲刺时保留前手支撑。弓由原有的弓弦与换手逻辑处理。`ground_stride.gd` 从同一个步相计算 `arm_pump` 和相差四分之一周期的 `arm_lead`。`runner_pose_solver.gd` 共用小跑、冲刺和举枪三档权重，按对侧抬膝时序驱动胸廓反转和肩线侧倾。`ground_weapon_pose.gd` 从当前肩点按上臂和前臂骨长构造自由手目标，`runner_weapon_pose.gd` 用同一上臂方向引导肘部 IK，`runner_rig.gd` 让松手和手指收拢权重与骨骼按相同时间插值。`playable_avatar.gd` 在换算角色骨长后将肘部弯曲方向重新投影到垂直于肩腕连线的平面，避免小角度旋转舍入引入骨长误差。复测需覆盖小跑加速、双手托枪冲刺、松手回握、开火、急转开镜与跨枪型切换。
   - 正向跑步共用 `ground_stride.gd` 的 `forward_run` 权重，由局部前进方向、腾空步态和移动权重计算。`_edge_lift()` 平顺衔接离地和触地，`rig/runner_lower_body.gd` 把屈膝方向从骨盆转向角色前方，近战和特殊动作按权重退出。验收时先看刻晴在 6.2 和 9.6 m/s 下的侧面蹬地与背面膝盖外摆，再跑 `verify_stride.gd`、`verify_support.gd -- --outfit` 和 `verify_motion.gd -- --hero=keqing --detail --turn --switch`。
   - `ground_stride.gd` 按新行进方向在双脚上的投影选择起步支撑脚，用实际位移和完整转角修正落脚点。变向时按速度差缩短步幅，触地前逐步补偿滑移，离地后恢复摆腿。`_finish_step()` 依据两脚前后位置和高度决定收步，重新加速时在约 48 ms 内释放收步修正，不改变移动或打断时钟。`rig/standing_pivot.gd` 单独处理站立转身时的脚掌旋转、抬脚与重心偏移。`_forward_load` 平滑调节骨盆高度和摆臂相位。`parkour_pose.gd` 以实际速度衔接松键减速和短暂转向，`rig/runner_facing.gd` 在自由跑动时根据身体与移动方向的夹角提前转头。复测需覆盖不同步相松键、急停后反向输入及冲刺中转 90° 后开镜。
@@ -265,7 +266,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、30 个 `.gdshader` + 11 个 `.gdshaderinc`、191 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、30 个 `.gdshader` + 11 个 `.gdshaderinc`、192 个运行时 GDScript。
 
 ---
 

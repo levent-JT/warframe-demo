@@ -282,7 +282,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	var blend := 1.0-exp(-22.0*dt)
 	var dir_s := -1.0 if p.combat in ["MELEE_2", "MELEE_AIR_2"] else 1.0
 	swing = lerpf(swing, slash * dir_s, blend)
-	spin = _motion.spin_angle
+	spin = _motion.sweep.yaw
 	slam = lerpf(slam, float(p.combat == "MELEE_SLAM_DIVE"), blend)
 	compression = clampf(_motion.landing.x,0.0,0.157)*(1.0-dive)*(1.0-air)
 	# Sample the same visual clock as the camera, before either interpolates.
@@ -366,6 +366,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 	if costume:
 		var supported := ground_contact.supported and not preview
 		costume.turn_load = turn_load if supported else Vector2.ZERO
+		costume.slide_load = smoothstep(.55,.96,dive)*(1.-maxf(_launch,roll)) if supported else 0.
 		costume.floor_up = basis.inverse()*ground_contact.floor_plane.normal if supported else Vector3.UP
 		costume.ground = clampf(-ground_contact.floor_plane.distance_to(global_position),-0.84,0.1) if supported else (0.0 if preview else -0.84)
 		# Feed live Mondstadt outdoor wind (or gentle studio breath / Aim Glide zero-G updraft!) into cloth solver

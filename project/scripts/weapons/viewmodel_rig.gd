@@ -286,7 +286,7 @@ func update_rig(player: PlayerController, dt: float) -> void:
 	for beam: MeshInstance3D in _laser_beams:
 		beam.visible = show_laser
 
-	_animator.step_katana(player, _spring, _vfx)
+	_animator.step_katana(player, _spring, _vfx, dt)
 	if _flex and blade_root.visible:
 		_flex.update_motion(player,dt)
 

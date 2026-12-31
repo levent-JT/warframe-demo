@@ -4,6 +4,41 @@ extends RefCounted
 # cameras share a contact phase, with separate framing for the viewmodel.
 const STRIKES := ["MELEE_1","MELEE_2","MELEE_3","MELEE_AIR","MELEE_AIR_2"]
 
+var _last_phase := -1.
+var _handoff := Transform3D.IDENTITY
+var _age := 1.
+
+func reset_view() -> void:
+	_last_phase = -1.
+	_age = 1.
+
+func view_spin(spec: Dictionary, idle: Transform3D, t: float, contact: float) -> Transform3D:
+	var draw := smoothstep(0.,contact*.56,t)
+	var cut := smoothstep(contact*.46,contact*1.54,t)
+	var arc := sin(PI*cut)
+	var across := 1.-2.*cut
+	var long_pole: bool = spec.anim_style == "thrust"
+	var x := .16+.235*across
+	var y := -.244+.063*arc-.035*cut
+	var z := -.397-.107*arc
+	var rot := Vector3(.19-.12*cut,-1.04*across,-1.15+.34*cut)
+	if long_pole:
+		x = .24+.118*across
+		z = -.305-.076*arc
+		rot = Vector3(.14,.19-.66*across,.27)
+	var target := Transform3D(Basis.from_euler(rot),Vector3(x,y,z))
+	return idle.interpolate_with(target,draw*(1.-smoothstep(contact*1.54,.985,t)))
+
+# Bridge rapid re-taps and early cancels from the last rendered hand pose.
+func view_handoff(last: Transform3D, next: Transform3D, phase: float, dt: float) -> Transform3D:
+	if _last_phase >= 0. and phase < _last_phase:
+		_handoff = last
+		_age = 0.
+	_last_phase = phase
+	_age = minf(1.,_age+dt)
+	if _age >= .059: return next
+	return _handoff.interpolate_with(next,smoothstep(0.,.059,_age))
+
 static func stance(style: String, pump: float, breath: float, preview: bool) -> Transform3D:
 	var grip := Vector3(.11,-.21,-.415)
 	var angles := Vector3(.51,-.65,-.52)
@@ -65,6 +100,31 @@ static func stroke(spec: Dictionary, kind: String, t: float, first := false) -> 
 
 static func strength(t: float) -> float:
 	return smoothstep(0.,.14,t)*(1.-smoothstep(.71,1.,t))
+
+# The blade stays close while loading, then travels around the outside of
+# the knee. Keep the long shaft between the two hands throughout the sweep.
+static func spin_grip(style: String, wind: float, extend: float, finish: float) -> Transform3D:
+	var hand := Vector3(.32,-.21,-.26)
+	var rot := Vector3(.15,-1.08,-1.33)
+	var travel := Vector3(.16,.045,-.10)
+	match style:
+		"draw_cut", "cleave":
+			hand = Vector3(.19,-.19,-.32)
+			travel = Vector3(.115,.04,-.136)
+			rot.y = -.86 if style == "draw_cut" else -.69
+		"thrust":
+			hand = Vector3(.29,-.225,-.115)
+			travel = Vector3(-.135,.087,-.081)
+			rot = Vector3(.16,.66,.46)
+		"lash":
+			rot = Vector3(.18,-1.21,-1.08)
+			travel = Vector3(.18,.07,-.085)
+	hand += travel*extend + Vector3(-.165,.01,-.018)*finish
+	hand += Vector3(.02,-.045,.055)*wind
+	rot.y += -.13*wind + (.38 if style=="thrust" else .68)*finish
+	rot.x += .12*wind-.09*finish
+	rot.z += .17*finish
+	return Transform3D(Basis.from_euler(rot),hand)
 
 static func view_hands(arms, frame: Transform3D, spec: Dictionary) -> void:
 	var curl := Basis(Vector3.RIGHT,-1.13)

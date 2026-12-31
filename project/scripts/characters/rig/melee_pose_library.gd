@@ -60,7 +60,29 @@ static func solve_blade(
 	var left_hand := shoulders + torso * Vector3(-0.26, -0.18 - breath * 0.01, -0.28 - 0.08 * pump)
 	var left_basis := torso * Basis.from_euler(Vector3(0.42, 0.35, -0.35))
 
-	if spec.has("hit_phase") and (preview or mk == "NONE" or mk in Motion.STRIKES):
+	if mk == "MELEE_SPIN" and not preview:
+		var ready := Transform3D(b_rot,b_pos)
+		if spec.has("hit_phase"):
+			ready = Transform3D(torso,shoulders)*Motion.stance(spec.anim_style,pump,breath,false)
+		var sweep := m.sweep
+		var pose := Motion.spin_grip(spec.anim_style,sweep.load_weight,sweep.reach,sweep.follow)
+		var blend := mw*sweep.strength
+		var target := Transform3D(torso,shoulders)*pose
+		# Keep the cutting plane near horizontal even as the shoulder dips.
+		var forward := -target.basis.z
+		var level := forward.slide(Vector3.UP)
+		if level.length_squared()>.01:
+			var tilt := .075*sweep.load_weight-.036*sweep.follow
+			var to := (level.normalized()+Vector3.UP*tilt).normalized()
+			target.basis = Basis(Quaternion(forward.normalized(),to))*target.basis
+		target.origin.y += .09*sweep.tuck
+		var arc := ready.interpolate_with(target,blend)
+		b_pos = arc.origin
+		b_rot = arc.basis
+		var counter := Vector3(-.4,-.16,.05+.16*sweep.reach)
+		left_hand = left_hand.lerp(shoulders + torso*counter,blend)
+		left_basis = left_basis.slerp(torso*Basis.from_euler(Vector3(-.33,.46,-.53)),blend)
+	elif spec.has("hit_phase") and (preview or mk == "NONE" or mk in Motion.STRIKES):
 		var ready := Transform3D(torso,shoulders)*Motion.stance(spec.anim_style,pump,breath,preview)
 		if not preview and mk in Motion.STRIKES:
 			var cut := Transform3D(root,shoulders)*Motion.stroke(spec,mk,mp_m)
@@ -110,13 +132,6 @@ static func solve_blade(
 				b_rot = b_rot.slerp(tgt_r, act)
 				left_hand = left_hand.lerp(shoulders + root * Vector3(-0.42, -0.06, 0.28), act)
 				left_basis = left_basis.slerp(root * Basis.from_euler(Vector3(-0.55, 0.35, -0.22)), act)
-			"MELEE_SPIN":
-				var sp_p := shoulders + torso * Vector3(0.46, -0.24, -0.32)
-				var sp_r := torso * Basis.from_euler(Vector3(0.02, -0.78, -1.52))
-				b_pos = b_pos.lerp(sp_p, mw)
-				b_rot = b_rot.slerp(sp_r, mw)
-				left_hand = left_hand.lerp(shoulders + torso * Vector3(-0.20, -0.14, -0.26), mw)
-				left_basis = left_basis.slerp(torso * Basis.from_euler(Vector3(0.48, 0.52, -0.45)), mw)
 			"MELEE_WALL":
 				var wa_p := shoulders + root * Vector3(0.08, -0.06, -0.66)
 				var wa_r := root * Basis.from_euler(Vector3(m.wall_attack_pitch * 0.45, -0.08, -0.12))
@@ -203,9 +218,9 @@ static func solve_gun_butt(
 			gb_hand = gb_hand.lerp(p_coil, coil_t).lerp(p_end, thrust_t)
 			gb_rot = root * Basis.from_euler(Vector3(0.10, 1.28, -0.22))
 		"MELEE_SPIN":
-			gb_hand = shoulders + torso * Vector3(0.36, -0.16, -0.28)
-			gb_rot = torso * Basis.from_euler(Vector3(0.04, -0.95, 0.26))
-			gb_w = butt_w
+			gb_hand = shoulders + torso * Vector3(.29-.22*m.sweep.follow,-.16,-.27-.12*m.sweep.reach)
+			gb_rot = torso * Basis.from_euler(Vector3(.09,-.95+.87*m.sweep.follow,.26))
+			gb_w = butt_w * m.sweep.strength
 		"MELEE_WALL":
 			gb_hand = shoulders + root * Vector3(0.10, -0.04, -0.48)
 			gb_rot = root * Basis.from_euler(Vector3(m.wall_attack_pitch * 0.42, 1.18, -0.25))

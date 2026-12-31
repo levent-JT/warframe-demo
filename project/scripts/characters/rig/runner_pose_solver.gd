@@ -137,6 +137,11 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var launch_blend := 1.0 - smoothstep(0.065, 0.16, m.launch_time)
 	var low_pose := Vector3(0.045, 0.36, 0.03)
 	pivot = pivot.lerp(low_pose, sink * (1.0 - air * (1.0 - launch_blend)))
+	var sweep := m.sweep
+	var pivot_turn := dive * (1.-air) * (1.-dodge_w) * (1.-_launch)
+	# Unload the extended heel, rotate over the folded leg, sit back into the slide.
+	pivot += root * Vector3(.038,.082,.016) * sweep.tuck * pivot_turn
+	pivot.y -= .024*sweep.load_weight*pivot_turn
 	pivot = pivot.lerp(Vector3(0.0, 0.64 + air * 0.24, 0.0), _tuck)
 	if _side_roll > 0.001:
 		pivot = pivot.lerp(Vector3(0.0, 0.72 + 0.16 * sin(PI * roll) + air * 0.14, 0.0), _side_roll)
@@ -200,6 +205,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
 	var hip_yaw := 0.025 * shift + m.drift + stride_sys.twist + 0.58 * dive + 0.28 * m.kick.x * air + leap * 0.43 + reach * 0.26 + 0.28 * hl_w + 0.30 * slam_rec_w
 	hip_yaw += turn.x + cut.y
+	hip_yaw -= (.32*sweep.tuck + .13*sweep.follow)*pivot_turn
 	var hip_pitch := -0.13 * duck - 0.28 * _tuck + 0.34 * bf_arch - 0.38 * m.flip_tuck - 0.26 * hl_w - 0.28 * slam_rec_w + pelvis_run_lean + stride_sys.stride_pitch * support
 	if slam_dive_w > 0.001:
 		hip_pitch = lerpf(hip_pitch, lerpf(-0.34, 0.18, m.slam_windup), slam_dive_w)
@@ -254,6 +260,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	# through the entire opposite hip arc, especially with a shouldered rifle.
 	var counter_rot := 0.42 * ready_w + 0.52 * jog_free + 0.63 * sprint_free
 	nod += turn.z - 0.78 * cut.x
+	nod -= (.115*sweep.load_weight + .15*sweep.tuck)*brace
 	var chest_swing := lerpf(counter_rot * stride_sys.drive,
 			0.159 * stride_sys.arm_pump + 0.028 * stride_sys.arm_lead, sprint_turn)
 	var twist := base_twist - chest_swing + turn.y + 0.14 * gait * ready_w * (1.0 - ads)
@@ -276,6 +283,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)
 	bank *= 1.0 - 0.58 * sighted
+	bank -= (.24*sweep.reach + .065*sweep.follow)*brace
 
 	var look := pitch * (1.0 - _launch) * (1.0 - dodge_w) * (1.0 - m.relaxed.x * 0.57)
 	var torso := root * Basis.from_euler(Vector3(nod + look * 0.34 + _breath * 0.011, twist, bank))
@@ -285,7 +293,9 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var cross_turn := 1.32 if costume and costume.profile.small else 0.92
 	var open_angle := -0.69 * n.z - cross_turn * maxf(0.0, -n.x)
 	torso = torso.slerp(root * Basis.from_euler(Vector3(pitch * 0.30, open_angle, 0.18 * n.x)), latch * brace)
-	var unwind := Basis(Vector3.UP, m.chest_spin - m.spin_angle)
+	# Hips initiate the turn, then the chest catches up through contact.
+	var lead := -.16*sweep.load_weight + .31*sweep.reach + .24*sweep.follow
+	var unwind := Basis(Vector3.UP, lead*brace)
 	torso = unwind * torso
 
 	var waist := hips.slerp(torso, 0.44 + 0.26 * _tuck + 0.16 * m.flip_tuck)
@@ -302,6 +312,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var heading: float = -0.04 + float(rig._facing.head_gaze_yaw) * (1.0 - dodge_w) * (1.0 - _launch) - 0.16 * stride_sys.drive * support * (1.0 - ads * 0.80) + m.gaze.x * loose * (1.0 - ads) - 0.18 * _tuck
 	var tilt := -lean * 0.36 + 0.26 * stride_sys.bank * support * (1.0 - ads * 0.75) - ads * 0.12 - 0.24 * _tuck
 	var head_angles := Vector3(head_pitch, heading, tilt)
+	head_angles.y += (.17*sweep.load_weight-.23*sweep.follow)*brace
+	head_angles.x -= .075*sweep.tuck*brace
 	if rig.preview:
 		head_angles = Showcase.head_angles(costume, rig.clock, shift, _breath, rig._bow, stance, heading, tilt)
 	var head := unwind * root * Basis.from_euler(head_angles)

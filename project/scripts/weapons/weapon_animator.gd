@@ -11,6 +11,7 @@ extends RefCounted
 
 const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const Motion = preload("res://scripts/weapons/melee_motion.gd")
+var _motion := Motion.new()
 var melee_hand: Node3D
 const Grip = preload("res://scripts/weapons/first_person_grip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
@@ -106,6 +107,7 @@ func reset_visual_state() -> void:
 	_blade_root.visible = false
 
 func on_swap() -> void:
+	_motion.reset_view()
 	for parts: Dictionary in _parts.values():
 		if parts.has("last_reload"):
 			parts.last_reload = -1.0
@@ -155,7 +157,7 @@ func step_firearm(
 	return active_gun
 
 
-func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: ViewmodelVfx) -> void:
+func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: ViewmodelVfx, dt := 1./120.) -> void:
 	_blade_root.visible = spring.swap_blend > 0.04
 	var mspec: Dictionary = WeaponSpecs.get_melee_stats(player.selected_melee)
 	var idle_pos: Vector3 = mspec.get("vm_idle_pos", WeaponSpecs.KATANA_SPEC["idle_pos"]) as Vector3
@@ -172,7 +174,14 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 	var glow_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "slash_color", mspec.get("slash_color", Color(0.14, 0.88, 1.0)) as Color)
 	var heavy_col: Color = WeaponSpecs.get_skin_fx_color(player.selected_melee, "heavy_color", mspec.get("heavy_color", Color(0.98, 0.76, 0.12)) as Color)
 
-	if styled and player.combat in Motion.STRIKES:
+	var spin_phase := -1.
+	if player.combat == "MELEE_SPIN" and player.active_weapon == "blade":
+		spin_phase = clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
+		var contact := float(mspec.get("hit_phase",.22))
+		var progress := smoothstep(.46*contact,1.54*contact,spin_phase)
+		frame = _motion.view_spin(mspec,frame,spin_phase,contact)
+		vfx.show_slash(heavy_col,sin(PI*progress),progress,Vector3(.32,0.,-.08),1.)
+	elif styled and player.combat in Motion.STRIKES:
 		var t := clampf(player.combat_timer/maxf(.01,player.combat_duration),0.,1.)
 		frame = frame.interpolate_with(Motion.stroke(mspec,player.combat,t,true),Motion.strength(t))
 		var progress := clampf((t-mspec.hit_phase+.2)/.4,0.,1.)
@@ -202,11 +211,6 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 				brot = Vector3(lerpf(0.68, -0.45, swing), lerpf(-0.35, 0.42, swing), 0.38)
 				glow_col = heavy_col
 				vfx.show_slash(glow_col, arc_alpha * 1.15, slash_prog, Vector3(0.22, 0.0, 0.85), 1.0)
-			"MELEE_SPIN":
-				bx = lerpf(0.50, -0.50, swing); by = -0.14; bz = -0.44 - sin(swing * PI) * 0.16
-				brot = Vector3(-0.05, lerpf(-1.48, 1.98, swing), 1.55)
-				glow_col = heavy_col
-				vfx.show_slash(glow_col, arc_alpha * 1.25, slash_prog, Vector3(0.36, 0.0, 0.0), 1.0)
 			"MELEE_AIR":
 				bx = lerpf(0.34, -0.32, swing); by = lerpf(0.10, -0.18, swing); bz = -0.46 - sin(swing * PI) * 0.18
 				brot = Vector3(-0.30, lerpf(-0.88, 1.28, swing), 0.96)
@@ -238,8 +242,9 @@ func step_katana(player: PlayerController, spring: ViewmodelRecoilSpring, vfx: V
 			_katana_edge_mat.emission = glow_col
 			_katana_edge_mat.emission_energy_multiplier = edge_glow * 2.4
 
-	if not styled or player.combat not in Motion.STRIKES:
+	if spin_phase < 0. and (not styled or player.combat not in Motion.STRIKES):
 		frame = Transform3D(Basis.from_euler(brot),Vector3(bx,by,bz))
+	frame = _motion.view_handoff(_blade_root.transform,frame,spin_phase,dt)
 	_blade_root.transform = frame
 	var use_arms := styled and _arms != null and spring.swap_blend >= .5
 	if melee_hand:

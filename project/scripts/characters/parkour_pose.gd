@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SlideSpin = preload("res://scripts/characters/rig/slide_spin_pose.gd")
 const RotationRelease = preload("res://scripts/characters/rig/rotation_release.gd")
 
 # Continuous pose controls on the physics clock. An impulse owns a short
@@ -98,13 +99,7 @@ var _heading := 0.0
 var _prev_v := Vector3.ZERO
 var _was_air := false
 var _can_double := true
-var spin_angle := 0.0
-var chest_spin := 0.0
-var _spinning := false
-var _spin_rate := 0.0
-var _release_from := 0.0
-var _release_end := 0.0
-var _release_age := 1.0
+var sweep := SlideSpin.new()
 var _last_roll := 0.0
 var _launch_pending := false
 var _launch_dir := Vector3.ZERO
@@ -241,31 +236,10 @@ func _wall_pose(p: PlayerController,frame: Basis,dt: float,airborne: bool) -> vo
 	wall_climb = _climb.x
 	wall_step = _step.x
 
-func _release_angle(duration: float) -> float:
-	var t := minf(_release_age/duration,1.0)
-	return lerpf(_release_from,_release_end,smoothstep(0.0,1.0,t)) + _spin_rate*duration*t*(1.0-t)*(1.0-t)
-
 func _advance_spin(p: PlayerController, dt: float) -> void:
-	if p.combat == "MELEE_SPIN":
-		var duration := maxf(p.combat_duration,0.01)
-		var t := clampf(p.combat_timer/duration,0.0,1.0)
-		spin_angle = TAU*smoothstep(0.0,1.0,t)
-		chest_spin = spin_angle
-		_spin_rate = TAU*6.0*t*(1.0-t)/duration
-		_spinning = true
-		return
-	if _spinning:
-		_spinning = false
-		_release_age = 0.0
-		_release_from = spin_angle
-		_release_end = TAU if spin_angle+_spin_rate*0.026 > PI else 0.0
-	_release_age += dt
-	if _release_age < 0.128:
-		spin_angle = _release_angle(0.128)
-		chest_spin = _release_angle(0.092)
-	else:
-		spin_angle = 0.0
-		chest_spin = 0.0
+	var active := p.combat == "MELEE_SPIN"
+	var hit := float(WeaponSpecs.get_melee_stats(p.selected_melee).get("hit_phase",.22)) if active else .22
+	sweep.advance(active,p.combat_timer,maxf(p.combat_duration,.01),hit,dt)
 
 func _advance_flip(p: PlayerController, frame: Basis, dt: float, airborne: bool, jumping: bool, rolling: bool) -> void:
 	if jumping:

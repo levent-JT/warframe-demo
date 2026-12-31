@@ -28,6 +28,9 @@ func reset() -> void:
 func sample_player(p: PlayerController, firing_timer: float, sampled: bool, dt: float) -> void:
 	var flat_vel := Vector3(p.velocity.x, 0.0, p.velocity.z)
 	var flat_spd := flat_vel.length()
+	# A radial sweep has no aim axis. Keep its base on the slide heading
+	# instead of adding a second turn toward the camera on sideways slides.
+	var sweeping := p.combat == "MELEE_SPIN" and p.locomotion in ["SLIDE","AIR_SLIDE"]
 	var combat_locked := (
 		p.input_buf.is_aim_held()
 		or p.cam_rig.wants_ads(p.input_buf.is_aim_held())
@@ -36,7 +39,7 @@ func sample_player(p: PlayerController, firing_timer: float, sampled: bool, dt: 
 		or p.input_buf.is_fire_held()
 		or p.recoil_kick > 0.025
 		or p.reload_timer > 0.0
-		or p.combat != "NONE"
+		or (p.combat != "NONE" and not sweeping)
 		or p.locomotion in ["AIM_GLIDE", "WALL_LATCH", "WALL_HOP", "BULLET_JUMP", "MANTLE", "HARD_LAND"]
 		or (p.locomotion == "ROLL" and p.roll_kind in ["BACKFLIP", "SIDE_L", "SIDE_R"])
 	)

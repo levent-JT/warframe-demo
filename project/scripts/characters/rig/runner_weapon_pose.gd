@@ -351,6 +351,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			# Ground Slide off-hand balance sweep (when not ADS/reloading/gun-butt melee)
 			var slide_arm_w := (0.0 if bow else dive) * (1.0 - air) * (1.0 - ads) * (1.0 - reload) * (1.0 - dodge_w) * (1.0 - _launch) * (1.0 - butt_w)
 			if slide_arm_w > 0.001 and not two_handed:
+				slide_arm_w *= 1.-m.sweep.reach
 				var sl_hand := shoulders + root * Vector3(-0.36, -0.32, 0.22)
 				hand = hand.lerp(sl_hand, slide_arm_w)
 				wrist_basis = wrist_basis.slerp(root * Basis.from_euler(Vector3(-0.55, 0.35, -0.28)), slide_arm_w)

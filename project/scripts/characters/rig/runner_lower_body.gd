@@ -56,6 +56,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 	var hl_w := m.hard_land.x * (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - slam_rec_w)
 	var ready := maxf(m.anticipation,m.recovery)
 	var slide_reach := dive*(1.22-0.22*dive)
+	var draw_in := m.sweep.tuck * (1.-dodge_w) * (1.-_launch)
 	# The torso rolls first. Release the feet into the corkscrew over the
 	# next fraction of a stride, yielding immediately to a new tuck.
 	var trail_delay := smoothstep(0.0, 0.075, _launch) * (1.0 - smoothstep(0.020, 0.136, m.launch_time))
@@ -73,6 +74,8 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		# Keep the trailing ankle under the hip. Farther back, the knee
 		# sweeps below the floor while the planted foot hands off to a run.
 		var slide_ankle := Vector3(-0.145, 0.105, -0.78) if i == 0 else Vector3(0.245, 0.118, 0.085)
+		var folded := Vector3(-.248,.152,-.569) if i == 0 else Vector3(.175,.122,.129)
+		slide_ankle = slide_ankle.lerp(folded,draw_in)
 		ankle = ankle.lerp(slide_ankle, slide_reach)
 		# Warframe 3-point Superhero Hard Landing: wide planted Right lead leg + dropped Left kneeling leg!
 		if hl_w > 0.001:
@@ -98,6 +101,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 			trail = trail.lerp(_glide_ankle(rig, i, s, lead), lift)
 		# Flying Kick (Air Slide / Glide-Slide): lead leg drives forward high, trailing leg tucks tight beneath hip!
 		var kick_ankle := Vector3(-0.12, -0.14, -0.78) if i == 0 else Vector3(0.22, -0.34, 0.08)
+		kick_ankle = kick_ankle.lerp(Vector3(-.21,-.34,-.42) if i==0 else Vector3(.18,-.43,.18),draw_in)
 		trail = trail.lerp(kick_ankle, m.kick.x)
 		# Bullet Jump Helical Torpedo: 1 leg tucked tight to spin axis, 1 leg extended arrow-straight backward!
 		var streamlined := Vector3(s*0.13, -0.34, -0.26) if lead > 0 else Vector3(s*0.10, -0.82, 0.14)
@@ -167,6 +171,7 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		var pole := Vector3(s*(knee_splay+duck*0.22),0,-1)
 		# Slide knee poles: lead leg (left) points forward-up; trailing leg (right) points forward-outward-down near floor!
 		var slide_pole := Vector3(-0.18, 0.55, -0.82) if i == 0 else Vector3(0.55, -0.32, -0.76)
+		slide_pole = slide_pole.lerp(Vector3(-.5,.31,-.86) if i==0 else Vector3(.37,-.21,-.94),draw_in)
 		pole = pole.lerp(slide_pole, dive)
 		if hl_w > 0.001 or slam_rec_w > 0.001:
 			var kneel_w := maxf(hl_w, slam_rec_w)
@@ -179,6 +184,8 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		knee = knee.lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var slide_sole := Basis.from_euler(Vector3(0.52, 0.24, 0.0)) if i == 0 else Basis.from_euler(Vector3(-0.78, -0.45, 0.0))
+		if draw_in > 0.:
+			slide_sole = slide_sole.slerp(Basis.from_euler(Vector3(-.18,.36,.14) if i==0 else Vector3(-1.03,-.22,0)),draw_in)
 		var sole := _stride.soles[i].slerp(slide_sole, dive)
 		if hl_w > 0.001 or slam_rec_w > 0.001:
 			var kneel_w := maxf(hl_w, slam_rec_w)

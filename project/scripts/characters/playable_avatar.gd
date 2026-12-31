@@ -39,6 +39,7 @@ var _trigger_age := 1.
 var _trigger_pressure := 0.
 var ground := 0.0
 var turn_load := Vector2.ZERO
+var slide_load := 0.
 var floor_up := Vector3.UP
 var _soles: Array[PackedVector3Array] = []
 var _crown := PackedVector3Array()
@@ -99,16 +100,22 @@ func _joint(i: int,point: Vector3) -> void:
 	skin_pose[i] = Transform3D(basis_map,point-basis_map*profile.pivots[i])
 
 func _shoe_lift(side: int,axis: Basis,foot: Vector3) -> Vector3:
-	if side >= _soles.size() or floor_up.dot(foot)>ground+.235: return Vector3.ZERO
+	if side >= _soles.size(): return Vector3.ZERO
+	var trailing := side == 1 and slide_load > 0.
+	# A pointed boot can still reach the floor with a high ankle during a slide.
+	if floor_up.dot(foot)>ground+.235 and not trailing: return Vector3.ZERO
 	var i := 5+side*6
 	var up := (axis*profile.rest_axis[i]).transposed()*floor_up*profile.scale
 	var offset := ground+.0013-floor_up.dot(foot)+up.dot(profile.pivots[i])
 	var depth := -INF
 	for point in _soles[side]:
 		depth = maxf(depth,offset-up.dot(point))
-	# A banked boot can hover above the plane after retargeting. Close
-	# only the last centimetre under load and release before the swing.
+	# A slide pivots on the trailing toe. Fit its own boot profile before
+	# the leg solve, leaving the leading heel free to lift through the turn.
 	if depth < 0.0:
+		if trailing and depth > -.16:
+			var contact := slide_load*(1.-smoothstep(.104,.16,-depth))
+			return floor_up*depth*contact
 		if turn_load[side] <= 0.0 or depth <= -0.035:
 			return Vector3.ZERO
 		depth = maxf(depth, -0.012) * turn_load[side] * (1.0 - smoothstep(0.014, 0.035, -depth))
@@ -323,6 +330,7 @@ func _align(i: int,a: Vector3,b: Vector3) -> void:
 
 func reset_motion() -> void:
 	cloth.reset()
+	slide_load = 0.
 	obstacles.reset()
 	_shader_driver.reset()
 	focus_target = 0.

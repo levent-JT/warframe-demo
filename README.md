@@ -169,6 +169,7 @@ HUD 始终保持窗口原生分辨率，第三人称自动停用独立武器视�
 - **跑酷动作**：地面与空中子弹跳做 360° 螺旋转体，二段跳做抱膝前空翻。支持跪滑、空中飞踢、斜肩前滚、后空翻、侧翻、空中瞄准滑翔、蹬墙跳、撑台翻越和三点跪姿重落地。
 - **动作衔接**：子弹跳时躯干先沿飞行方向转动，双腿和持枪手随后收拢。二段跳接同向翻滚会错开两次转身的速度峰值。前滚接滑铲时，重心从肩背移向髋部，双腿顺势落地，贴墙转角时手脚先落位，肩背跟着转向。高速转体时发束和衣摆随头部、胸背和髋部分别运动，披风触地后沿地面滑动。黄泉和雷电将军的袖口随前臂转动，袖尾独立摆动。胡桃翻滚时帽带会随地面弯折。
 - **近战打断**：连斩换招、枪托连击、砸地接翻滚和收刀切枪都会从上一帧的握姿继续。换弹中途切枪时，手肘逐渐让开弹匣。按键和移动取消窗口保持不变。
+- **滑铲旋风斩**　进入滑铲后按 `E`，角色会收起前腿、转髋横扫，再回到滑行姿势。侧滑、倒滑时沿滑行方向起转。连击窗口内再按 `E` 会顺着上一圈的转势接招，也可接翻滚或子弹跳。第一人称只表现手臂和武器横扫，镜头保持朝前。
 - **近战外观**　进入「配装 → 副武器」选择武器，再点「副武器皮肤」切换。武士刀、重剑、长枪和鞭子首次选择时默认使用黑绳打刀、双手大剑、白蜡木翼枪和编皮长鞭。写实款采用钢刃、木纹、缠皮和低亮度挥动残影。东方幻想和原厂造型仍可选，已保存的皮肤保持不变。皮肤改变模型、材质和刀光，命中距离与伤害保持一致。训练场用 `E` 发动近战，数字键和滚轮继续用于试枪。
 
 战甲网格已随项目提供：近景 `runner.res`（72,666 面）、远景 `runner_far.res`（5,816 面，电脑对手 9 m 内切近景、超过 12 m 切远景）。内衬基于 [MakeHuman Community hm08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) 的 `helper-tights`（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），外甲与程序化动作均为本项目独立制作。
@@ -239,7 +240,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 191 个 GDScript、30 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 192 个 GDScript、30 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 项目调试默认使用无头静音模式。检查实际渲染、布料接触和角色动作时，可直接打开 Godot 或 Vulkan 窗口。检查完成后关闭本次启动的窗口并清理临时文件。
 
