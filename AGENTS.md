@@ -72,11 +72,11 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 28 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 177 个运行时 GDScript，按职责组织为 7 个一级目录
+   └─ scripts/                         # 178 个运行时 GDScript，按职责组织为 7 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
-      │  └─ audio/   (audio_synth, tactical_sound_bank)
+      │  └─ audio/   (audio_synth, tactical_sound_bank, movement_audio)
       ├─ presentation/ (capture_director, showcase_camera_controller)
       ├─ player/     (player_controller, player_input_buffer, player_input_frame, action_cancel_policy,
       │               parkour_movement, maneuver_priority, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
@@ -132,6 +132,7 @@ wargame/
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、狙击枪 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
+- 脚步与机动声由 `core/audio/movement_audio.gd` 的 `MIX` 管理，`TacticalAudio.play_motion()` 接收动作、世界位置和音调。第一、第三人称和离线对手共用 `RunnerRig.play_step()` 读取 `GroundStride.landed` 与踝点，按物理帧采样，避免视角切换时重复。蹲走无脚步，慢步 / 跑步 / 冲刺上限 10 / 16 / 22 m。机动单次发声定位在触发点，滑铲和滑翔循环随角色移动并在打断后淡出。独立三维声源池与 `Movement` 总线限峰 −15 dBFS，切图由 `stop_world()` 停止。听距基于当前监听位置，不参与 AI 决策。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[暂未开放]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 12 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
 - `ArmorFoundry` 按需缓存最近使用的 8 个皮肤 GLB 场景，实例各自维护动画。`viewmodel_rig.gd` 与 `rig/runner_weapon_display.gd` 按皮肤描述对象复用模型，第三人称另检查远近档。`clear_caches()` 递增 `cache_revision`，下次应用时重建。
@@ -253,7 +254,7 @@ wargame/
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，可一键导出仅 `~299 MB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、177 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、28 个 `.gdshader` + 11 个 `.gdshaderinc`、178 个运行时 GDScript。
 
 ---
 

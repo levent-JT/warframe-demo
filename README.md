@@ -92,6 +92,17 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 
 枪声随距离逐渐减弱。以听者到枪口的距离计算，普通手枪和智慧手枪最远 45 米，微冲 50 米，沙鹰 55 米，步枪 68 米，狙击枪 80 米。多人齐射时会限制枪声峰值，靠近枪口或弹着点也不会额外放大。听距与伤害衰减、AI 索敌相互独立。
 
+**脚步与机动声**会随方位和距离变化。第一、第三人称都按脚掌落地的节奏播放，蹲走保持安静。离线对手会发出与实际跑动同步的脚步声。下表是声音传播的上限，接近边界时声音已很轻。
+
+| 动作 | 最大听距 |
+|---|---|
+| 慢步 / 跑步 / 冲刺 | 10 / 16 / 22 米 |
+| 跳跃 / 二段跳 / 子弹跳 | 12 / 18 / 32 米 |
+| 翻滚 / 空中滑铲 / 瞄准滑翔 | 16 / 14 / 10 米 |
+| 地面滑铲起手 / 持续滑行 | 20 / 16 米 |
+| 贴墙 / 翻越 / 蹬墙跳 | 8 / 10 / 16 米 |
+| 轻落地 / 重落地 | 12 / 26 米 |
+
 ## 武器
 
 旧武器库已全部删除并重做为 **12 把固定数值平衡武器（9 主武器 + 3 副武器）**（暂不提供霰弹枪与激光武器）：
@@ -197,7 +208,7 @@ project/
 ├─ shaders/                   角色、武器、场地与子弹跳特效
 └─ scripts/
    ├─ main.gd                 启动与场景协调
-   ├─ core/audio/             波形合成与战术音效库
+   ├─ core/audio/             波形合成、战术音效库和机动声传播
    ├─ presentation/           镜头预设与截图
    ├─ player/                 移动、输入、相机与战斗
    ├─ characters/             layouts/ 骨架、materials/ 材质、rig/ 姿态、cloth/ 布料
@@ -206,7 +217,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 177 个 GDScript、28 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 178 个 GDScript、28 个独立 `.gdshader` 和 11 个 `.gdshaderinc` 头文件（核心模块围绕未来 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 
 项目调试默认使用无头静音模式。检查实际渲染、布料接触和角色动作时，可直接打开 Godot 或 Vulkan 窗口。检查完成后关闭本次启动的窗口并清理临时文件。
 

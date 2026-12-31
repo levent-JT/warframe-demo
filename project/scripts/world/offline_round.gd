@@ -171,6 +171,7 @@ func _physics_process(dt: float) -> void:
 		bot.tick_shield(dt)
 		_ai.step_bot(bot, dt, seconds, fighters, player, world, player.audio, space, _alive, apply_player_damage)
 		bot.sample_pose(dt)
+		bot.rig.play_step(player.audio, bot.global_position, bot.motion)
 		if winner >= 0:
 			break
 

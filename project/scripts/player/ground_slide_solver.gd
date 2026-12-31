@@ -6,13 +6,11 @@ extends RefCounted
 
 var _slide_elapsed: float = 0.0
 var _slide_exhausted: bool = false
-var _step_accum: float = 0.0
 
 
 func reset() -> void:
 	_slide_elapsed = 0.0
 	_slide_exhausted = false
-	_step_accum = 0.0
 
 
 func clear_slide_exhaustion() -> void:
@@ -25,8 +23,6 @@ func tick(
 	config: ParkourConfig,
 	input_buf: PlayerInputBuffer,
 	maneuvers: ParkourManeuvers,
-	cam_rig: PlayerCameraRig,
-	audio: TacticalAudio,
 	wish_dir: Vector3,
 	crouch_held: bool,
 	aim_held: bool,
@@ -99,16 +95,6 @@ func tick(
 		next_loco = "RUN"
 
 	_ground_response(dt, body, config, wish_dir, target_speed, h_speed, settle)
-
-	# In third person the foot contacts of the rendered gait own this sound.
-	if not cam_rig.third_person and h_speed > 2.0 and not crouching:
-		_step_accum += h_speed * dt
-		var stride: float = 2.75 if sprinting else 2.25
-		if _step_accum >= stride:
-			_step_accum = 0.0
-			audio.play("footstep", -10.5 if sprinting else -15.5, 1.08 if sprinting else 0.95, 0.09)
-	else:
-		_step_accum = 1.6
 	return next_loco
 
 

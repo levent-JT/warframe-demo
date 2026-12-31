@@ -92,6 +92,7 @@ func step_bot(
 	if bot.decision <= 0.0 or not bool(is_alive_cb.call(bot.target)):
 		_choose_target(bot, fighters, player, space, is_alive_cb)
 	if bot.target < 0:
+		bot.motion = Vector3.ZERO
 		return
 
 	var my_chest := _chest(fighters, player, bot.slot)

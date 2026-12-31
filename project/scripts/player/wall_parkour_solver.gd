@@ -241,7 +241,7 @@ func perform_wall_hop(wish_dir: Vector3, space_held: bool, h_speed: float, refre
 	_cam_rig.add_fov_kick(6.2)
 	_cam_rig.add_dip_impulse(-1.5)
 	_cam_rig.add_screen_shake(0.14)
-	_audio.play("wall_hop", -4.8, 1.0 + clampf(h_speed / 30.0, 0.0, 0.14))
+	_audio.play_motion("wall_hop", _body.global_position, 1.0 + clampf(h_speed / 30.0, 0.0, 0.14))
 	wall_hop_fx.emit(wall_probe_point, wn)
 
 func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float, hangtime_energy: float, wish_dir: Vector3 = Vector3.ZERO) -> bool:
@@ -266,7 +266,7 @@ func can_wall_latch(grounded: bool, aim_held: bool, bullet_jump_timer: float, ha
 
 func step_wall_latch(dt: float, was_latched: bool, refresh_air_cb: Callable) -> float:
 	if not was_latched:
-		_audio.play("wall_latch", -6.0)
+		_audio.play_motion("wall_latch", _body.global_position)
 		_last_latch_pos = _body.global_position
 		_last_latch_normal = wall_probe_normal
 		_latched_same_spot_used = true

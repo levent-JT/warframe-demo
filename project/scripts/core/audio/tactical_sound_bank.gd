@@ -27,7 +27,7 @@ func build() -> Dictionary:
 	sounds["slide_start"] = _synth_whoosh(0.18, 0.42, 0.14, 0.42)
 	sounds["wall_latch"] = _synth_chirp(0.08, 680.0, 260.0, 0.36, 0.10)
 	sounds["mantle"] = _synth_chirp(0.11, 180.0, 460.0, 0.30, 0.24)
-	sounds["footstep"] = _synth_impact(0.07, 120.0, 48.0, 0.26)
+	var heel := _synth_impact_raw(0.07, 120.0, 48.0, 0.26)
 	sounds["land_soft"] = _synth_impact(0.10, 95.0, 36.0, 0.45)
 	sounds["land_hard"] = _synth_impact(0.26, 125.0, 26.0, 0.85)
 
@@ -104,4 +104,11 @@ func build() -> Dictionary:
 	# Append new reports here to preserve the seed sequence for existing effects.
 	sounds["pistol_shot"] = _report(100.0, 185.0, 38.0, 0.79, 0.015, 0.12)
 	sounds["heavy_pistol_shot"] = _report(61.0, 152.0, 22.0, 1.02, 0.028, 0.22)
+	# A short, filtered sole scrape follows the heel. Keep the rest of the bank deterministic.
+	var sole := _synth_impact_raw(0.075, 175.0, 80.0, 0.14)
+	var offset := int(0.028 * SAMPLE_RATE)
+	heel.resize(offset + sole.size())
+	for i in sole.size():
+		heel[offset + i] += sole[i] * smoothstep(0.0, 0.004, float(i) / SAMPLE_RATE)
+	sounds["footstep"] = make_wav(heel)
 	return sounds

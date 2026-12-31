@@ -83,7 +83,7 @@ func tick_cooldowns(dt: float) -> void:
 func enter_slide(wish_dir: Vector3, h_speed: float, combat_state: String) -> void:
 	if combat_state != "NONE" and combat_state != "MELEE_SPIN":
 		_cancel_cb.call("SLIDE")
-	_audio.play("slide_start", -6.5, 1.0 + clampf(h_speed / 28.0, 0.0, 0.14))
+	_audio.play_motion("slide_start", _body.global_position, 1.0 + clampf(h_speed / 28.0, 0.0, 0.14))
 	var d: Vector3 = wish_dir if wish_dir.length_squared() > 0.0 else _cam_rig.get_horizontal_forward()
 	if slide_boost_cooldown <= 0.0:
 		var target := maxf(h_speed, _config.slide_boost_speed)
@@ -117,10 +117,10 @@ func enter_air_slide(wish_dir: Vector3, h_speed: float, combat_state: String, ha
 			_body.velocity.y = maxf(_body.velocity.y + 1.15, 0.45)
 		slide_boost_cooldown = _config.slide_boost_cooldown
 		_cam_rig.add_fov_kick(4.8)
-		_audio.play("slide_start", -6.0, 1.16 + clampf(h_speed / 32.0, 0.0, 0.12))
+		_audio.play_motion("air_slide", _body.global_position, 1.16 + clampf(h_speed / 32.0, 0.0, 0.12))
 		slide_fx.emit(_body.global_position, d)
 		return true
-	_audio.play("slide_start", -10.5, 1.12)
+	_audio.play_motion("air_slide", _body.global_position, 1.12, -4.5)
 	return false
 
 func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: Vector3 = Vector3.ZERO) -> void:
@@ -167,7 +167,7 @@ func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: V
 	_cam_rig.add_dip_impulse(-1.15)
 	_cam_rig.set_pitch_offset(-0.013)
 	_cam_rig.add_screen_shake(0.24)
-	_audio.play("bullet_jump", -2.5, 1.0 + clampf(bonus / 18.0, 0.0, 0.12))
+	_audio.play_motion("bullet_jump", _body.global_position, 1.0 + clampf(bonus / 18.0, 0.0, 0.12))
 	bullet_jump_fx.emit(_body.global_position, dir)
 
 func perform_ground_jump() -> void:
@@ -180,7 +180,7 @@ func perform_ground_jump() -> void:
 	_input.consume_jump()
 	_body.velocity.y = _config.jump_speed
 	_cam_rig.add_dip_impulse(-1.4)
-	_audio.play("jump", -6.0)
+	_audio.play_motion("jump", _body.global_position)
 
 func stop_air_chain(keep_turn := false) -> void:
 	chain_window = 0.0
@@ -277,7 +277,7 @@ func perform_double_jump(wish_dir: Vector3, h_speed: float) -> void:
 		_cam_rig.add_fov_kick(5.6)
 		_cam_rig.add_dip_impulse(-1.6)
 	_steer_to(wish_dir, speed, vy)
-	_audio.play("double_jump", -4.6, 1.08 if linked else 1.0)
+	_audio.play_motion("double_jump", _body.global_position, 1.08 if linked else 1.0)
 	double_jump_fx.emit(_body.global_position)
 
 func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: bool = false, hangtime_energy: float = 0.0) -> void:
@@ -385,7 +385,7 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 		_body.velocity.z = sin(angle) * speed * 0.64
 	_steer_to(roll_direction, speed, vy)
 	var sfx_pitch := 1.24 if glide_roll else (1.12 if roll_kind == "BACKFLIP" else (1.06 if roll_kind.begins_with("SIDE_") else (0.96 if grounded else 1.16)))
-	_audio.play("roll", -4.5, sfx_pitch)
+	_audio.play_motion("roll", _body.global_position, sfx_pitch)
 	roll_fx.emit(_body.global_position, roll_direction, roll_kind)
 
 func land_in_slide(hard: bool) -> void:
@@ -393,7 +393,7 @@ func land_in_slide(hard: bool) -> void:
 	slide_boost_cooldown = _config.slide_boost_cooldown
 	if hard:
 		_emit_cancel_cb.call("HARD LAND", "SLIDE")
-	_audio.play("slide_start", -8.5)
+	_audio.play_motion("slide_start", _body.global_position, 1.0, -2.0)
 	var flat := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
 	if flat.length_squared() > 16.0:
 		slide_fx.emit(_body.global_position, flat.normalized())
@@ -425,8 +425,8 @@ func handle_landing(pre_vy: float, crouch_held: bool, h_speed: float, combat_sta
 		return "SLIDE"
 	if hard and not crouch_held and _input.jump_buffer <= 0.0 and _input.roll_buffer <= 0.0:
 		hard_land_timer = _config.hard_landing_duration
-		_audio.play("land_hard", -5.0)
+		_audio.play_motion("land_hard", _body.global_position)
 		return "HARD_LAND"
 	if pre_vy < -2.2:
-		_audio.play("land_soft", -9.0)
+		_audio.play_motion("land_soft", _body.global_position)
 	return "CROUCH" if crouch_held else ("RUN" if h_speed > 0.5 else "IDLE")

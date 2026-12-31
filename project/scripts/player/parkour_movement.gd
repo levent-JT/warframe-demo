@@ -2,7 +2,7 @@ class_name ParkourMovement
 extends RefCounted
 
 # 120Hz Warframe Parkour 2.0 locomotion coordinator:
-# Owns capsule height/headroom, ground/sprint/crouch/slide/slope acceleration, footsteps,
+# Owns capsule height/headroom, ground/sprint/crouch/slide/slope acceleration,
 # RMB aim-glide, and air jump-kick; delegates wall mechanics to WallParkourSolver and
 # burst maneuvers / landing cancellation to ParkourManeuvers.
 
@@ -35,7 +35,6 @@ var _floor_guard := PhysicsRayQueryParameters3D.new()
 var _capsule: CapsuleShape3D
 var _collider: CollisionShape3D
 var _config: ParkourConfig
-var _audio: TacticalAudio
 var _input: PlayerInputBuffer
 var _cam_rig: PlayerCameraRig
 var _cancel_cb: Callable
@@ -135,7 +134,6 @@ func setup(
 	_floor_guard.exclude = [body.get_rid()]
 	_collider = collider
 	_config = cfg
-	_audio = sfx
 	_input = input_buf
 	_cam_rig = cam_rig
 	_cancel_cb = cancel_cb
@@ -361,7 +359,7 @@ func execute_locomotion(
 		mantle.step(dt, wish_dir, crouch_held)
 	elif grounded:
 		locomotion = ground_solver.tick(
-			dt, _body, _config, _input, maneuvers, _cam_rig, _audio,
+			dt, _body, _config, _input, maneuvers,
 			wish_dir, crouch_held, aim_held, combat_state, locomotion, crouching, _settle
 		)
 	else:

@@ -285,10 +285,20 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_previous_anchor = _grip_anchor if _sampled and grip == active_id else Vector3.ZERO
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
 	weapon.transform = displayed
-	if p.cam_rig.third_person and _stride.landed>=0 and p.is_on_floor() and p.locomotion in ["RUN","SPRINT"]:
-		var sprint := p.locomotion=="SPRINT"
-		p.audio.play("footstep",-10.5 if sprint else -15.5,1.08 if sprint else 0.95,0.09)
+	if p.is_on_floor() and p.locomotion in ["RUN", "SPRINT"]:
+		play_step(p.audio, p.global_position, p.velocity, p.locomotion == "SPRINT")
 	_cycle = false
+
+# The physics pose is sampled in both views. Ignore the render-only camera offset.
+func play_step(audio: TacticalAudio, origin: Vector3, velocity: Vector3, sprint := false) -> void:
+	if _stride.landed < 0 or not audio:
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if speed < 0.5:
+		return
+	var point := origin + basis * _stride.ankles[_stride.landed]
+	var cue := "step_sprint" if sprint else ("step_light" if speed < 3.5 else "step_run")
+	audio.play_motion(cue, point, 1.08 if sprint else 0.95)
 
 func sync_hits(hits: HitRig) -> void:
 	hits.sync(basis, _bones if enemy else _poses.current, not enemy)

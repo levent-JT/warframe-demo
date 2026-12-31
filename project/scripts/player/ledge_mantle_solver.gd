@@ -177,7 +177,7 @@ func try_start(
 		refresh_air_cb.call()
 	_cam_rig.add_dip_impulse(-1.2)
 	_cam_rig.add_fov_kick(2.6)
-	_audio.play("mantle", -6.0)
+	_audio.play_motion("mantle", _body.global_position)
 	mantle_fx.emit(ledge_point, Vector3.UP)
 	return true
 

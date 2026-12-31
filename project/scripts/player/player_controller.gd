@@ -350,7 +350,7 @@ func _physics_process(dt: float) -> void:
 		return
 	cam_rig.save_sample(global_position)
 	if not mouse_captured:
-		audio.update_continuous(false, 0.0, false, dt)
+		audio.update_continuous(global_position, false, 0.0, false, dt)
 		slam_preview_updated.emit(false, Vector3.ZERO)
 		return
 	if hitstop_timer > 0.0:
@@ -414,7 +414,7 @@ func _physics_process(dt: float) -> void:
 	avatar.sync_hits(_hits)
 	if cam_rig.third_person and avatar.costume:
 		avatar.costume.obstacles.sample(self)
-	audio.update_continuous(is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)
+	audio.update_continuous(global_position, is_on_floor() and movement.locomotion == "SLIDE", movement.get_horizontal_speed(), movement.locomotion == "AIM_GLIDE", dt)
 
 func scoped() -> bool:
 	return active_weapon == "rifle" and combat == "NONE" and WeaponSpecs.is_scoped(selected_gun) and cam_rig.render_ads >= 0.95
