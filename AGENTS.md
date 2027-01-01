@@ -167,7 +167,7 @@ wargame/
 
 - `combat_feedback.gd` 逐受害者分类，每次攻击只汇总一次命中提示。命中停顿冻结扳机时钟，停用玩家输入清空连发与点射队列。鼠标使用 `screen_relative`，视觉冲击只作用于武器和 HUD。
 - `weapon_trigger.gd` 按枪保存下次可开火时间，切枪只更新拔枪时间。`weapon_reload.gd` 管理换弹、上膛音效、整匣换弹和逐颗装填。重选当前枪保留进度。`prepare_shot` 同步更新姿态和锁定，`ballistics_solver.gd` 对锁定和普通射击统一检查第三人称枪口遮挡。
-- `shotguns.gd` 定义 725 和 SK12。每发 10 道射线，各自判定距离和头部倍率，按目标汇总伤害。霰弹开镜保留 `spread_ads`，准星圆弧对应散布半径。725 的 `uncapped` 允许每次扳机更新发射一发，`falloff_steps` 按升序给出起始距离和保留比例，30 / 50 m 起每颗为 5 / 1。SK12 在 10–35 m 从 6 线性降到 1，每次开始装填先等 0.5 s，再每 0.3 s 提交一颗。打断保留已提交弹药。
+- `shotguns.gd` 定义 725 和 SK12。每发 10 道射线，各自判定距离和头部倍率，按目标汇总伤害。完全开镜时 `spread_ads = spread_hip × ADS_SPREAD_RATIO`，保留静止站立腰射散布半径的 20%（725 为 0.0068，SK12 为 0.0092）。准星圆弧与射线共用实时散布。725 的 `uncapped` 允许每次扳机更新发射一发，`falloff_steps` 按升序给出起始距离和保留比例，30 / 50 m 起每颗为 5 / 1。SK12 在 10–35 m 从 6 线性降到 1，每次开始装填先等 0.5 s，再每 0.3 s 提交一颗。打断保留已提交弹药。
 - 极光 `flux` 每次耗 2 格，`beam_cycle.gd` 使用扳机时钟，在 [0, 0.5) s 每 0.1 s 结算一次 3 点伤害，0.5 s 时结算一次 80 点。每帧复用弹道射线和遮挡判定，非伤害帧只更新 `charge_beam.gd` 的光束端点。切枪、近战、重置和禁用输入时取消光束并停声。
 - `maneuver_priority.gd` 决定同帧机动输入的执行顺序，`camera_boom.gd` 处理镜头避障与回弹。`cloth/xpbd_constraints.gd` 继承碰撞模块并原位求解约束，`xpbd_cloth.gd` 继承该模块并控制 240 Hz 子步、惯性与气流。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
