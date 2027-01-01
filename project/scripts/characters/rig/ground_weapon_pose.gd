@@ -100,13 +100,13 @@ static func sprint(root: Basis, chest: Transform3D, rear: Vector3, stride: Strid
 static func upper_arm(stride: Stride) -> Vector3:
 	var lead := 0.90 * stride.arm_pump + 0.43 * stride.arm_lead
 	lead = lerpf(lead, stride.capture.upper.z / 17.6, stride.forward_run * .58)
-	var angle := -0.36 + 0.67 * lead
+	var angle := -0.36 + 0.67 * lead * stride.arm_swing
 	var outward := 0.23 - 0.08 * lead + 0.04 * stride.arm_lead
 	return Vector3(-outward, -cos(angle), -sin(angle)).normalized()
 
 static func free_hand(root: Basis, shoulder: Vector3, elbow_axis: Vector3,
 		stride: Stride, wrist_offset: Vector3) -> Transform3D:
-	var pitch := -0.18 + 0.73 * stride.arm_pump + 0.115 * stride.arm_lead
+	var pitch := -0.18 + (0.73 * stride.arm_pump + 0.115 * stride.arm_lead) * stride.arm_swing
 	var inward := 0.21 + 0.105 * stride.arm_pump
 	var fore := Vector3(inward, sin(pitch), -cos(pitch)).normalized()
 	var wrist := shoulder + elbow_axis * Plan.ARM + root * fore * Plan.FOREARM

@@ -2,11 +2,33 @@ extends RefCounted
 
 # Distances in metres in the character's yaw frame. Each cycle is two steps.
 const Plan = preload("res://scripts/characters/body_plan.gd")
+const Profiles = preload("res://scripts/characters/body_profiles.gd")
 const StandingPivot = preload("res://scripts/characters/rig/standing_pivot.gd")
 const Capture = preload("res://scripts/characters/rig/locomotion_capture.gd")
 const START_BLEND := 0.042
 const REST_HIPS := Vector3(0,0.928,0)
 const MAX_SPEED := 14.6
+
+# Multipliers on the shared run cycle. Lean is an additional forward
+# pitch in radians. Body types only select a style, never a collider size.
+const SPRINT := {
+	Profiles.CHILD: {
+		"rate": 1.12, "stance": .88, "swing": .94, "heel": .92,
+		"hips": .90, "shoulders": 1.06, "arm": 1.10, "lean": .035, "landing": .88,
+	},
+	Profiles.YOUTH: {
+		"rate": 1., "stance": 1., "swing": 1., "heel": 1.,
+		"hips": 1., "shoulders": 1., "arm": 1., "lean": 0., "landing": 1.,
+	},
+	Profiles.ADULT: {
+		"rate": .94, "stance": 1.055, "swing": 1.045, "heel": 1.035,
+		"hips": .92, "shoulders": .92, "arm": .94, "lean": -.022, "landing": 1.06,
+	},
+}
+
+var sprint: Dictionary
+var sprint_weight := 0.
+var arm_swing := 1.
 
 var capture := Capture.new()
 var landed := -1 # Left / right touchdown this frame, or -1 when silent.
@@ -49,6 +71,18 @@ var _opening_age := START_BLEND
 var _settling := 0.0
 var _bracing_foot := -1
 var _rest_sign := 1.0
+
+func _init(hero := "runner") -> void:
+	select_body(hero)
+
+func select_body(hero: String) -> void:
+	sprint = SPRINT[Profiles.BY_HERO.get(hero, Profiles.YOUTH)]
+
+static func _sprint_blend(speed: float) -> float:
+	return smoothstep(6.2, 9.0, speed)
+
+func landing_scale() -> float:
+	return lerpf(1., sprint.landing, _sprint_blend(_speed))
 
 # The leading foot is already extended. Begin the first support phase
 # as the airborne pose yields, without replaying a footstep on impact.
@@ -118,12 +152,16 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	# Crouch-walk stays grounded (flight = 0) instead of hopping airborne.
 	var flight := smoothstep(1.8,4.4,_speed)*(1.0-crouch)
 	forward_run = smoothstep(0.60, 0.96, -direction.z) * flight * gait
+	var pace := _sprint_blend(_speed) * flight
 	var lateral := absf(direction.x)
 	var cadence := _rate(_speed)*crouch_rate
 	_turn = -direction.x*direction.z*1.45
 	var cycle := _speed/maxf(0.001,cadence)
 	# Keep the planted stride within the two-bone reach at speed.
 	var stride_distance := (0.622+0.085*running)*(1.0-0.42*lateral-0.24*crouch-0.16*maxf(0.0,direction.z))
+	# Keep stance distance and contact time coupled so the boot moves
+	# backwards at ground speed even as the stride period changes.
+	stride_distance *= lerpf(1., sprint.stance, pace)
 	var target_contact := minf(0.57,stride_distance/maxf(cycle,0.001))
 	# During braking the planted section grows. It must not overtake the
 	# advancing foot and rewind the swing as the runner settles.
@@ -133,6 +171,8 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	_cut = lerpf(_cut, cut, 1.0 - exp(-42.0 * dt))
 	if _cut < 0.00001:
 		_cut = 0.0
+	sprint_weight = pace * forward_run * (1. - _cut)
+	arm_swing = lerpf(1., sprint.arm, sprint_weight)
 	var stance := cycle * target_contact * (1.0 - 0.28 * _cut)
 	# Steer ankles from the faster of the two velocity filters. The hips
 	# retain their inertia while the next boot can catch a changed heading.
@@ -177,7 +217,9 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	# the wrist more lightly so a loaded hand still trails the upper arm.
 	var elbow := capture.upper.z / 17.6
 	arm_pump = lerpf(arm_pump, elbow, forward_run * (1.0 - _cut) * 0.38)
-	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
+	var sway := lerpf(1., sprint.hips, sprint_weight)
+	bank *= sway
+	hips = Vector3(-pressure*lerpf(0.034,0.020,flight)*sway,height,0.044*crouch+surge_z)
 	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
 	for i in 2:
 		var p := fposmod(phase+i*0.5,1.0)
@@ -246,7 +288,10 @@ func _finish_step(dt: float, weight: float, crouch: float, direction: Vector3) -
 func support_shift(side: int, drift: Vector3, recovery: float) -> Vector3:
 	var p := fposmod(phase + 0.5 * side + 0.085, 1.0) - 0.085
 	var strike := smoothstep(-0.085, 0.023 * _rapid, p)
-	var release := smoothstep(0.43 + 0.22 * _rapid, 1.0, p / contact)
+	# Short strides spend fewer ticks on the ground. Keep the boot
+	# tracking through the ball of the foot before the heel swings away.
+	var toe_delay := maxf(0., 1. - sprint.stance) * sprint_weight
+	var release := smoothstep(0.43 + 0.22 * _rapid + toe_delay, 1.0 + toe_delay, p / contact)
 	if side == _first_support:
 		return (drift * (1.0 - release) * (1.0 - recovery) * grip).limit_length(0.042)
 	var weight := smoothstep(0.76, 1.0, gait)
@@ -254,9 +299,10 @@ func support_shift(side: int, drift: Vector3, recovery: float) -> Vector3:
 	return (drift * lock).limit_length(lerpf(0.013, 0.042, _rapid) * weight)
 
 func _rate(speed: float) -> float:
-	# Athletic Warframe cadence: ~1.63 Hz jog (6.2 m/s), ~1.93 Hz sprint (9.6 m/s) instead of choppy 2.44 Hz.
+	# Cycles per second. The same clock drives both legs, arms and footsteps.
 	var walk := minf(speed*1.45,0.52+speed*0.27)
-	return minf(walk,minf(1.10+speed*0.086,2.38))
+	var base := minf(walk,minf(1.10+speed*0.086,2.38))
+	return base * lerpf(1., sprint.rate, _sprint_blend(speed))
 
 # Cubic lift near either end of swing. Unit slope at the contact end,
 # zero height and slope where it merges into the main ankle arc.
@@ -325,6 +371,10 @@ func _foot(i: int, dir: Vector3, p: float, stance: float, travel: float, crouch:
 		sweep_z = arc.x
 		rise = arc.y
 		pitch = arc.z
+		# Fade extra reach before touchdown to preserve heel-strike velocity.
+		var arc_weight := sprint_weight * smoothstep(0.,.19,u) * (1.-smoothstep(.74,1.,u))
+		sweep_z += (dir.z*reach+sweep_z) * (sprint.swing-1.) * arc_weight
+		rise *= lerpf(1., sprint.heel, arc_weight)
 	if i == _first_support:
 		# Accelerating sideways or backwards reaches full extension before
 		# normal toe-off. Pick the boot up early to clear the turn.

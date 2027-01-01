@@ -279,7 +279,7 @@ func _advance_flip(p: PlayerController, frame: Basis, dt: float, airborne: bool,
 	flip_angle = TAU * smoothstep(0.0, 1.0, phase)
 	flip_tuck = sin(PI * phase)
 
-func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float = INF) -> void:
+func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float = INF,landing_scale := 1.) -> void:
 	_advance_spin(p,dt)
 	var airborne := not p.is_on_floor()
 	var state := p.locomotion
@@ -321,8 +321,6 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 		roll_direction = p.movement.maneuvers.roll_direction
 		roll_kind = p.roll_kind
 	if not airborne and _was_air:
-		var impact := smoothstep(1.8,20.0,-_prev_v.y)
-		landing.y += (1.95+impact*7.5)*(1.0-slide.x)
 		landing_bias = -.19 * lead
 		recovery = 1.0
 	second_time += dt
@@ -375,6 +373,10 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 			and anticipation > .35 and roll <= 0. and launch < .1 and flip_tuck < .1:
 		resume_foot = 1 if lead > 0. else 0
 		landing_bias = .12 * lead
+	if not airborne and _was_air:
+		var impact := smoothstep(1.8,20.0,-_prev_v.y)
+		var absorb := landing_scale if resume_foot >= 0 else 1.
+		landing.y += (1.95+impact*7.5)*(1.0-slide.x)*absorb
 	# A direction change briefly loses speed. Keep the free hand clear of
 	# the foregrip through the turn, then blend back as the player slows.
 	var carry := relaxed.x * float(state == "SPRINT" or coasting)

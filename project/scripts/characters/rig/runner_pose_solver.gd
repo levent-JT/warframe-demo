@@ -215,7 +215,9 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var sprint_free := clampf(m.relaxed.x, 0.0, 1.0) * travel_w
 	var jog_free := clampf(m.jog.x * travel_w, 0.0, travel_w - sprint_free)
 	var ready_w := 1.0 - sprint_free - jog_free
+	var sprint_lean: float = stride_sys.sprint.lean * stride_sys.sprint_weight * sprint_free
 	var pelvis_run_lean := (-0.068 * jog_free - 0.148 * sprint_free - 0.048 * _running * ready_w) * gait * support
+	pelvis_run_lean -= .45 * sprint_lean
 	var bf_arch := sin(PI * clampf(roll, 0.0, 1.0)) * _backflip
 	var hip_yaw := 0.025 * shift + m.drift + stride_sys.twist + 0.58 * dive + 0.28 * m.kick.x * air + leap * 0.43 + reach * 0.26 + 0.28 * hl_w + 0.30 * slam_rec_w
 	hip_yaw += turn.x + cut.y
@@ -272,6 +274,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	elif WeaponSpecs.is_heavy_caliber(rig.grip):
 		carry *= .64
 	var run_weight := carry * stride_sys.forward_run * (1.-m.melee_weight.x) * (1.-reload)
+	var shoulder_scale := lerpf(1., stride_sys.sprint.shoulders, stride_sys.sprint_weight)
+	nod -= sprint_lean
 	var upper := stride_sys.capture.upper
 	var base_twist := -0.43 * ready_w - 0.18 * jog_free
 	# Let the arms carry most of the swing instead of rotating the rib cage
@@ -280,7 +284,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	nod += turn.z - 0.78 * cut.x
 	nod -= (.21*sweep.load_weight + .18*sweep.tuck + .105*sweep.follow)*brace
 	nod -= (.085*sweep.push + .22*sweep.catch)*pivot_turn
-	var chest_swing := lerpf(counter_rot * stride_sys.drive, -deg_to_rad(upper.x)*.37, run_weight)
+	var chest_swing := lerpf(counter_rot * stride_sys.drive, -deg_to_rad(upper.x)*.37*shoulder_scale, run_weight)
 	nod -= (deg_to_rad(upper.w-6.45)*.48 + stride_nod*.55)*run_weight
 	var twist := base_twist - chest_swing + turn.y + 0.14 * gait * ready_w * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
@@ -297,7 +301,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	# Keep the head over the support line without damping the turn itself.
 	shoulder_sway *= 1.0 - 0.55 * stride_sys.forward_run
 	# Retain the delay between shoulder drop and peak axial rotation.
-	shoulder_sway = lerpf(shoulder_sway,deg_to_rad(upper.y)*.30,run_weight)
+	shoulder_sway = lerpf(shoulder_sway,deg_to_rad(upper.y)*.30*shoulder_scale,run_weight)
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)

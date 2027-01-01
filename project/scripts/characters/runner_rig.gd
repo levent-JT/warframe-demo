@@ -137,6 +137,7 @@ func setup(is_enemy := false) -> void:
 func choose(id: String) -> void:
 	if enemy or id==hero or id not in Wardrobe.IDS: return
 	hero = id
+	_stride.select_body(id)
 	hero_changed.emit(id)
 	var coating := 3 if hero=="aha" else 0
 	_gun_material.set_shader_parameter("livery",coating)
@@ -184,7 +185,7 @@ func reset_motion() -> void:
 	_previous_draw = 0.0
 	if costume: costume.reset_motion()
 	_motion = Pose.new()
-	_stride = Stride.new()
+	_stride = Stride.new(hero)
 	_last_yaw = 0.0
 	_facing.reset()
 	_turn = 0.0
@@ -239,7 +240,7 @@ func on_double_jump(_pos: Vector3) -> void:
 func sample_player(p: PlayerController, dt: float) -> void:
 	ground_contact.sample_root(p, p.PLAYER_RADIUS)
 	_facing.sample_player(p, _motion.firing, _sampled, dt)
-	_motion.advance(p, dt, stride, _facing.facing_yaw)
+	_motion.advance(p, dt, stride, _facing.facing_yaw, _stride.landing_scale())
 	_previous_draw = bow_draw
 	if WeaponSpecs.is_bow(p.selected_gun):
 		# Returning the string is faster than folding both arms for a flip.
