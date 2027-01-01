@@ -18,6 +18,9 @@ const PLAYER_RADIUS := 0.42
 const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.06
 
+const Wind = preload("res://scripts/world/wind_chant.gd")
+var wind: Wind
+
 const Priority = preload("res://scripts/player/maneuver_priority.gd")
 const LedgeMantle = preload("res://scripts/player/ledge_mantle_solver.gd")
 const GroundSolver = preload("res://scripts/player/ground_slide_solver.gd")
@@ -394,6 +397,18 @@ func execute_locomotion(
 		air_slide_boost_available = bool(air_res["air_slide_boost_available"])
 	if wall.wall_action != "NONE" and locomotion not in ["WALL_HOP", "WALL_LATCH"]:
 		wall.clear_contact()
+
+func move_step(dt: float, crouch_held: bool, combat_state: String, slam_land_cb: Callable) -> bool:
+	begin_move_and_slide()
+	if wind and wind.pulling:
+		wind.move(_body, dt)
+		if mantle.active and mantle.after_wind_step(_pre_pos, dt):
+			locomotion = "AIR"
+			if _body.is_on_floor():
+				locomotion = "CROUCH" if crouch_held else ("RUN" if get_horizontal_speed() > 0.5 else "IDLE")
+	else:
+		_body.move_and_slide()
+	return finish_move_and_slide(crouch_held, combat_state, slam_land_cb)
 
 func begin_move_and_slide() -> void:
 	_was_grounded = _body.is_on_floor()

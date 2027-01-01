@@ -2,7 +2,7 @@ class_name LoadoutPanel
 extends VBoxContainer
 
 # 10-Slot Custom Loadout Editor (embedded inside StartOverlay):
-# Configures per-slot: Custom Name, Hero (9), Mobility & Health (0.7..1.3 -> 175..25 HP + 100 Shield),
+# Configures per-slot: Custom Name, Hero (9), Mobility & Health (0.6..1.2 -> 175..25 HP + 100 Shield),
 # Primary Weapon + Primary Skin + 1x Optic, Secondary Weapon + Secondary Skin, with Save & Equip.
 
 signal back_requested()
@@ -111,10 +111,10 @@ func setup(manager: LoadoutManager) -> void:
 	_mob_lbl = HudStyles.make_label("", 12, HudStyles.MENU_GOLD)
 	body.add_child(_mob_lbl)
 	_mob_slider = HSlider.new()
-	_mob_slider.min_value = 0.7
-	_mob_slider.max_value = 1.3
-	_mob_slider.step = 0.1
-	_mob_slider.value = 1.0
+	_mob_slider.min_value = ParkourConfig.MOBILITY_MIN
+	_mob_slider.max_value = ParkourConfig.MOBILITY_MAX
+	_mob_slider.step = ParkourConfig.MOBILITY_STEP
+	_mob_slider.value = ParkourConfig.DEFAULT_MOBILITY
 	_mob_slider.value_changed.connect(_on_mobility_changed)
 	body.add_child(_mob_slider)
 
@@ -218,8 +218,8 @@ func _pick_hero(hid: String) -> void:
 	_emit_preview()
 
 func _on_mobility_changed(v: float) -> void:
-	var snapped_v := clampf(snappedf(v, 0.1), 0.7, 1.3)
-	if absf(float(_draft.get("mobility", 1.0)) - snapped_v) < 0.001:
+	var snapped_v := ParkourConfig.snap_mobility(v)
+	if absf(float(_draft.get("mobility", ParkourConfig.DEFAULT_MOBILITY)) - snapped_v) < 0.001:
 		return
 	_draft["mobility"] = snapped_v
 	_mark_dirty()
@@ -321,7 +321,7 @@ func _emit_preview() -> void:
 	preview_changed.emit(hero_id, gun_id, skin_id, optic_id)
 
 func _sync_mobility_label() -> void:
-	var mob := float(_draft.get("mobility", 1.0))
+	var mob := float(_draft.get("mobility", ParkourConfig.DEFAULT_MOBILITY))
 	var hp := LoadoutManager.health_for_mobility(mob)
 	_mob_lbl.text = "机动 %.1f×   ·   生命 %d + 护盾 100  (总 %d EHP)" % [mob, hp, hp + 100]
 
@@ -342,7 +342,7 @@ func _sync_ui() -> void:
 	for hid: String in _hero_btns.keys():
 		HudStyles.style_menu_button(_hero_btns[hid] as Button, hid == cur_hero, false, 8)
 
-	var mob := float(_draft.get("mobility", 1.0))
+	var mob := float(_draft.get("mobility", ParkourConfig.DEFAULT_MOBILITY))
 	_mob_slider.set_value_no_signal(mob)
 	_sync_mobility_label()
 

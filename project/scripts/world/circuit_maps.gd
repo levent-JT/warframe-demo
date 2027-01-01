@@ -30,6 +30,7 @@ const MAP_SPECS: Array[Dictionary] = [
 		"restrict_loadout": true,
 		"default_spawn": Vector3(0.0, 0.05, 104.0),
 		"layout_key": "MONDSTADT",
+		"wind_chant": true,
 		"menu_height": 56,
 		"menu_font": 16,
 	},

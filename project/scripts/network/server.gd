@@ -4,6 +4,8 @@ extends SceneTree
 const Wire = preload("res://scripts/network/room_protocol.gd")
 const Solids = preload("res://scripts/world/maps/city_solids.gd")
 const Runner = preload("res://scripts/network/server_runner.gd")
+const Wind = preload("res://scripts/world/wind_chant.gd")
+var wind: Wind
 var _host := ENetConnection.new()
 var _city := Node3D.new()
 var _silent := TacticalAudio.new()
@@ -59,6 +61,7 @@ func _drop(peer: ENetPacketPeer) -> void:
 	if _actors.has(peer):
 		var actor: Runner = _actors[peer]
 		_actors.erase(peer)
+		if _actors.is_empty(): wind = null
 		print("Left ", actor.slot, " | players ", _actors.size())
 		actor.queue_free()
 
@@ -74,6 +77,8 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 		while _actors.values().any(func(a): return a.slot == _id):
 			_id = _id%65535+1
 		actor.setup(_id, b, _spawn(), _silent)
+		if not wind: wind = Wind.new()
+		actor.motor.wind = wind
 		_actors[peer] = actor
 		_seen[peer] = _tick
 		print("Joined ", _id, " | players ", _actors.size())
@@ -97,9 +102,10 @@ func _physics_process(dt: float) -> bool:
 			_drop(peer)
 			peer.peer_disconnect_now(0)
 	if _actors.is_empty(): return false
+	wind.advance(dt, _city.get_world_3d().direct_space_state)
 	for actor in _actors.values():
 		actor.simulate(dt)
-	var packet := Wire.snapshot(_tick, _actors.values())
+	var packet := Wire.snapshot(_tick, _actors.values(), wind)
 	for peer in _actors:
 		packet.encode_u16(4, _actors[peer].slot)
 		peer.send(1, packet, 0)

@@ -42,10 +42,13 @@ move_right={
 
 [audio]
 
+general/text_to_speech=true
 driver/mix_rate=44100
 driver/output_latency=15
 
 [physics]
+
+3d/physics_engine="Jolt Physics"
 
 ; Only the camera position is interpolated. Mouse rotation stays on the render clock.
 common/physics_interpolation=false

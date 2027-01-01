@@ -4,6 +4,7 @@ extends Node3D
 # Owns scoreboard, win condition, player vitals/shield regen, death & loadout-respawn handshake;
 # delegates rival navigation & combat AI cleanly to RivalAiController.
 
+const WindScene = preload("res://scripts/world/wind_scene.gd")
 const Rival = preload("res://scripts/characters/arena_rival.gd")
 const RivalAi = preload("res://scripts/world/rival_ai_controller.gd")
 const Maps = preload("res://scripts/world/circuit_maps.gd")
@@ -47,7 +48,11 @@ var feed_time := 0.0
 var fighters: Array[Node3D] = []
 var player: PlayerController
 var world: WorldBuilder
-var active := false
+var weather: WindScene
+var active := false:
+	set(value):
+		active = value
+		if weather: weather.running = value
 
 var _ai := RivalAi.new()
 var _spawns: Array[Vector3] = []
@@ -55,6 +60,11 @@ var _spawns: Array[Vector3] = []
 func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: Font) -> void:
 	world = arena
 	player = user
+	if arena and Maps.get_spec(arena.map_id).get("wind_chant", false):
+		weather = WindScene.new()
+		add_child(weather)
+		weather.setup(player, WindScene.Chant.new(), false)
+		weather.running = active
 	var map_arena = world.arena if world != null else null
 	_ai.setup(nav, map_arena)
 	_spawns.clear()
@@ -169,7 +179,7 @@ func _physics_process(dt: float) -> void:
 				bot.return_to(_free_spawn())
 			continue
 		bot.tick_shield(dt)
-		_ai.step_bot(bot, dt, seconds, fighters, player, world, player.audio, space, _alive, apply_player_damage)
+		_ai.step_bot(bot, dt, seconds, fighters, player, world, player.audio, space, _alive, apply_player_damage, weather.wind if weather else null)
 		bot.sample_pose(dt)
 		bot.rig.play_step(player.audio, bot.global_position, bot.motion)
 		if winner >= 0:

@@ -10,7 +10,7 @@ const SENS_SPECS := [
 	{"key": "cs_sensitivity", "label": "CS2 鼠标灵敏度 (m_yaw=0.022°)", "group": "鼠标瞄准", "min": 0.1, "max": 6.0, "step": 0.01, "unit": ""},
 	{"key": "cs_zoom_ratio", "label": "开镜灵敏度倍率", "group": "鼠标瞄准", "min": 0.4, "max": 1.5, "step": 0.02, "unit": "×"},
 	{"key": "auto_sprint", "label": "自动冲刺 (V 键亦可切换)", "group": "移动手感", "bool": true},
-	{"key": "mobility", "label": "当前出战机动性 (亦可于「配装」按方案保存)", "group": "移动手感", "min": 0.7, "max": 1.3, "step": 0.1, "unit": "×"},
+	{"key": "mobility", "label": "当前出战机动性 (亦可于「配装」按方案保存)", "group": "移动手感", "min": ParkourConfig.MOBILITY_MIN, "max": ParkourConfig.MOBILITY_MAX, "step": ParkourConfig.MOBILITY_STEP, "unit": "×"},
 ]
 
 var _config: ParkourConfig

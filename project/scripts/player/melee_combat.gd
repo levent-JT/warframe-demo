@@ -216,7 +216,7 @@ func start_melee(
 	var lunge_dir: Vector3 = wish_dir if wish_dir.length_squared() > 0.0 else fwd
 	var h_speed: float = Vector2(_body.velocity.x, _body.velocity.z).length()
 	var cfg: ParkourConfig = _cam_rig.config if _cam_rig else null
-	var mob: float = cfg.mobility if cfg else 1.0
+	var mob: float = cfg.mobility if cfg else ParkourConfig.DEFAULT_MOBILITY
 	var slide_min: float = cfg.slide_min_speed if cfg else 6.8
 	var bj_max: float = cfg.bullet_jump_max_speed if cfg else 26.0
 

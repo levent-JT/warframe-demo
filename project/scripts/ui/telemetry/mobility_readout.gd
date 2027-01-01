@@ -21,6 +21,10 @@ var _lbl_glide: Label
 
 func update(player: PlayerController) -> void:
 	var spd := player.velocity.length()
+	# Wind is removed from stored momentum after sliding. Report the combined
+	# motion that actually cleared the walls, including the stop at the eye.
+	if player.movement.wind and player.movement.wind.pulling:
+		spd = player.get_real_velocity().length()
 	var speed := roundi(spd*10.0)
 	if speed != _last_speed:
 		_last_speed = speed

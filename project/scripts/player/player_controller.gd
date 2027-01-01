@@ -356,6 +356,13 @@ func _physics_process(dt: float) -> void:
 		return
 	if hitstop_timer > 0.0:
 		hitstop_timer = maxf(0.0, hitstop_timer - dt)
+		# Freeze the attack and personal momentum, but keep the world moving.
+		if movement.wind and movement.wind.pulling:
+			var held_velocity := velocity
+			velocity = Vector3.ZERO
+			movement.begin_move_and_slide()
+			movement.wind.move(self, dt)
+			velocity = held_velocity
 		return
 
 	input_buf.tick_buffers(dt)
@@ -397,9 +404,7 @@ func _physics_process(dt: float) -> void:
 	if melee_hitstop > 0.0:
 		hitstop_timer = melee_hitstop
 
-	movement.begin_move_and_slide()
-	move_and_slide()
-	if movement.finish_move_and_slide(crouch_held, combat_sys.combat, _on_slam_landing):
+	if movement.move_step(dt, crouch_held, combat_sys.combat, _on_slam_landing):
 		reset_position()
 		return
 

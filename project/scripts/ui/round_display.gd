@@ -1,5 +1,7 @@
 extends Control
 
+const WindIndicator = preload("res://scripts/ui/wind_indicator.gd")
+
 var session
 var player: PlayerController
 var font: Font
@@ -54,13 +56,16 @@ func _draw() -> void:
 			draw_rect(Rect2(mid-100,65,200,32),ink)
 			_text(session.message,mid-100,87,15,Color.WHITE,200)
 
+	if is_instance_valid(player):
+		WindIndicator.draw(self, font, player, 102.0 if has_session else 18.0)
+
 	# Unified Warframe-style Dual Shield (100) + Mobility-Scaled Health (25..175) Vitals Panel
 	var cur_max_hp: float = session.max_hp if has_session else (player.config.get_max_health() if player and player.config else 100.0)
 	var cur_hp: float = session.hp if has_session else cur_max_hp
 	var cur_max_sh: float = session.max_shield if has_session else ParkourConfig.BASE_SHIELD
 	var cur_sh: float = session.shield if has_session else cur_max_sh
 	var sh_delay: float = session.shield_delay if has_session else 0.0
-	var mob: float = player.config.mobility if (is_instance_valid(player) and player.config) else 1.0
+	var mob: float = player.config.mobility if (is_instance_valid(player) and player.config) else ParkourConfig.DEFAULT_MOBILITY
 
 	var hp_ratio := clampf(cur_hp / maxf(1.0, cur_max_hp), 0.0, 1.0)
 	var sh_ratio := clampf(cur_sh / maxf(1.0, cur_max_sh), 0.0, 1.0)

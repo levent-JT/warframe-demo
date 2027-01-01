@@ -19,9 +19,12 @@ var bullet_jump_fov_kick := 6.8
 var auto_sprint: bool = false
 
 # Warframe Conclave Mobility & Survivability Trade-off:
-# Default 1.0 (100 HP + 100 Shield). Range 0.7..1.3: every +0.1 mobility -> -25 HP, every -0.1 -> +25 HP.
-# Scales parkour velocity (Bullet Jump, Slide speed + inverse friction, Roll, Wall Hop) 1:1 like WF Conclave,
-# while base ground sprint scales gently around 1.0 (tanky 0.7 -> nimble 1.3).
+# Gear tiers retain their HP budgets. Movement formulas keep their 1.0 speed
+# reference, so the new balanced tier also slows down walking and sprinting.
+const MOBILITY_MIN := 0.6
+const MOBILITY_MAX := 1.2
+const MOBILITY_STEP := 0.1
+const DEFAULT_MOBILITY := 0.9
 const BASE_HEALTH := 100.0
 const BASE_SHIELD := 100.0
 const HEALTH_PER_TENTH_MOBILITY := 25.0
@@ -29,13 +32,15 @@ const SHIELD_REGEN_DELAY := 5.0
 const SHIELD_REGEN_RATE := 30.0
 
 static func snap_mobility(value: float) -> float:
-	return clampf(snappedf(value, 0.1), 0.7, 1.3)
+	if not is_finite(value):
+		return DEFAULT_MOBILITY
+	return clampf(snappedf(value, MOBILITY_STEP), MOBILITY_MIN, MOBILITY_MAX)
 
 static func health_for_mobility(mob: float) -> float:
-	var m := snap_mobility(mob)
-	return clampf(roundf(BASE_HEALTH - (m - 1.0) * 10.0 * HEALTH_PER_TENTH_MOBILITY), 25.0, 175.0)
+	var tier := roundi((snap_mobility(mob) - DEFAULT_MOBILITY) / MOBILITY_STEP)
+	return BASE_HEALTH - tier * HEALTH_PER_TENTH_MOBILITY
 
-var mobility := 1.0:
+var mobility := DEFAULT_MOBILITY:
 	set(value):
 		mobility = snap_mobility(value)
 
@@ -153,8 +158,8 @@ var sfx_volume: float = 1.0:
 var muted: bool = false
 
 const SLIDERS := [
-	{"key":"mobility", "label":"机动性  0.7–1.3 (±0.1 ∓25血)", "group":"移动  /  WF 机动标准 1.0", "min":0.7,"max":1.3,"step":0.1,"unit":"×"},
-	{"key":"auto_sprint", "label":"自动冲刺", "group":"移动  /  WF 机动标准 1.0", "bool":true},
+	{"key":"mobility", "label":"机动性 (±0.1 ∓25血)", "group":"移动", "min":MOBILITY_MIN,"max":MOBILITY_MAX,"step":MOBILITY_STEP,"unit":"×"},
+	{"key":"auto_sprint", "label":"自动冲刺", "group":"移动", "bool":true},
 	{"key":"cs_sensitivity", "label":"鼠标灵敏度", "group":"瞄准", "min":0.1,"max":6.0,"step":0.01,"unit":""},
 	{"key":"cs_zoom_ratio", "label":"开镜倍率", "group":"瞄准", "min":0.4,"max":1.5,"step":0.02,"unit":"×"},
 	{"key":"base_fov", "label":"视野 (65–120)", "group":"视角", "min":65.0,"max":120.0,"step":1.0,"unit":"°"}
@@ -175,7 +180,7 @@ func get_cm_per_360(dpi: float = 800.0) -> float:
 	return (counts_per_360 / dpi) * 2.54
 
 func reset_defaults() -> void:
-	mobility = 1.0
+	mobility = DEFAULT_MOBILITY
 	cs_sensitivity = 1.0
 	cs_zoom_ratio = 1.0
 	base_fov = 74.0
@@ -227,5 +232,5 @@ func from_dict(d: Dictionary) -> void:
 		if spec.get("bool",false):
 			if d[k] is bool:
 				set(k,d[k])
-		elif d[k] is float or d[k] is int:
+		elif (d[k] is float or d[k] is int) and is_finite(float(d[k])):
 			set(k,clampf(d[k],spec.min,spec.max))

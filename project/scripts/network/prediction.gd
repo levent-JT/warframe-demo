@@ -59,7 +59,9 @@ func reconcile(s: Dictionary) -> void:
 	_remaining = s.pos - (_positions[_ack] + _offset)
 	# A small persistent mismatch on opposite sides of a curb cannot be
 	# resolved by sweeping toward the server through solid geometry.
-	var resting: bool = (s.flags & 1) and s.vel.length_squared() < 0.25 and _player.is_on_floor() and _player.velocity.length_squared() < 0.25
+	var wind := _player.movement.wind
+	var resting: bool = (not wind or not wind.pulling) and (s.flags & 1) and (
+		s.vel.length_squared() < 0.25 and _player.is_on_floor() and _player.velocity.length_squared() < 0.25)
 	_stalled = _stalled+1 if resting and _remaining.length_squared() > 0.01 else 0
 	if _remaining.length_squared() < 0.0016:
 		_remaining = Vector3.ZERO

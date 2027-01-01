@@ -14,7 +14,7 @@ const WINDMILL_COUNT := 7
 
 const CHUNK_DIR := Solids.CHUNK_DIR
 const TEX_DIR := "res://assets/world/mondstadt/tex/"
-const NAV_RES := preload("res://assets/world/mondstadt/mondstadt_nav.res")
+const Navigation = preload("res://scripts/world/maps/city_navigation.gd")
 const VISTA_MESH := preload("res://assets/world/mondstadt/mondstadt_vista.res")
 const TERRAIN_TEX := [
 	preload("res://assets/world/mondstadt/terrain_2_-1.png"),
@@ -318,27 +318,10 @@ func _build_lantern_accents(root: Node3D) -> void:
 		root.add_child(pl)
 
 func _build_navigation(grid: AStarGrid2D) -> Dictionary:
-	var ox: float = float(NAV_RES.get_meta("nav_origin_x", -74.0))
-	var oz: float = float(NAV_RES.get_meta("nav_origin_z", -136.0))
-	var cell: float = float(NAV_RES.get_meta("nav_cell", 2.0))
-	var nx: int = int(NAV_RES.get_meta("nav_nx", 69))
-	var nz: int = int(NAV_RES.get_meta("nav_nz", 130))
-	var mask: String = String(NAV_RES.get_meta("nav_mask", ""))
-
-	grid.clear()
-	grid.region = Rect2i(0, 0, nx, nz)
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	grid.update()
-
-	if mask.length() == nx * nz:
-		for iz: int in nz:
-			var row_off := iz * nx
-			for ix: int in nx:
-				if mask.unicode_at(row_off + ix) != 49: # '1'
-					grid.set_point_solid(Vector2i(ix, iz), true)
-
+	var nav := Navigation.new()
+	nav.fill(grid)
 	var spawns: Array[Vector3] = []
-	var meta_spawns: Variant = NAV_RES.get_meta("spawns", FALLBACK_SPAWNS)
+	var meta_spawns: Variant = Navigation.DATA.get_meta("spawns", FALLBACK_SPAWNS)
 	if meta_spawns is Array:
 		for s in meta_spawns:
 			if s is Vector3:
@@ -348,9 +331,9 @@ func _build_navigation(grid: AStarGrid2D) -> Dictionary:
 
 	return {
 		"spawns": spawns,
-		"nav_origin": Vector2(ox, oz),
-		"nav_cell_size": cell,
-		"nav_bounds": Rect2(ox, oz, float(nx - 1) * cell, float(nz - 1) * cell),
+		"nav_origin": nav.origin,
+		"nav_cell_size": nav.cell,
+		"nav_bounds": Rect2(nav.origin, Vector2(nav.size - Vector2i.ONE) * nav.cell),
 		"has_elevation": true,
 		"engage_range": 68.0,
 		"shot_range": 145.0,

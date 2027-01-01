@@ -3,7 +3,7 @@ extends RefCounted
 
 # Persistent 10-slot Custom Loadout Manager.
 # Each slot stores:
-#   name (String), hero (String), mobility (float 0.7..1.3 -> HP 175..25 + 100 Shield),
+#   name (String), hero (String), mobility (float 0.6..1.2 -> HP 175..25 + 100 Shield),
 #   primary (String), primary_skin (String), secondary (String), secondary_skin (String), optic_1x (String).
 
 const MAX_SLOTS := 10
@@ -11,22 +11,22 @@ const Roster = preload("res://scripts/characters/roster.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 
 const DEFAULT_PRESETS := [
-	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.9, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.8, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.2, "primary": "wsp",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "osight"},
-	{"name": "配装 05 · 圣装远古丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": 1.0, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "holo2"},
-	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.9, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "cobra"},
-	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.1, "primary": "bow",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 09 · 智慧自瞄", "hero": "aha",     "mobility": 1.3, "primary": "smart_pistol", "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
-	{"name": "配装 10 · 疾刃特化", "hero": "keqing",  "mobility": 1.1, "primary": "m4",           "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": ParkourConfig.DEFAULT_MOBILITY, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.8, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.7, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.1, "primary": "wsp",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "osight"},
+	{"name": "配装 05 · 圣装远古丧钟", "hero": "furina",  "mobility": 1.0, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": ParkourConfig.DEFAULT_MOBILITY, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "holo2"},
+	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.8, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "cobra"},
+	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.0, "primary": "bow",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 09 · 智慧自瞄", "hero": "aha",     "mobility": 1.2, "primary": "smart_pistol", "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 10 · 疾刃特化", "hero": "keqing",  "mobility": 1.0, "primary": "m4",           "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
 ]
 
 var slots: Array[Dictionary] = []
 var active_index: int = 0
 # A saved slot can differ from what is currently equipped until deployment.
-var _live_mobility := 1.0
+var _live_mobility := ParkourConfig.DEFAULT_MOBILITY
 var _live_optic := Skins.DEFAULT_OPTIC_1X
 
 func _init() -> void:
@@ -77,11 +77,10 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	if not Roster.NAMES.has(hero_val):
 		hero_val = String(base.hero)
 
-	var mob_raw: Variant = d.get("mobility", base.mobility)
-	var mob_val: float = float(mob_raw) if (mob_raw is float or mob_raw is int) else float(base.mobility)
-	if not is_finite(mob_val):
-		mob_val = 1.0
-	mob_val = clampf(snappedf(mob_val, 0.1), 0.7, 1.3)
+	var mob_raw: Variant = d.get("mobility")
+	var mob_val := float(base.mobility)
+	if (mob_raw is float or mob_raw is int) and is_finite(float(mob_raw)):
+		mob_val = ParkourConfig.snap_mobility(float(mob_raw))
 
 	var primaries := primary_weapons()
 	var pri_val := String(d.get("primary", base.primary))

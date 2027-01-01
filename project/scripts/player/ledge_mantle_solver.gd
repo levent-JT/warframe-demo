@@ -31,6 +31,8 @@ var target_pos := Vector3.ZERO
 var ledge_point := Vector3.ZERO
 var ledge_normal := Vector3.FORWARD
 var exit_velocity := Vector3.ZERO
+var _wind_offset := Vector3.ZERO
+var _max_horizontal_speed := 0.0
 
 func setup(body: CharacterBody3D, cfg: ParkourConfig, sfx: TacticalAudio, cam_rig: PlayerCameraRig) -> void:
 	_body = body
@@ -63,6 +65,7 @@ func reset() -> void:
 	ledge_point = Vector3.ZERO
 	ledge_normal = Vector3.FORWARD
 	exit_velocity = Vector3.ZERO
+	_wind_offset = Vector3.ZERO
 
 func cancel() -> void:
 	if not active:
@@ -166,6 +169,10 @@ func try_start(
 	duration = clampf(0.14 + rise * 0.045, 0.15, 0.22) / lerpf(1.0, _config.mobility, 0.45)
 	start_pos = feet
 	target_pos = land
+	_wind_offset = Vector3.ZERO
+	# The smoothstep peaks at 1.63 times average speed. Leave some headroom
+	# to clear the lip, but never make up all motion blocked by a wall in one tick.
+	_max_horizontal_speed = 2.0 * Vector2(land.x - feet.x, land.z - feet.z).length() / duration
 	ledge_point = Vector3(wall_pos.x, top_hit.position.y, wall_pos.z)
 	ledge_normal = wn
 
@@ -194,7 +201,10 @@ func step(dt: float, wish_dir: Vector3, crouch_held: bool) -> bool:
 		lerpf(start_pos.y, target_pos.y, vert_t) + sin(progress * PI) * 0.09,
 		lerpf(start_pos.z, target_pos.z, horiz_t)
 	)
-	_body.velocity = (desired - _body.global_position) / maxf(dt, 0.0001)
+	_body.velocity = (desired + _wind_offset - _body.global_position) / maxf(dt, 0.0001)
+	var flat := Vector2(_body.velocity.x, _body.velocity.z).limit_length(_max_horizontal_speed * speed_mult)
+	_body.velocity.x = flat.x
+	_body.velocity.z = flat.y
 	if progress >= 1.0:
 		active = false
 		cooldown = MANTLE_COOLDOWN
@@ -205,3 +215,24 @@ func step(dt: float, wish_dir: Vector3, crouch_held: bool) -> bool:
 		_body.velocity = Vector3(out_dir.x * out_spd, -0.4, out_dir.z * out_spd)
 		return true
 	return false
+
+func after_wind_step(before: Vector3, dt: float) -> bool:
+	# Carry only displacement that survived the sweep. The next arc sample
+	# must not pull us back to the original line, or bank wind behind a wall.
+	var carried := _body.global_position - before - _body.velocity * dt
+	carried.y = 0.0
+	if _body.is_on_wall():
+		var normal := _body.get_wall_normal()
+		normal.y = 0.0
+		carried = carried.slide(normal.normalized())
+	_wind_offset += carried.limit_length(ParkourMovement.Wind.SPEED * dt)
+	# A following wind helps clear the lip. Crosswind or a headwind can
+	# pull us beyond arm's reach instead, including during a queued roll.
+	var miss := _wind_offset - ledge_normal * minf(0.0, _wind_offset.dot(ledge_normal))
+	if miss.length_squared() <= ParkourMovement.PLAYER_RADIUS * ParkourMovement.PLAYER_RADIUS:
+		return false
+	cancel()
+	# The climb's vertical correction is not jump momentum.
+	_body.velocity.y = minf(_body.velocity.y, 0.0)
+	_body.velocity = _body.velocity.limit_length(exit_velocity.length())
+	return true

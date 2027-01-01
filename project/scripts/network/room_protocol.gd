@@ -3,7 +3,10 @@ extends RefCounted
 # Every datagram is fixed-width, little endian. No Variant/object decoding.
 const Frame = preload("res://scripts/player/player_input_frame.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
-const VERSION := 1
+const Wind = preload("res://scripts/world/wind_chant.gd")
+const WIND_SIZE := 16
+const WIND_FLAG := 0x80
+const VERSION := 2
 const PORT := 24570
 const RATE := 32
 const CAPACITY := 12
@@ -15,14 +18,18 @@ const MODES := ["IDLE", "RUN", "SPRINT", "CROUCH", "SLIDE", "AIR", "AIR_SLIDE",
 	"AIM_GLIDE", "ROLL", "BULLET_JUMP", "DOUBLE_JUMP", "WALL_HOP", "WALL_LATCH", "MANTLE", "HARD_LAND"]
 const ROLLS := ["FORWARD", "SIDE_L", "SIDE_R", "BACKFLIP", "GLIDE_ROLL"]
 const WALLS := ["NONE", "CLIMB", "DASH", "LATCH"]
+static var _heroes := Roster.NAMES.keys()
 
 static func hello(hero: String, gun: String, mobility: float) -> PackedByteArray:
-	return PackedByteArray([87, 71, VERSION, Roster.NAMES.keys().find(hero),
+	return PackedByteArray([87, 71, VERSION, _heroes.find(hero),
 		WeaponSpecs.GUN_ORDER.find(gun), roundi(mobility * 10)])
+
+static func _valid_mobility(code: int) -> bool:
+	return code >= roundi(ParkourConfig.MOBILITY_MIN * 10) and code <= roundi(ParkourConfig.MOBILITY_MAX * 10)
 
 static func valid_hello(b: PackedByteArray) -> bool:
 	return b.size() == 6 and b[0] == 87 and b[1] == 71 and b[2] == VERSION and (
-		b[3] < Roster.NAMES.size() and b[4] < WeaponSpecs.GUN_ORDER.size() and b[5] >= 7 and b[5] <= 13)
+		b[3] < Roster.NAMES.size() and b[4] < WeaponSpecs.GUN_ORDER.size() and _valid_mobility(b[5]))
 
 static func encode(f: Frame, history: PackedByteArray) -> PackedByteArray:
 	var b := PackedByteArray()
@@ -61,12 +68,20 @@ static func _vector(b: PackedByteArray, at: int, v: Vector3) -> void:
 static func _read(b: PackedByteArray, at: int) -> Vector3:
 	return Vector3(b.decode_half(at), b.decode_half(at+2), b.decode_half(at+4))
 
-static func snapshot(tick: int, actors: Array) -> PackedByteArray:
+static func snapshot(tick: int, actors: Array, wind: Wind = null) -> PackedByteArray:
 	var b := PackedByteArray()
-	b.resize(HEADER + RECORD * actors.size())
+	var end := HEADER + RECORD * actors.size()
+	var event := wind != null and wind.active
+	b.resize(end + (WIND_SIZE if event else 0))
+	if event:
+		b.encode_u16(end, wind.serial)
+		b.encode_u16(end+2, mini(roundi(wind.age * RATE), int(Wind.TOTAL * RATE) - 1))
+		b.encode_float(end+4, wind.center.x)
+		b.encode_float(end+8, wind.center.y)
+		b.encode_float(end+12, wind.center.z)
 	b.encode_u32(0, tick)
 	b[6] = VERSION
-	b[7] = actors.size()
+	b[7] = actors.size() | (WIND_FLAG if event else 0)
 	var o := HEADER
 	for a in actors:
 		var m: ParkourMovement = a.motor
@@ -98,18 +113,41 @@ static func snapshot(tick: int, actors: Array) -> PackedByteArray:
 		o += RECORD
 	return b
 
+static func _records_end(b: PackedByteArray) -> int:
+	if b.size() < HEADER or b[6] != VERSION: return -1
+	var count := b[7] & ~WIND_FLAG
+	var end := HEADER + count * RECORD
+	if count > CAPACITY or b.size() != end + (WIND_SIZE if b[7] & WIND_FLAG else 0):
+		return -1
+	return end
+
+# Each active snapshot is self-contained for packet loss and late joins.
+static func sync_wind(b: PackedByteArray, wind: Wind) -> bool:
+	var o := _records_end(b)
+	if o < 0: return false
+	if o == b.size():
+		wind.sync(0, Wind.TOTAL, Vector3.ZERO)
+		return true
+	var id := b.decode_u16(o)
+	var age := b.decode_u16(o+2) / float(RATE)
+	var pos := Vector3(b.decode_float(o+4), b.decode_float(o+8), b.decode_float(o+12))
+	if not id or age >= Wind.TOTAL or not pos.is_finite() or pos.length_squared() > 90000:
+		return false
+	wind.sync(id, age, pos)
+	return true
+
 static func states(b: PackedByteArray) -> Dictionary:
 	var result := {}
-	if b.size() < HEADER or b[6] != VERSION or b[7] > CAPACITY or b.size() != HEADER + b[7]*RECORD:
-		return {}
-	for o in range(HEADER, b.size(), RECORD):
+	var end := _records_end(b)
+	if end < 0: return {}
+	for o in range(HEADER, end, RECORD):
 		var id := b.decode_u16(o)
 		if id == 0 or result.has(id) or b[o+6] >= Roster.NAMES.size() or b[o+7] >= WeaponSpecs.GUN_ORDER.size():
 			return {}
-		if b[o+9] >= MODES.size() or b[o+10] >= ROLLS.size() or b[o+11] >= WALLS.size():
+		if not _valid_mobility(b[o+8]) or b[o+9] >= MODES.size() or b[o+10] >= ROLLS.size() or b[o+11] >= WALLS.size():
 			return {}
 		var s := {
-			"ack": b.decode_u32(o+2), "hero": Roster.NAMES.keys()[b[o+6]], "gun": WeaponSpecs.GUN_ORDER[b[o+7]],
+			"ack": b.decode_u32(o+2), "hero": _heroes[b[o+6]], "gun": WeaponSpecs.GUN_ORDER[b[o+7]],
 			"mobility": b[o+8]*0.1, "mode": MODES[b[o+9]], "roll": ROLLS[b[o+10]], "wall": WALLS[b[o+11]],
 			"flags": b[o+12], "launch": b[o+13],
 			"pos": Vector3(b.decode_float(o+14), b.decode_float(o+18), b.decode_float(o+22)),

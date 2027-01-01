@@ -5,6 +5,7 @@ extends RefCounted
 # visual LOD posing, and firing logic (extracted from OfflineRound so future
 # online/networked match sessions share the exact same round/HUD contract).
 
+const Wind = preload("res://scripts/world/wind_chant.gd")
 const Rival = preload("res://scripts/characters/arena_rival.gd")
 
 var _grid: AStarGrid2D
@@ -83,7 +84,8 @@ func step_bot(
 	audio_bus: TacticalAudio,
 	space: PhysicsDirectSpaceState3D,
 	is_alive_cb: Callable,
-	damage_player_cb: Callable
+	damage_player_cb: Callable,
+	wind: Wind = null
 ) -> void:
 	bot.decision -= dt
 	bot.path_time -= dt
@@ -92,7 +94,7 @@ func step_bot(
 	if bot.decision <= 0.0 or not bool(is_alive_cb.call(bot.target)):
 		_choose_target(bot, fighters, player, space, is_alive_cb)
 	if bot.target < 0:
-		bot.motion = Vector3.ZERO
+		bot.motion = _move(bot, Vector3.ZERO, dt, space, wind)
 		return
 
 	var my_chest := _chest(fighters, player, bot.slot)
@@ -124,31 +126,46 @@ func step_bot(
 				break
 			bot.route.pop_front()
 
-	if velocity.length_squared() > 1e-4:
-		var next := bot.position + velocity * dt
-		var in_bounds := _nav_bounds.has_point(Vector2(next.x, next.z))
-		if in_bounds and not _grid.is_point_solid(_cell(next)):
-			if _has_elevation:
-				_ground_q.from = Vector3(next.x, bot.position.y + 1.75, next.z)
-				_ground_q.to = Vector3(next.x, bot.position.y - 2.35, next.z)
-				var ghit := space.intersect_ray(_ground_q)
-				if not ghit.is_empty() and (ghit.normal as Vector3).y > 0.52:
-					var gy: float = (ghit.position as Vector3).y
-					if absf(gy - bot.position.y) <= 1.65:
-						next.y = gy
-						bot.position = next
-					else:
-						velocity = Vector3.ZERO
-				else:
-					velocity = Vector3.ZERO
-			else:
-				bot.position = next
-		else:
-			velocity = Vector3.ZERO
-
-	bot.motion = velocity
+	bot.motion = _move(bot, velocity, dt, space, wind)
 	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
 		_fire(bot, aim, range_m, my_chest, player, world, audio_bus, space, is_alive_cb, damage_player_cb)
+
+func _move(bot: Rival, stride: Vector3, dt: float, space: PhysicsDirectSpaceState3D, wind: Wind) -> Vector3:
+	# The wind moves the bot, but only its own stride drives legs and footsteps.
+	var velocity := stride
+	var pulled := wind != null and wind.pulling
+	if pulled:
+		velocity += wind.velocity(bot.position, dt, stride)
+	if velocity.length_squared() <= 1e-4: return Vector3.ZERO
+	var next := bot.position + velocity * dt
+	# The old tile clamp could trap a bot behind a corner for the entire
+	# event. Slide along the open axis but never enter a non-walkable cell.
+	if _try_step(bot, next, space):
+		return stride
+	if pulled:
+		var first := Vector3(velocity.x,0,0) if absf(velocity.x) > absf(velocity.z) else Vector3(0,0,velocity.z)
+		for axis: Vector3 in [first, velocity-first]:
+			if axis.length_squared() <= 1e-4: continue
+			next = bot.position + axis * dt
+			if _try_step(bot, next, space):
+				return stride.project(axis)
+	return Vector3.ZERO
+
+func _try_step(bot: Rival, next: Vector3, space: PhysicsDirectSpaceState3D) -> bool:
+	if not _nav_bounds.has_point(Vector2(next.x, next.z)) or _grid.is_point_solid(_cell(next)):
+		return false
+	if not _has_elevation:
+		bot.position = next
+		return true
+	var origin := bot.position
+	_ground_q.from = Vector3(next.x, origin.y + 1.75, next.z)
+	_ground_q.to = Vector3(next.x, origin.y - 2.35, next.z)
+	var hit := space.intersect_ray(_ground_q)
+	if hit.is_empty() or hit.normal.y <= 0.52 or absf(hit.position.y-origin.y) > 1.65:
+		return false
+	next.y = hit.position.y
+	bot.position = next
+	return true
 
 func update_visuals(fighters: Array[Node3D], player: PlayerController) -> void:
 	for i: int in range(1, fighters.size()):

@@ -94,9 +94,7 @@ func simulate(dt: float) -> void:
 	motor.update_capsule_stance(low)
 	grounded = motor.process_priority_maneuvers(wish, grounded, low, controls.is_jump_held(), aim)
 	motor.execute_locomotion(dt, wish, grounded, low, aim, "NONE", Vector3.ZERO, _no_hit)
-	motor.begin_move_and_slide()
-	move_and_slide()
-	if motor.finish_move_and_slide(low, "NONE", Callable()):
+	if motor.move_step(dt, low, "NONE", Callable()):
 		_reset()
 
 func _no_hit(_origin: Vector3, _dir: Vector3) -> int:

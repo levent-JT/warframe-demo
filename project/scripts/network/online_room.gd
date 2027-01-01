@@ -4,6 +4,9 @@ signal joined(spawn: Vector3)
 signal closed(reason: String)
 signal population(size: int)
 
+const WindScene = preload("res://scripts/world/wind_scene.gd")
+var wind := WindScene.Chant.new()
+var _weather: WindScene
 const Wire = preload("res://scripts/network/room_protocol.gd")
 const Prediction = preload("res://scripts/network/prediction.gd")
 const Remote = preload("res://scripts/network/remote_runner.gd")
@@ -46,6 +49,9 @@ func _shutdown() -> void:
 	if _prediction and is_instance_valid(_player):
 		_prediction.stop()
 		_player.online_parkour = false
+	if is_instance_valid(_weather):
+		_weather.detach()
+		_weather = null
 	_prediction = null
 	active = false
 	if _open:
@@ -61,6 +67,7 @@ func _accept(b: PackedByteArray) -> void:
 	var id := b.decode_u16(4)
 	var tick := b.decode_u32(0)
 	if tick <= _tick or not states.has(id) or (_slot and _slot != id): return
+	if not Wire.sync_wind(b, wind): return
 	_tick = tick
 	var local: Dictionary = states[id]
 	states.erase(id)
@@ -71,6 +78,10 @@ func _accept(b: PackedByteArray) -> void:
 		_player.online_parkour = true
 		_cursor = tick - 2.0
 		joined.emit(local.pos)
+		if not _open: return
+		_weather = WindScene.new()
+		add_child(_weather)
+		_weather.setup(_player, wind, true)
 		_prediction = Prediction.new()
 		_prediction.start(_player)
 	_prediction.reconcile(local)
