@@ -50,6 +50,14 @@ var _settling := 0.0
 var _bracing_foot := -1
 var _rest_sign := 1.0
 
+# The leading foot is already extended. Begin the first support phase
+# as the airborne pose yields, without replaying a footstep on impact.
+func resume_from_air(side: int) -> void:
+	phase = fposmod(.5*side - .028*_rate(_speed), 1.)
+	_first_support = -1
+	_planted.fill(false)
+	_offset.fill(Vector3.ZERO)
+
 func carry_ankles_for_yaw(yaw_delta: float) -> void:
 	var yaw_step := Basis(Vector3.UP, -yaw_delta)
 	for i in 2:

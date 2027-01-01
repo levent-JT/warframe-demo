@@ -86,7 +86,8 @@ var scissor := 0.0
 var extend := 0.0
 var ascent := 0.0
 var descent := 0.0
-var landing_side := 1.0
+var landing_bias := 0.0
+var resume_foot := -1
 var relaxed := Vector2.ZERO
 var free_ground_run := false
 var jog := Vector2.ZERO
@@ -322,7 +323,7 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	if not airborne and _was_air:
 		var impact := smoothstep(1.8,20.0,-_prev_v.y)
 		landing.y += (1.95+impact*7.5)*(1.0-slide.x)
-		landing_side = lead
+		landing_bias = -.19 * lead
 		recovery = 1.0
 	second_time += dt
 	roll_time += dt
@@ -367,6 +368,13 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	var coasting := state == "IDLE" and h_speed > 0.1
 	var is_ground_move := not airborne and not p.crouching and p.combat == "NONE" and (state in ["RUN", "SPRINT"] or coasting)
 	free_ground_run = is_ground_move and not aiming
+	# Only rephase a running landing while the airborne pose still owns
+	# the limbs. A one-tick gap on stairs must not restart the stride.
+	resume_foot = -1
+	if _was_air and free_ground_run and flight.x > .9 and -local.z > maxf(3., h_speed*.8) \
+			and anticipation > .35 and roll <= 0. and launch < .1 and flip_tuck < .1:
+		resume_foot = 1 if lead > 0. else 0
+		landing_bias = .12 * lead
 	# A direction change briefly loses speed. Keep the free hand clear of
 	# the foregrip through the turn, then blend back as the player slows.
 	var carry := relaxed.x * float(state == "SPRINT" or coasting)

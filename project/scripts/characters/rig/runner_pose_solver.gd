@@ -74,6 +74,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var support: float = (1.0 - air) * (1.0 - dive) * (1.0 - dodge_w) * (1.0 - vault_w) * (1.0 - hl_w) * (1.0 - slam_rec_w)
 
 	stride_sys.phase = rig.stride
+	if m.resume_foot >= 0 and rig._cycle:
+		stride_sys.resume_from_air(m.resume_foot)
 	stride_sys.advance(dt, local, support, maxf(duck - dive, slam))
 	if rig._cycle and rig._sampled:
 		stride_sys.step_pivot(dt, clampf(yaw_rate * dt, -0.06, 0.06), support, duck)
@@ -127,7 +129,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	pivot.y -= cut.x
 	pivot.y -= compression
 	pivot.z += m.brake.x * 0.24 * support
-	pivot.x -= lean * 0.073 + compression * 0.19 * m.landing_side
+	# Transfer weight towards the extended foot as the knee compresses.
+	pivot.x += compression * m.landing_bias - lean * 0.073
 	var sink := dive * (0.78 + 0.22 * dive)
 	sink -= 0.55 * dive * (1.0 - dive) * smoothstep(0.0, 3.0, m.slide.y) * (1.0 - air)
 	var hover_float := sin(rig.clock * 3.1) * 0.028 * lift * (1.0 - dodge_w)
