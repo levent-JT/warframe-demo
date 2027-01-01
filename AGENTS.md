@@ -33,11 +33,11 @@
 
 - **目标定位**：Warframe Parkour 2.0 机动体系（滑铲、子弹跳、二段跳、空中翻滚、空中瞄准滑翔、蹬墙跳/贴墙吸附、近战连斩/旋风斩/下砸及随时打断）结合干净明快的现代化竞技场画风（参考 THE FINALS / Fortnite）与二次元高精角色。
   - **客户端算力基准与零视觉降级红线**：目标客户端运行平台为高帧率 Windows x64 桌面端（**9800X3D + RTX 5080**），性能充裕；**严禁为省开销擅自降级任何角色/布料/贴图/阴影/着色器视觉表现**（如降 240 Hz XPBD、减发丝/描边/高光、降画质超采等），仅允许在视觉 100% 等价的前提下做纯代码设计级优化与解耦。
-  - **云端联机架构设计根基（32-tick 权威服务器）**：联机版目标部署在 **Linux 云端权威服务器，固定仿真频率 `32 tick/s`（`31.25 ms/tick`），单局上限 `12` 人，大尺度地图、纯枪战 + 跑酷无复杂英雄技能**。一切核心移动、输入采样、命中/血盾状态与对局规则的模块边界，均需面向「客户端 120 Hz 本地预测/渲染表现 ↔ 云端 32-tick 权威仿真与状态回滚对账」进行解耦（见 §3.2）。
+  - **云端联机架构设计根基（32-tick 权威服务器）**：联机版目标部署在 **Linux 云端权威服务器，固定仿真频率 `32 tick/s`（`31.25 ms/tick`），单局上限 `12` 人，大尺度地图、纯枪战 + 跑酷无复杂英雄技能**。一切核心移动、输入采样、命中/血盾状态与对局规则的模块边界，均需面向「客户端 240 Hz 本地预测/渲染表现 ↔ 云端 32-tick 权威仿真与状态回滚对账」进行解耦（见 §3.2）。
 - **远程仓库**：`https://github.com/levent-JT/warframe-demo`（分支 `main`）。
 - **引擎与渲染**：
   - Godot **4.4.1 Stable**（Windows x64 便携包内置），渲染后端 **`forward_plus`（Vulkan 1.4）**，主场景 `res://scenes/main.tscn`。
-  - 物理更新 **120 Hz**（`physics_ticks_per_second=120`，`physics_jitter_fix=0.0`，`max_physics_steps_per_frame=8`）；`physics_interpolation=false`，仅对相机位置插值，鼠标转镜保持渲染时钟 0 延迟。
+  - 客户端物理更新 **240 Hz**（`physics_ticks_per_second=240`，`physics_jitter_fix=0.0`，`max_physics_steps_per_frame=16`）；`physics_interpolation=false`，仅对相机位置插值，鼠标转镜保持渲染时钟 0 延迟。
   - 两档画质（`GraphicsQuality`）：
     - **`0` 性能**：100% 原生清晰 3D 渲染比例、FXAA（关闭 MSAA 与 SSAO/SSIL/Glow）、2048 2-split 柔影（72 m）、流畅档角色网格（`*_play.res`），依然全额启用 2K VRAM 压缩（BC7/BC5）高清 PBR 地图材质包（共用 ORM 贴图，保留烘焙 AO）。
     - **`1` 满配（默认）**：133% 超采样、4× MSAA + FXAA、8192 4-split 高级柔影（140 m）、高质量 SSAO + 中等 SSIL 实时全局间接光、Screen-Blend 辉光、高精档角色网格（`*_detail.res`）、第一人称武器视口 4× MSAA。
@@ -61,7 +61,7 @@ wargame/
 ├─ tools/godot/
 │  └─ Godot_v4.4.1-stable_win64.exe.zip # 随仓分发的便携引擎压缩包（解压后 .exe 与 appdata 已 gitignore）
 └─ project/
-   ├─ project.godot                    # 引擎配置（Forward+, 120 Hz, 8192 阴影）
+   ├─ project.godot                    # 引擎配置（Forward+, 240 Hz, 8192 阴影）
    ├─ scenes/                          # main.tscn 与 nahida.tscn
    ├─ materials/                       # 17 个纳西妲主材质、描边与边缘光 .tres
    ├─ skins/weapons/                   # 开放式 Drop-In 武器皮肤插件目录（<weapon_id>/<skin_id>/skin.json）与 README.md 创作规范
@@ -120,10 +120,10 @@ wargame/
 
 ### 3.1 运行时资源与状态归属
 
-- **直连跑酷第一阶段**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 120 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机暂时只开放跑酷，开火、换枪、近战、伤害、计分未接入。
-- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端只使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。出生点在城门内道路，按占用情况分配。
-- `network/room_protocol.gd` 固定宽度协议。通道 0 可靠提交版本、角色、主武器和机动档，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 8 字节头部加每人 64 字节，满员净快照出站约 2.38 Mbps。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
-- `network/online_room.gd` 管理房间。客户端 `prediction.gd` 用整数相位从 120 Hz 采样到 32 Hz，按确认序号比较历史位置，保留未确认位移，沿碰撞平滑校正，大偏差直接对齐。尚未实现完整动作状态回滚重放。`remote_runner.gd` 缓冲约 2 步快照驱动第三人称骨架、衣料与脚步，无本地控制、镜头和战斗碰撞。回归应覆盖两个独立客户端、不同角色、乱序或丢包、退出重连、同图恢复离线以及 12 个模拟连接。
+- **直连跑酷第一阶段**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 240 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机暂时只开放跑酷，开火、换枪、近战、伤害、计分未接入。
+- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端只使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。出生点在城门内道路，按占用情况分配。
+- `network/room_protocol.gd` 固定宽度协议。通道 0 可靠提交版本、角色、主武器和机动档，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每个网络步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 8 字节头部加每人 64 字节，满员净快照出站约 2.38 Mbps。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
+- `network/online_room.gd` 管理房间。客户端 `prediction.gd` 用整数相位从 240 Hz 采样到 32 Hz（交替间隔 8 步和 7 步，每 15 步发两包），按确认序号比较历史位置，保留未确认位移，沿碰撞平滑校正，大偏差直接对齐。尚未实现完整动作状态回滚重放。`remote_runner.gd` 缓冲约 2 步快照驱动第三人称骨架、衣料与脚步，无本地控制、镜头和战斗碰撞。回归应覆盖两个独立客户端、不同角色、乱序或丢包、退出重连、同图恢复离线以及 12 个模拟连接。
 
 - **双视角瞄准**：`PlayerCameraRig.third_person` 保留 `F` 选择的基础视角（默认第三人称），`Q` 保留左右肩位。右键由 `ads_transition.gd` 推进到安全眼位并收窄视野，松开反向过渡。只在起镜时采样中心深度用于视差补偿。物理 `ads_blend` 控制散射与灵敏度，`pose_ads` 和 `render_ads` 控制动画，`viewmodel_weight` 交接手臂视口，`first_person_view` 选择枪焰。弹道和智慧手枪共用 `shot_origin()`，镜头尚有偏移时复查掩体。翻滚和子弹跳立即取消开镜精度，镜头单独平滑退回。
 - **角色手臂**：`first_person_arm_mesh.gd` 按角色及画质缓存前臂、手指与袖口的独立蒙皮网格，沿用原角色材质。`first_person_arms.gd` 持有本地骨架，`first_person_grip.gd` 从枪械握点、扳机、换弹与拉弓状态求手腕姿势。配装、复活和画质变更时预载。武器使用独立 66° 视口。1× 使用实体光学镜片上的分划，程序化枪身与第三人称瞄具分开缓存。战弓的拉弦形变同时作用于第一和第三人称。
@@ -218,7 +218,7 @@ wargame/
 2. **高内聚单职责拆分与文件体量上限（防止巨型文件拖垮协作）**
    - **文件体量红线**：新增或迭代 GDScript 应保持单一职责，**软上限 `~350` 行、硬警戒线 `500` 行**；达到警戒线时优先按职责抽离独立子模块，禁止向现有协调器不断堆叠分支。新增 helper 类一律通过 `const X = preload("res://...")` 显式引入，不依赖编辑器生成的 `global_script_class_cache.cfg`，确保仓库克隆后双击即玩零失败。
    - **32-tick 权威云服边界（联机设计根基）**：
-     - 输入包契约：`player/player_input_frame.gd`（`PlayerInputFrame`，含 `tick`、`move_axes`、`yaw/pitch`、按键位掩码、`weapon_slot` 与序列化接口）作为客户端 120 Hz 预测与云端 32-tick 权威仿真的统一指令边界；
+     - 输入包契约：`player/player_input_frame.gd`（`PlayerInputFrame`，含 `tick`、`move_axes`、`yaw/pitch`、按键位掩码、`weapon_slot` 与序列化接口）作为客户端 240 Hz 预测与云端 32-tick 权威仿真的统一指令边界；
      - 统一战斗血盾组件：`core/health_shield_component.gd`（`HealthShieldComponent`）是玩家、AI 对手、训练靶子与未来远端联机角色的唯一生命/护盾/减伤/延迟回盾计算真源，禁止在各实体重复复制血盾公式；`ArenaRival` 通过 `eliminated` 信号与对局解耦，严禁 `get_parent()` 向上穿透；
      - 配置持久化与内存状态解耦：`core/settings_store.gd` 专职 JSON 磁盘读写；`ParkourConfig` 负责机动/血量公式单真源，`LoadoutManager.sync_live_tuning()` 保证配置页改动实时同步至当前激活配装槽，不发生切回游戏静默回滚。
    - **核心模块职责拆解**：

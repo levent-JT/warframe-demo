@@ -15,6 +15,7 @@ var _listening := false
 
 func _initialize() -> void:
 	Engine.physics_ticks_per_second = Wire.RATE
+	Engine.max_physics_steps_per_frame = 8
 	Engine.max_fps = Wire.RATE
 	var port := Wire.PORT
 	var address := "0.0.0.0"

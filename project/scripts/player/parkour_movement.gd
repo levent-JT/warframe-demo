@@ -1,7 +1,7 @@
 class_name ParkourMovement
 extends RefCounted
 
-# 120Hz Warframe Parkour 2.0 locomotion coordinator:
+# Shared locomotion coordinator (240 Hz client, 32 Hz authoritative room):
 # Owns capsule height/headroom, ground/sprint/crouch/slide/slope acceleration,
 # RMB aim-glide, and air jump-kick; delegates wall mechanics to WallParkourSolver and
 # burst maneuvers / landing cancellation to ParkourManeuvers.

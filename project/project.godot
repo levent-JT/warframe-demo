@@ -50,9 +50,10 @@ driver/output_latency=15
 ; Only the camera position is interpolated. Mouse rotation stays on the render clock.
 common/physics_interpolation=false
 
-common/physics_ticks_per_second=120
+common/physics_ticks_per_second=240
 common/physics_jitter_fix=0.0
-common/max_physics_steps_per_frame=8
+; Preserve the 66.7 ms catch-up window on slow render frames.
+common/max_physics_steps_per_frame=16
 
 [rendering]
 

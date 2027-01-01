@@ -2,8 +2,8 @@ class_name PlayerInputFrame
 extends RefCounted
 
 # Serializable per-tick UserCmd / Input Command packet.
-# Designed as the canonical boundary between 120 Hz local client prediction and
-# future 32-tick authoritative cloud server simulation (12-player arena).
+# Shared input boundary between 240 Hz local client prediction and
+# 32-tick authoritative server simulation (12-player arena).
 
 const BTN_JUMP := 1 << 0
 const BTN_CROUCH := 1 << 1
