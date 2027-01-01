@@ -30,7 +30,7 @@ project/skins/weapons/<weapon_id>/<skin_id>/
 | 主武器 | `m4` | M4（步枪，支持 1× 镜） | 1P GLB + 3P 合批 |
 | 主武器 | `ak` | AK（重步枪，支持 1× 镜） | 程序化 |
 | 主武器 | `wsp` | WSP（微冲，支持 1× 镜） | 1P GLB + 3P 合批 |
-| 主武器 | `knell` | 圣装丧钟（特殊步枪，2× 镜） | 程序化 |
+| 主武器 | `knell` | 圣装远古丧钟（Sybaris Prime，双连发杠杆步枪，1× 镜） | 程序化，第一人称分件 `Lever` / `BoltCarrier` / `Magazine` |
 | 主武器 | `latron` | 拉特龙（特殊步枪，1× 镜） | 程序化 |
 | 主武器 | `bow` | 复合战弓（蓄力弓） | 程序化 |
 | 主武器 | `smart_pistol` | 智慧手枪（自瞄武器） | 程序化 |

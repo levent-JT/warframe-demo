@@ -2,7 +2,7 @@ class_name WeaponCombat
 extends RefCounted
 
 # Weapon state, loadout primary/secondary slot management, reload & reload cancel,
-# sub-tick fire cadence, bolt-action audio & Death Knell timer, delegating
+# sub-tick fire cadence, bolt and lever timing, delegating
 # charge-draw weapons to BowChargeController, auto-aim locking to SmartLockScanner,
 # hitscan/recoil to BallisticsSolver, and melee combos to MeleeCombat.
 
@@ -24,7 +24,7 @@ const Inventory = preload("res://scripts/player/loadout_inventory.gd")
 var inventory := Inventory.new()
 var ammo: Dictionary:
 	get: return inventory.ammo
-var overdrive: float = 0.0
+var _lever_remaining := 0.0
 
 var beam := BeamCycle.new()
 var bow_ctrl := BowCharge.new()
@@ -44,7 +44,10 @@ var active_weapon: String:
 	set(v): inventory.active_weapon = v
 var selected_gun: String:
 	get: return inventory.selected_gun
-	set(v): inventory.selected_gun = v
+	set(v):
+		if inventory.selected_gun != v:
+			_lever_remaining = 0.0
+		inventory.selected_gun = v
 var primary_gun: String:
 	get: return inventory.primary_gun
 	set(v): inventory.primary_gun = v
@@ -142,13 +145,19 @@ func setup(
 func reset() -> void:
 	_reload.reset()
 	_trigger.reset()
-	overdrive = 0.0
+	_lever_remaining = 0.0
 	_cancel_beam()
 	cancel_bow_draw()
 	clear_smart_lock()
 	inventory.reset()
 	ballistics.reset()
 	melee.reset()
+
+func lever_stroke() -> float:
+	if _lever_remaining <= 0.0:
+		return 0.0
+	var progress := 1.0 - _lever_remaining / float(WeaponSpecs.STATS[selected_gun].lever_cycle)
+	return smoothstep(0.10, 0.48, progress) - smoothstep(0.55, 1.0, progress)
 
 func get_current_ammo() -> int:
 	return inventory.current_ammo()
@@ -206,7 +215,7 @@ func set_loadout_weapons(pri: String, sec: String, restrict: bool, equip_primary
 		if melee.combat != "NONE":
 			melee.cancel_combat_state()
 		_reload.reset()
-		overdrive = 0.0
+		_lever_remaining = 0.0
 		clear_trigger_queue()
 		clear_smart_lock()
 		ballistics.reset_spray()
@@ -258,7 +267,6 @@ func switch_gun(target_gun: String) -> void:
 	clear_trigger_queue()
 	clear_smart_lock()
 	if changed_gun:
-		overdrive = 0.0
 		_reload.bolt_audio_timer = -1.0
 		ballistics.reset_spray()
 	_trigger.equip(changed_gun)
@@ -276,8 +284,12 @@ func try_start_reload() -> void:
 	_reload.begin(inventory, _audio)
 
 func tick_timers(dt: float) -> void:
-	if overdrive > 0.0:
-		overdrive = maxf(0.0, overdrive - dt)
+	if _lever_remaining > 0.0:
+		var stats := WeaponSpecs.get_gun_stats(selected_gun)
+		var release := 0.9 * float(stats.lever_cycle)
+		if _lever_remaining > release and _lever_remaining - dt <= release:
+			_audio.play(String(stats.lever_sound), -18.0, 1.12, 0.015)
+		_lever_remaining = maxf(0.0, _lever_remaining - dt)
 	melee.tick_combo_timer(dt)
 	_reload.tick(dt, inventory, _audio)
 
@@ -315,7 +327,7 @@ func tick_trigger(dt: float, held: bool, can_fire: bool, melee_pending: bool) ->
 		_cancel_cb.call("SHOOT")
 		active_weapon = "rifle"
 	_trigger.tick_gun(dt, inventory, held, in_melee or melee.started_this_tick or melee_pending,
-			reload_timer > 0.0, overdrive > 0.0, _perform_shoot)
+			reload_timer > 0.0, _perform_shoot)
 
 func _tick_charge_trigger(dt: float, held: bool, melee_pending: bool) -> void:
 	if melee.started_this_tick or melee_pending or reload_timer > 0.0:
@@ -358,8 +370,7 @@ func _perform_shoot(override_damage: float = -1.0) -> float:
 	# only if an earlier discharge in the same frame killed the lock.
 	if is_smart and smart_scanner.target != null and not smart_scanner.target.alive:
 		refresh_smart_lock()
-	if overdrive <= 0.0:
-		ammo[selected_gun] = int(ammo[selected_gun]) - cost
+	ammo[selected_gun] = int(ammo[selected_gun]) - cost
 
 	if stats.has("beam_duration"):
 		beam.start(stats)
@@ -369,11 +380,9 @@ func _perform_shoot(override_damage: float = -1.0) -> float:
 
 	var lock_bot: TargetBot = smart_scanner.target if is_smart else null
 	var lock_pt: Vector3 = smart_scanner.point if lock_bot != null else Vector3.ZERO
+	if stats.has("lever_cycle") and _trigger.ends_burst():
+		_lever_remaining = float(stats.lever_cycle)
 	var cadence := ballistics.fire_discharge(selected_gun, override_damage, lock_bot, lock_pt)
-
-	if WeaponSpecs.has_death_knell(selected_gun) and ballistics.headshot:
-		overdrive = float(stats.get("death_knell_duration", 2.0))
-		ammo[selected_gun] = int(stats.mag)
 
 	if WeaponSpecs.is_bolt_action(selected_gun) and get_current_ammo() > 0:
 		_reload.bolt_audio_timer = float(stats.get("bolt_audio_delay", 0.15))

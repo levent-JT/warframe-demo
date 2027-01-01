@@ -115,7 +115,28 @@ func build() -> Dictionary:
 	sounds["auto_shot"] = _report(60.0, 188.0, 25.0, 1.01, 0.031, 0.21)
 	sounds["beam_rise"] = _charge_rise()
 	sounds["flux_pulse"] = _report(54.0, 490.0, 18.0, 0.66, 0.026, 0.28)
+	sounds["lever_shot"] = _lever_mix(sounds.rifle_shot, sounds.shotgun_shot, sounds.brass)
 	return sounds
+
+# Mix existing bank recordings once. Each discharge plays only its own report,
+# so cancelling a pair also cancels the second sound.
+func _lever_mix(rifle: AudioStreamWAV, heavy: AudioStreamWAV, brass: AudioStreamWAV) -> AudioStreamWAV:
+	var body := heavy.data
+	var attack := rifle.data
+	var ring := brass.data
+	var frames := PackedFloat32Array()
+	frames.resize(body.size() / 2)
+	var delay := int(0.018 * SAMPLE_RATE)
+	for i in frames.size():
+		var sample := 0.64 * body.decode_s16(i * 2)
+		var snap := int(i * 1.25) * 2
+		if snap < attack.size():
+			sample += 0.56 * attack.decode_s16(snap)
+		var tail := int((i - delay) * 0.65) * 2
+		if tail >= 0 and tail < ring.size():
+			sample += 0.28 * ring.decode_s16(tail)
+		frames[i] = sample / 32768.0
+	return make_wav(frames)
 
 func _charge_rise() -> AudioStreamWAV:
 	var samples := PackedFloat32Array()

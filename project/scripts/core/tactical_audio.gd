@@ -14,6 +14,7 @@ const SHOT_MIX := {
 	"heavy_pistol_shot": {"db": -10.5, "range_m": 55.0},
 	"smg_shot":          {"db": -11.5, "range_m": 50.0},
 	"rifle_shot":        {"db": -10.0, "range_m": 68.0},
+	"lever_shot":        {"db": -12.0, "range_m": 68.0},
 	"shotgun_shot":      {"db": -11.5, "range_m": 80.0}, # Heavy sniper report
 }
 

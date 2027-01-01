@@ -50,13 +50,17 @@ func release_arrow(gun: String, cadence: float) -> void:
 	tap_life = 0.0
 	_ready_at[gun] = _clock + cadence
 
+# Read inside the discharge callback, before decrementing or starting a reload.
+func ends_burst() -> bool:
+	return _burst_left == 1
+
 func tick_gun(dt: float, inventory: Inventory, held: bool, blocked: bool,
-		reloading: bool, overdrive: bool, fire: Callable) -> void:
+		reloading: bool, fire: Callable) -> void:
 	var gun := inventory.selected_gun
 	var stats := WeaponSpecs.get_gun_stats(gun)
 	if blocked:
 		_burst_left = 0
-	var continuous: bool = held and not rearm_required and (overdrive or stats.fire_mode == "auto")
+	var continuous: bool = held and not rearm_required and stats.fire_mode == "auto"
 	var wait := _remaining(gun)
 	var tap := tap_life > 0.0 and wait + dt <= tap_life + CLOCK_EPSILON
 	var requested := (tap or continuous or _burst_left > 0) and not reloading and (not blocked or tap_life > 0.0)

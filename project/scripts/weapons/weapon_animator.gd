@@ -62,6 +62,7 @@ func set_skin_model(gun_id: String, model: Node3D) -> void:
 	gp.bolt_rest = bolt.position
 	gp.bolt_axis = bolt.rotation
 	gp.manual = manual
+	gp.lever = model.get_node_or_null("Lever") as MeshInstance3D
 	gp.magazine = mag
 	gp.mag_rest = mag.position
 	gp.mag_rest_rot = mag.rotation
@@ -241,6 +242,13 @@ func _animate_articulated_parts(
 	var ch_is_side: bool = bool(spec["ch_is_side"])
 	var reloading := rp >= 0.0
 	var rack: float = (smoothstep(0.68, 0.80, rp) - smoothstep(0.83, 0.94, rp)) if reloading else 0.0
+	var lever := gp.get("lever") as Node3D
+	var stroke := 0.0
+	if lever:
+		stroke = maxf(player.combat_sys.lever_stroke(), rack)
+		var pin := Vector3(0, 0.047, 0.059)
+		var turn := Basis(Vector3.RIGHT, stroke * 0.78)
+		lever.transform = Transform3D(turn, pin - turn * pin)
 
 	if gp.has(&"BarrelPair") and not gp.has("handling"):
 		var hinge := Vector3(0.0, 0.066, -0.036)
@@ -264,7 +272,9 @@ func _animate_articulated_parts(
 		var bolt_frac: float = maxf(maxf(sin(clampf(_bolt_kick, 0.0, 1.0) * PI), empty_lock), rack)
 		# A manually operated bolt turns before translating. Reloading cancels
 		# the shot cycle and the reload phase takes over the same handle.
-		if gp.get("manual",false):
+		if lever:
+			bolt_frac = stroke
+		elif gp.get("manual",false):
 			var lift := smoothstep(0.052,0.11,_bolt_cycle_age) - smoothstep(0.416,0.46,_bolt_cycle_age)
 			if reloading:
 				lift = smoothstep(0.60,0.68,rp) - smoothstep(0.94,1.0,rp)
@@ -315,6 +325,9 @@ func _apply_firearm_pose(
 	var pos: Vector3 = hip_pos.lerp(ads_pos, ads) + motion * (1.0 - ads)
 	pos.y += spring.breath_y - spring.gun_draw_kick * 0.24
 	var rot := Vector3(-spring.gun_draw_kick * 0.48 - bolt_cycle * 0.055, -spring.sway.x * 0.85, -spring.lag.x * 1.4 - bolt_cycle * 0.16) + spring.rec_rot
+	var lever := player.combat_sys.lever_stroke() * (1.0 - ads)
+	rot += Vector3(-0.042, 0, -0.078) * lever
+	pos.y -= 0.012 * lever
 	# Camera and gun share a reversible ADS curve. Let the stock rise first,
 	# then unwind the slight cant as the optic settles on the aim ray.
 	var lift := 4.0 * ads * (1.0 - ads)

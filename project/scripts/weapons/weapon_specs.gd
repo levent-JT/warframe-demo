@@ -89,7 +89,7 @@ const STATS := {
 	"m4": Standard.M4,
 	"ak": Special.AK,
 	"wsp": Standard.WSP,
-	"knell": Special.KNELL,
+	"knell": Special.SYBARIS_PRIME,
 	"latron": Special.LATRON,
 	"bow": Special.BOW,
 	"smart_pistol": Special.SMART_PISTOL,
@@ -154,9 +154,6 @@ static func is_smart_aim(id: String) -> bool:
 
 static func smart_range(id: String) -> float:
 	return float(get_gun_stats(id).get("smart_range", 0.0))
-
-static func has_death_knell(id: String) -> bool:
-	return bool(STATS.get(id, {}).get("death_knell", false))
 
 static func is_heavy_caliber(id: String) -> bool:
 	return bool(STATS.get(id, {}).get("heavy_caliber", false))

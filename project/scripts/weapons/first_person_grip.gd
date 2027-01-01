@@ -59,7 +59,10 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 			var t := reload_phase
 			var reach := smoothstep(0.0, 0.12, t) - smoothstep(0.57, 0.68, t)
 			var rack := smoothstep(0.60, 0.70, t) - smoothstep(0.91, 1.0, t)
-			if parts.has("right_tab"):
+			if parts.get("lever"):
+				# The support hand returns to the fore-end. The firing hand cycles the loop.
+				rack = 0.0
+			elif parts.has("right_tab"):
 				right_reach = smoothstep(0.56,0.66,t) - smoothstep(0.93,1.0,t)
 				rack = 0.0
 			front = front.lerp(_magazine(parts, pistol, t), reach)
@@ -78,6 +81,12 @@ static func pose(arms: Arms, player: PlayerController, parts: Dictionary, spec: 
 
 	var left_axis := Basis(Vector3.BACK, twist)
 	var right_axis := Basis(Vector3.BACK, roll)
+	var lever := parts.get("lever") as Node3D
+	if lever:
+		var contact := Vector3(0, -0.020, 0.105)
+		rear += (lever.transform * contact - contact) * 0.65
+		right_axis = Basis(Vector3.RIGHT, lever.rotation.x * 0.42)
+		trigger *= 1.0 - smoothstep(0.0, 0.4, lever.rotation.x)
 	if handling:
 		left_axis = handling.axis
 		right_axis = Basis(Vector3.RIGHT, handling.rear_pitch)

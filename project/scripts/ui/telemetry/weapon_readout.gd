@@ -2,11 +2,9 @@ extends RefCounted
 
 var _weapon := ""
 var _secondary := ""
-var _boost := -1
 var _extra_tag := ""
 var _ammo := -1
 var _reload := -1
-var _inf_ammo := false
 var _lbl_ammo: Label
 var _lbl_gun_name: Label
 var _lbl_blade_key: Label
@@ -24,7 +22,6 @@ func refresh_keybinds(keybinds: KeybindManager) -> void:
 
 func update(player: PlayerController) -> void:
 	var cs := player.combat_sys
-	var boost := roundi(cs.overdrive * 10.0) if cs.overdrive > 0.0 else -1
 	var extra_tag := ""
 	if WeaponSpecs.is_bow(player.selected_gun) and cs.bow_drawing:
 		extra_tag = "蓄力 %d 伤" % int(roundf(cs.get_bow_damage()))
@@ -33,14 +30,12 @@ func update(player: PlayerController) -> void:
 	elif WeaponSpecs.is_smart_aim(player.selected_gun) and cs.smart_lock_target != null:
 		extra_tag = "锁定 %.0fm" % cs.smart_lock_dist
 
-	if _weapon != player.selected_gun or _secondary != cs.secondary_gun or _boost != boost or _extra_tag != extra_tag:
+	var weapon_changed := _weapon != player.selected_gun
+	if weapon_changed or _secondary != cs.secondary_gun or _extra_tag != extra_tag:
 		_weapon = player.selected_gun
 		_secondary = cs.secondary_gun
-		_boost = boost
 		_extra_tag = extra_tag
-		if boost >= 0 and WeaponSpecs.has_death_knell(_weapon):
-			_lbl_gun_name.text = "%s · 全自动  %.1fs" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), boost * 0.1]
-		elif extra_tag != "":
+		if extra_tag != "":
 			_lbl_gun_name.text = "%s  ·  %s" % [WeaponSpecs.get_gun_title(_weapon).get_slice(" ", 0), extra_tag]
 		elif cs.restrict_loadout:
 			var is_pri := (_weapon == cs.primary_gun)
@@ -54,21 +49,17 @@ func update(player: PlayerController) -> void:
 
 	var reload := roundi(player.reload_timer * 10.0) if player.reload_timer > 0.0 else -1
 	var ammo := player.get_current_ammo()
-	var inf_ammo := cs.overdrive > 0.0 and WeaponSpecs.has_death_knell(_weapon)
 	var max_ammo := player.get_current_max_ammo()
-	if reload != _reload or ammo != _ammo or inf_ammo != _inf_ammo:
+	if weapon_changed or reload != _reload or ammo != _ammo:
 		var low_thresh := 1 if max_ammo <= 5 else 3
-		var tint := HudStyles.ACCENT_GOLD if (reload >= 0 or inf_ammo) else (HudStyles.TEXT_PRIMARY if ammo > low_thresh else HudStyles.ACCENT_CRIMSON)
+		var tint := HudStyles.ACCENT_GOLD if reload >= 0 else (HudStyles.TEXT_PRIMARY if ammo > low_thresh else HudStyles.ACCENT_CRIMSON)
 		_lbl_ammo.add_theme_color_override("font_color", tint)
 		_reload = reload
 		_ammo = ammo
-		_inf_ammo = inf_ammo
 		if reload >= 0 and WeaponSpecs.get_gun_stats(_weapon).has("shell_time"):
 			_lbl_ammo.text = "%d/%d  %.1fs" % [ammo, max_ammo, reload * 0.1]
 		elif reload >= 0:
 			_lbl_ammo.text = "RELOAD %.1fs" % (reload * 0.1)
-		elif inf_ammo:
-			_lbl_ammo.text = "∞ / %d" % max_ammo
 		else:
 			_lbl_ammo.text = "%d / %d" % [ammo, max_ammo]
 		_reload_bar_bg.visible = reload >= 0

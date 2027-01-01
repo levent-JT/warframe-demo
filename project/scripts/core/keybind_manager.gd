@@ -27,7 +27,7 @@ const ACTION_DEFS := [
 	{"id": "weapon_3", "label": "主武器 3 · M4 (步枪)", "type": "key", "code": KEY_3},
 	{"id": "weapon_4", "label": "主武器 4 · AK (步枪)", "type": "key", "code": KEY_4},
 	{"id": "weapon_5", "label": "主武器 5 · WSP (微冲)", "type": "key", "code": KEY_5},
-	{"id": "weapon_6", "label": "主武器 6 · 圣装丧钟 (特殊步枪)", "type": "key", "code": KEY_6},
+	{"id": "weapon_6", "label": "主武器 6 · 圣装远古丧钟 (双连发杠杆步枪)", "type": "key", "code": KEY_6},
 	{"id": "weapon_7", "label": "主武器 7 · 拉特龙 (特殊步枪)", "type": "key", "code": KEY_7},
 	{"id": "weapon_8", "label": "主武器 8 · 弓箭 (蓄力弓)", "type": "key", "code": KEY_8},
 	{"id": "weapon_9", "label": "主武器 9 · 智慧手枪 (自瞄)", "type": "key", "code": KEY_9},

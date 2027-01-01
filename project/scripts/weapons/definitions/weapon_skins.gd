@@ -27,7 +27,7 @@ const OPTIC_1X_NAMES := {
 	"osight": "Osight 微型",
 	"cobra": "Cobra 准直",
 }
-const OPTIC_1X_WEAPONS: Array[String] = ["m4", "ak", "wsp", "latron"]
+const OPTIC_1X_WEAPONS: Array[String] = ["m4", "ak", "wsp", "knell", "latron"]
 
 static func get_skins_for_weapon(gun_id: String) -> Array:
 	return Registry.get_skins_for_weapon(gun_id)

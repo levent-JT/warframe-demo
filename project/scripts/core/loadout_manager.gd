@@ -15,7 +15,7 @@ const DEFAULT_PRESETS := [
 	{"name": "配装 02 · 栓动狙击", "hero": "acheron", "mobility": 0.9, "primary": "awp",          "primary_skin": "m200_phantom", "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},
 	{"name": "配装 03 · 反器材狙", "hero": "raiden",  "mobility": 0.8, "primary": "barrett",      "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "panoramic"},
 	{"name": "配装 04 · 高速微冲", "hero": "firefly", "mobility": 1.2, "primary": "wsp",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "osight"},
-	{"name": "配装 05 · 圣装丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
+	{"name": "配装 05 · 圣装远古丧钟", "hero": "furina",  "mobility": 1.1, "primary": "knell",        "primary_skin": "default",      "secondary": "glock",       "secondary_skin": "default", "optic_1x": "panoramic"},
 	{"name": "配装 06 · 拉特龙",   "hero": "kafka",   "mobility": 1.0, "primary": "latron",       "primary_skin": "default",      "secondary": "furis",       "secondary_skin": "default", "optic_1x": "holo2"},
 	{"name": "配装 07 · 重火AK",   "hero": "hutao",   "mobility": 0.9, "primary": "ak",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "cobra"},
 	{"name": "配装 08 · 蓄力战弓", "hero": "nahida",  "mobility": 1.1, "primary": "bow",          "primary_skin": "default",      "secondary": "long_dagger", "secondary_skin": "default", "optic_1x": "panoramic"},

@@ -1,7 +1,7 @@
 class_name BallisticsSolver
 extends RefCounted
 
-# Overwatch-grade ultra-low default recoil (with explicit real recoil for Glock 3-round burst),
+# Ultra-low default recoil with explicit recoil for burst weapons,
 # hipfire dynamic cone spread + 100% pinpoint ADS (0.0 rad spread),
 # Smart Pistol FOV auto-aim steering, Bow variable charge damage, headshot detection,
 # victim deduplication, and shot_fired / hit_confirmed dispatch.
@@ -11,7 +11,7 @@ var feedback := Feedback.new()
 signal hit_confirmed(killed: bool, is_headshot: bool)
 signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit_world: bool, surface: String)
 
-var headshot := false
+var _crit_rng := RandomNumberGenerator.new()
 var _audio: TacticalAudio
 var _viewmodel: ViewmodelRig
 var _cam_rig: PlayerCameraRig
@@ -84,7 +84,7 @@ func update_recoil_render(dt: float, held: bool, selected_gun: String) -> void:
 	var recovery: float
 	var follow: float
 	if has_rec:
-		# Glock: tangible burst climb that lingers while firing bursts & rewards control.
+		# Controlled burst climb that lingers while firing bursts & rewards control.
 		recovery = float(stats.get("recoil_recovery_hold", 3.2)) if (_spray_decay_timer > 0.02 and _spray_count > 0) else float(stats.get("recoil_recovery_idle", 11.0))
 		follow = 52.0
 	else:
@@ -106,7 +106,6 @@ func fire_discharge(
 	smart_target: TargetBot = null,
 	smart_point: Vector3 = Vector3.ZERO
 ) -> float:
-	headshot = false
 	var stats: Dictionary = WeaponSpecs.STATS[selected_gun]
 	var has_rec := bool(stats.get("has_recoil", false))
 	_spray_count += 1
@@ -122,7 +121,7 @@ func fire_discharge(
 	var impulse := float(stats.get("kick", 0.0018))
 
 	if has_rec:
-		# Explicit real burst recoil (Glock 3-round burst)
+		# Burst weapons tune vertical and lateral recoil independently.
 		var rec_ads := lerpf(1.0, 0.78, ads_blend)
 		var yaw_step := float(stats.get("recoil_yaw", 0.0032))
 		recoil_kick = minf(1.0, recoil_kick + 0.32 + impulse * 18.0)
@@ -203,7 +202,11 @@ func _resolve_raycast_pattern(
 		barrel_hit = space.intersect_ray(_cover)
 		if not barrel_hit.is_empty():
 			muzzle = start
-	var any_headshot: bool = false
+	# Roll once per actual discharge. A body crit highlights the damage number
+	# but must never trigger headshot feedback or a second damage multiplier.
+	var stats := WeaponSpecs.get_gun_stats(selected_gun)
+	var crit := stats.has("crit_chance") and _crit_rng.randf() < float(stats.crit_chance)
+	var multiplier := float(stats.crit_mult) if crit else 1.0
 	var is_heavy := WeaponSpecs.is_heavy_caliber(selected_gun)
 
 	for i: int in pellets:
@@ -262,7 +265,7 @@ func _resolve_raycast_pattern(
 				var is_head: bool = bool(col_obj.get_meta("is_head"))
 				# Use the final hit ray, excluding the third-person camera boom.
 				var dist_m := _shot_ray.global_position.distance_to(pt)
-				var final_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage, is_head)
+				var final_dmg := WeaponSpecs.damage_at(selected_gun, dist_m, override_damage, is_head) * multiplier
 				if final_dmg <= 0.0:
 					if beam_phase < 0.0: shot_fired.emit(muzzle, pt, nrm, false, "")
 					continue
@@ -279,7 +282,6 @@ func _resolve_raycast_pattern(
 				if is_head:
 					_critical[idx] = 1
 					_points[idx] = pt
-					any_headshot = true
 				if beam_phase < 0.0: shot_fired.emit(muzzle, pt, nrm, false, "armor")
 			else:
 				var surf: String = str(col_obj.get_meta("surface", "concrete"))
@@ -289,9 +291,8 @@ func _resolve_raycast_pattern(
 
 	for i: int in victim_count:
 		var head := _critical[i] != 0
-		var killed := _victims[i].take_damage(_damage[i], fwd, 6.8 if is_heavy else 4.6, head, _points[i])
+		var killed := _victims[i].take_damage(_damage[i], fwd, 6.8 if is_heavy else 4.6, head or crit, _points[i])
 		feedback.record(_victims[i], killed, head, false, _points[i])
-	headshot = any_headshot
 	feedback.finish(_audio)
 
 func _emit_cover_hit(origin: Vector3, hit: Dictionary, beam_phase: float) -> void:

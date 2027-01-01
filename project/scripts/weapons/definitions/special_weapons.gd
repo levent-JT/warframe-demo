@@ -138,34 +138,39 @@ const AK := {
 }
 
 # ==============================================================================
-# Primary Special Rifles (Exact Warframe Wiki Stats + Requested Damage)
+# Primary precision rifles
 # ==============================================================================
 
-# 6. Knell Prime (圣装丧钟): 45 dmg; WF exact: 5.00 rps (300 RPM), 1 mag, 2.0s reload,
-#    Headshots refresh 2.0s of full-auto and infinite ammo, 2x scope
-const KNELL := {
-	"title": "圣装丧钟  特殊步枪",
+# Sybaris Prime. Retain the legacy "knell" save and skin key.
+# Two close shots, then the lever stroke. 2 * 90 ms + 420 ms = 600 ms per pair.
+const SYBARIS_PRIME := {
+	"title": "圣装远古丧钟  双连发杠杆步枪",
 	"slot_type": "primary",
-	"mag": 1,
+	"mag": 20,
 	"reload": 2.0,
-	"damage": 45.0,
-	"rpm": 300.0,
+	"damage": 88.0,
+	"crit_chance": 0.30,
+	"crit_mult": 2.0,
+	"rpm": 60.0 / 0.09,
+	"effective_rpm": 200.0,
+	"burst": 2,
+	"pause": 0.42,
 	"semi": true,
-	"pistol": true,
-	"scoped": true,
-	"scope_style": "orokin",
-	"death_knell": true,
-	"death_knell_duration": 2.0,
-	"zoom_mult": 2.0,
-	"ads_time": 0.150,
-	"kick": 0.0028,
-	"has_recoil": false,
-	"length": 0.25,
-	"report": "rifle_shot",
-	"pitch": 1.24,
-	"fire_mode": "semi",
+	"fire_mode": "burst",
+	"lever_cycle": 0.40,
+	"lever_sound": "pump_rack",
+	"zoom_mult": 1.5,
+	"ads_time": 0.16,
+	"kick": 0.009,
+	"has_recoil": true,
+	"recoil_yaw": 0.0004,
+	"recoil_recovery_hold": 8.0,
+	"recoil_recovery_idle": 10.0,
+	"length": 0.695,
+	"report": "lever_shot",
+	"pitch": 1.0,
 	"pellets": 1,
-	"pattern": "scope",
+	"pattern": "spray",
 	"spread_hip": 0.026,
 	"spread_ads": 0.0,
 	"hip_move_pen": 0.016,
@@ -175,7 +180,7 @@ const KNELL := {
 	"falloff_end": 200.0,
 	"falloff_min": 0.5,
 	"geometry": "knell",
-	"vm_sight": Vector3(0.0, 0.136, 0.074),
+	"vm_sight": Vector3(0.0, 0.190, 0.020),
 	"default_skin": "",
 }
 
