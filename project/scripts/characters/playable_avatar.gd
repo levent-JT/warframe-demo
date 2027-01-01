@@ -313,6 +313,7 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	# Unwrap from the foregrip before curling into a loose running hand.
 	var open_reload := grip_release if grip_release >= 0.0 else .53 * transfer
 	var opening := maxf(lerpf(0.69, 0.30, sprint_curl) * release, open_reload)
+	opening = maxf(opening,wall_brace*.94)
 	_flex = lerpf(_flex,1.-opening,1.0-exp(-23*dt))
 	if gun_id!=_fired_weapon: _trigger_age = 1.
 	var load := 1.-smoothstep(.048,.135,_trigger_age)

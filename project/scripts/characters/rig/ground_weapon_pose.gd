@@ -29,7 +29,7 @@ static func carry(base: Transform3D, root: Basis, chest: Transform3D, rear: Vect
 				WeaponSpecs.is_pistol(grip), leverage, braced)
 		base = blend(base, low, rear, minf(1.0, jog / maxf(0.0001, 1.0 - free)))
 	if free > 0.0:
-		var loose := sprint(root, chest.origin, rear, stride, motion, leverage)
+		var loose := sprint(root, chest, rear, stride, motion, leverage)
 		if air > 0.0:
 			loose = blend(loose, airborne(root, chest.origin, rear, stride, motion, air), rear, air)
 		base = blend(base, loose, rear, free)
@@ -65,11 +65,16 @@ static func low_ready(root: Basis, torso: Basis, shoulders: Vector3, rear: Vecto
 	if pistol:
 		angles = Vector3(-0.32 + pitch * 0.50 + 0.046 * sway, 0.18 + 0.04 * sway, -0.06)
 		hand = Vector3(0.036 - 0.013 * sway, -0.225 + 0.009 * beat, -0.385 + 0.013 * drive)
-	var axis := root * Basis.from_euler(angles)
+	# Turn both grips about the sternum. Following only the support
+	# shoulder cancels most of the measured sway at the trigger hand.
+	var arc := clampf((root.inverse()*torso).get_euler().y + .18, -.23, .23)
+	var follow := stride.forward_run * (.68 - .24*braced)
+	var carry_axis := root * Basis(Vector3.UP, arc*follow)
+	var axis := carry_axis * Basis.from_euler(angles)
 	var track := (root.x - torso.x) * Plan.SHOULDER * (0.20 if pistol else 0.56)
-	return Transform3D(axis, shoulders + track + root * hand - axis * rear)
+	return Transform3D(axis, shoulders + track*(1.-stride.forward_run) + carry_axis * hand - axis * rear)
 
-static func sprint(root: Basis, shoulders: Vector3, rear: Vector3, stride: Stride,
+static func sprint(root: Basis, chest: Transform3D, rear: Vector3, stride: Stride,
 		motion: Pose, leverage: float) -> Transform3D:
 	# Let the elbow lead the gun. Its forward arc is longer than the
 	# backswing, while the muzzle absorbs the second beat of the stride.
@@ -86,12 +91,15 @@ static func sprint(root: Basis, shoulders: Vector3, rear: Vector3, stride: Strid
 	var hand := Vector3(0.26 - 0.015 * swing + 0.009 * stride.arm_lead,
 		-0.35 - 0.061 * lift + 0.025 * drive * drive + 0.011 * beat - 0.08 * load,
 		-0.223 + 0.145 * swing - 0.016 * drive * drive - 0.10 * load)
-	return Transform3D(axis, shoulders + root * hand - axis * rear)
+	# Carry the grip with the moving shoulder while the barrel trails.
+	var socket := (chest.basis.x - root.x) * (Plan.SHOULDER * .72 * stride.forward_run)
+	return Transform3D(axis, chest.origin + socket + root * hand - axis * rear)
 
 # Start from the live shoulder. The upper arm leads the forearm, making
 # the wrist travel on two different arcs on its way up and back down.
 static func upper_arm(stride: Stride) -> Vector3:
 	var lead := 0.90 * stride.arm_pump + 0.43 * stride.arm_lead
+	lead = lerpf(lead, stride.capture.upper.z / 17.6, stride.forward_run * .58)
 	var angle := -0.36 + 0.67 * lead
 	var outward := 0.23 - 0.08 * lead + 0.04 * stride.arm_lead
 	return Vector3(-outward, -cos(angle), -sin(angle)).normalized()

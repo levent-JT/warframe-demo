@@ -379,7 +379,7 @@ func update_player(p: PlayerController, dt: float) -> void:
 		var handling := _weapon_display.handling
 		costume.reload_weight = 0. if preview else (handling.weight if handling else reload)
 		costume.grip_release = handling.release if handling else -1.0
-		costume.wall_brace = 0. if preview else minf(1.,_motion.wall_latch+_motion.wall_climb)
+		costume.wall_brace = 0. if preview else _motion.wall_support
 		costume.free_arm = bow_transfer if WeaponSpecs.is_bow(grip) and not preview else release.x
 		costume.sprint_curl = smoothstep(0.48, 0.95, release.y)
 		costume.focus_target = 0. if preview else minf(1.,maxf(ads,impact))

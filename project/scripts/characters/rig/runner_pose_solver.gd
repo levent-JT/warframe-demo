@@ -174,21 +174,28 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		pivot += flip_c - front_flip * flip_c
 
 	var leap := m.scissor * m.lead
-	var dash := m.wall_dash
-	var climb := m.wall_climb
+	var brace := (1.0 - _launch) * (1.0 - dodge_w)
+	var dash := m.wall_dash*brace
+	var climb := m.wall_climb*brace
 	var latch := m.wall_latch
 	var n := m.torso_wall_n
-	var reach := m.hop * m.torso_wall_side * dash
-	var brace := (1.0 - _launch) * (1.0 - dodge_w)
+	var drive := m.wall_stride.drive
+	var float_out := m.wall_stride.flight
+	var reach := drive * m.torso_wall_side * dash
 	var travel := m.glide_vel
 	var tangent := Vector3.UP.cross(n).normalized()
+	# Tuck the weapon-side shoulder against the wall on entry. The
+	# supporting elbow clears first as the body moves away.
+	var guard := m.wall_guard*brace
 	var away := Basis.IDENTITY
 	if not tangent.is_zero_approx():
-		away = Basis(tangent, deg_to_rad(36.0 + 8.0 * m.hop) * dash - 0.24 * climb)
+		away = Basis(tangent, (.055+.095*drive+.145*float_out)*dash-.127*guard - (.34-.13*drive)*climb)
 	var costume = rig.costume
 	var cross_reach := 0.048 if costume and costume.profile.small else 0.012
 	var sit := 0.022 + cross_reach * maxf(0.0, -n.x)
-	pivot += n * (0.05 * dash - sit * latch) * brace
+	pivot += n*((-.022+.089*float_out)*dash-.031*guard + (.102+.043*drive)*climb - sit*latch*brace)
+	pivot += tangent*m.wall_step*.047*climb
+	pivot.y += (drive*.068-.042)*(dash+climb)
 
 	var idle := (1.0 - gait) * (1.0 - dive) * (1.0 - air) * (1.0 - dodge_w) * (1.0 - ads) * (1.0 - duck) * (1.0 - vault_w) * (1.0 - hl_w)
 	var shift := sin(rig.clock * 1.13) * idle
@@ -223,7 +230,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 		var incline := signf(travel.y) * smoothstep(0.0, 0.8, absf(travel.y)) * deg_to_rad(32.0 if travel.y > 0.0 else 26.0)
 		var lateral := -deg_to_rad(30.0) * signf(travel.x) * smoothstep(0.10, 0.75, absf(travel.x))
 		hips = hips.slerp(root * Basis.from_euler(Vector3(incline, -0.13 * travel.x, lateral)), lift * brace)
-	hips = away * hips * Basis(Vector3.UP, climb * m.wall_step * 0.24 + latch * n.x * 0.46)
+	hips = away * hips * Basis(Vector3.UP, climb * m.wall_step * .22 + latch * n.x * .46)
 
 	var stride_nod := -(0.014 + 0.012 * _running) * stride_sys.pulse * support * (1.0 - ads * 0.65)
 	var accel_lean := clampf(m.brake.x * 0.78, -0.16, 0.15) * support * (1.0 - ads * 0.72)
@@ -254,13 +261,15 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 
 	var loose := (1.0 - dodge_w) * (1.0 - dive) * (1.0 - _launch) * (1.0 - hl_w) * (1.0 - slam_rec_w)
 	nod -= m.heave.x * loose
-	# Keep the chest in phase with the leading elbow instead of waiting
-	# for the pelvis to reverse. Two-handed carries allow less rotation.
-	var sprint_turn := sprint_free * stride_sys.forward_run * (1.0 - m.melee_weight.x) * (1.0 - reload)
+	# The shoulder line includes clavicle motion. Apply a smaller arc
+	# to the whole chest, with less freedom for a supported long gun.
+	var carry := jog_free*.66 + sprint_free
 	if WeaponSpecs.is_bow(rig.grip) or WeaponSpecs.is_melee(rig.grip):
-		sprint_turn = 0.0
+		carry *= .45
 	elif WeaponSpecs.is_heavy_caliber(rig.grip):
-		sprint_turn *= 0.55
+		carry *= .64
+	var run_weight := carry * stride_sys.forward_run * (1.-m.melee_weight.x) * (1.-reload)
+	var upper := stride_sys.capture.upper
 	var base_twist := -0.43 * ready_w - 0.18 * jog_free
 	# Let the arms carry most of the swing instead of rotating the rib cage
 	# through the entire opposite hip arc, especially with a shouldered rifle.
@@ -268,8 +277,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	nod += turn.z - 0.78 * cut.x
 	nod -= (.21*sweep.load_weight + .18*sweep.tuck + .105*sweep.follow)*brace
 	nod -= (.085*sweep.push + .22*sweep.catch)*pivot_turn
-	var chest_swing := lerpf(counter_rot * stride_sys.drive,
-			0.159 * stride_sys.arm_pump + 0.028 * stride_sys.arm_lead, sprint_turn)
+	var chest_swing := lerpf(counter_rot * stride_sys.drive, -deg_to_rad(upper.x)*.37, run_weight)
+	nod -= (deg_to_rad(upper.w-6.45)*.48 + stride_nod*.55)*run_weight
 	var twist := base_twist - chest_swing + turn.y + 0.14 * gait * ready_w * (1.0 - ads)
 	twist += m.shoulder_turn.x * (1.0 - 0.75 * ads) * loose
 	# The ready stance already twists the chest away from the lead knee.
@@ -284,9 +293,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var shoulder_sway := (-0.72 * stride_sys.bank - (0.012 + 0.010 * sprint_free) * stride_sys.arm_pump) * support
 	# Keep the head over the support line without damping the turn itself.
 	shoulder_sway *= 1.0 - 0.55 * stride_sys.forward_run
-	# Let the supporting shoulder absorb foot contact. Compensate the
-	# sideways displacement of a pitched chest as the shoulders rotate.
-	shoulder_sway += (0.10 * stride_sys.bank + 0.027 * stride_sys.arm_pump) * sprint_turn
+	# Retain the delay between shoulder drop and peak axial rotation.
+	shoulder_sway = lerpf(shoulder_sway,deg_to_rad(upper.y)*.30,run_weight)
 	var bank := -hip_roll * 0.55 - lean + 0.016 * shift + lift * 0.18 + shoulder_sway + 0.18 * dive + 0.14 * m.kick.x * air - 0.28 * reach
 	var sighted := ads * (1.0 - air * (1.0 - lift)) * (1.0 - dive) * (1.0 - dodge_w)
 	twist = lerpf(twist, -0.50, 0.65 * sighted)
@@ -297,7 +305,11 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var torso := root * Basis.from_euler(Vector3(nod + look * 0.34 + _breath * 0.011, twist, bank))
 	torso = torso.slerp(root * Basis(Vector3.UP, -0.10 + m.launch_twist_lag), _launch)
 	torso = torso.slerp(root * Basis.from_euler(Vector3(-0.06 - 0.12 * travel.y + pitch * 0.56, -0.42, 0.0)), lift * brace)
-	torso = away * torso.slerp(root * Basis(Vector3.UP, -0.26 + 0.18 * reach), maxf(dash, climb) * brace)
+	# Lead with the shoulder closest to the wall, opening after the push.
+	var run_axis := Vector3(-.32+.09*drive,(.24-.43*drive)*m.torso_wall_side,-.055*m.torso_wall_side)
+	torso = torso.slerp(root*Basis.from_euler(run_axis),dash)
+	var climb_axis := Vector3(.035+.085*drive,-.32-.15*m.wall_step-.08*float_out,-.085*m.wall_step)
+	torso = away*torso.slerp(root*Basis.from_euler(climb_axis),climb)
 	var cross_turn := 1.32 if costume and costume.profile.small else 0.92
 	var open_angle := -0.69 * n.z - cross_turn * maxf(0.0, -n.x)
 	torso = torso.slerp(root * Basis.from_euler(Vector3(pitch * 0.30, open_angle, 0.18 * n.x)), latch * brace)
@@ -306,7 +318,8 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var unwind := Basis(Vector3.UP, lead*brace)
 	torso = unwind * torso
 
-	var waist := hips.slerp(torso, 0.44 + 0.26 * _tuck + 0.16 * m.flip_tuck)
+	# The lower spine stays nearer the loaded hip as the chest swings.
+	var waist := hips.slerp(torso, 0.44 - .17*run_weight + 0.26 * _tuck + 0.16 * m.flip_tuck)
 	rig._bones[0] = Transform3D(hips, pivot)
 	var chest := pivot + waist.y * Plan.SPINE
 	rig._bones[1] = Transform3D(torso, chest)
@@ -320,6 +333,10 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	var heading: float = -0.04 + float(rig._facing.head_gaze_yaw) * (1.0 - dodge_w) * (1.0 - _launch) - 0.16 * stride_sys.drive * support * (1.0 - ads * 0.80) + m.gaze.x * loose * (1.0 - ads) - 0.18 * _tuck
 	var tilt := -lean * 0.36 + 0.26 * stride_sys.bank * support * (1.0 - ads * 0.75) - ads * 0.12 - 0.24 * _tuck
 	var head_angles := Vector3(head_pitch, heading, tilt)
+	head_angles.y -= .19*chest_swing*run_weight
+	head_angles.z += .22*shoulder_sway*run_weight
+	head_angles.x += (.34-.063*drive)*climb
+	head_angles.y -= .105*m.torso_wall_side*dash
 	# Look into the turn, then pick up the slide heading before the
 	# shoulders settle. Avoid copying the weapon's full follow-through.
 	head_angles.y += (.10*sweep.load_weight+.34*sweep.gaze-.26*sweep.follow-.12*sweep.catch)*brace
@@ -328,7 +345,7 @@ static func solve_core_bones(rig, dt: float, yaw: float, pitch: float, velocity:
 	if rig.preview:
 		head_angles = Showcase.head_angles(costume, rig.clock, shift, _breath, rig._bow, stance, heading, tilt)
 	var head := unwind * root * Basis.from_euler(head_angles)
-	head = head.slerp(away * head, 0.58 * maxf(dash, climb))
+	head = head.slerp(away * head, .38 * maxf(dash, climb))
 	var cheek: float = rig.stock_contact * brace
 	var head_offset := Vector3(0.015 * ads, 0.105, -0.036) + Vector3(0.024, -0.014, -0.018) * cheek
 	rig._bones[2] = Transform3D(head, neck + head * head_offset)

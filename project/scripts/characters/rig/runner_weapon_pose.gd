@@ -259,7 +259,13 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 		weapon.transform = rig.melee_blend.grip(arm_frame, weapon.transform, rear, grip)
 		aim = weapon.basis
 	if not is_blade:
-		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)
+		var wall_weight := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash)*(1.-dodge_w)*(1.-_launch)
+		var guard := m.wall_guard*(1.-dodge_w)*(1.-_launch)
+		if firearm and guard>.001:
+			var tuck := guard*(1.-reload)*(1.-ads)
+			var safe := root*Basis.from_euler(Vector3(-.06,.37,-.22))
+			var palm := shoulders+root*Vector3(.128,-.19,-.25)
+			weapon.transform = GroundWeapon.blend(weapon.transform,Transform3D(safe,palm-safe*rear),rear,tuck)
 		if wall_weight>.001: _clear_wall_gun(rig, rear,wall_weight)
 		aim = weapon.basis
 	# Let the supporting palm cross the handguard instead of pointing
@@ -274,7 +280,7 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 	rig._offhand = 0.0
 	if two_handed:
 		rig._foregrip = support
-		rig._offhand = (1.-free)*(1.-dodge_w)*(1.-_launch)*(1.-vault_w)*(1.-hl_w)*(1.-m.wall_latch)
+		rig._offhand = (1.-free)*(1.-dodge_w)*(1.-_launch)*(1.-vault_w)*(1.-hl_w)*(1.-m.wall_support)
 	if _cycle and not is_blade:
 		var held := (1.-smoothstep(.01,.18,free+reload+_launch+dodge_w+swap+vault_w+hl_w+dj_tuck))*maxf(1.-m.action.x,lift)*(1.-m.wall_latch)
 		held = maxf(held, butt_w * (1.0 - reload) * (1.0 - swap) * (1.0 - vault_w) * (1.0 - m.wall_latch))
@@ -414,25 +420,36 @@ static func _hold(rig, root: Basis,pitch: float,kick: float,step: float,dt: floa
 			if vault_w > 0.001:
 				pole = pole.lerp(root * Vector3(-0.52, 0.25, 0.80), vault_w)
 		pole = pole.lerp(root*Vector3(-.38*s,-.45,.82),_launch)
-		if i==0:
-			var n := m.wall_local_n
-			# Dynamic bent balance arm during Wall-Dash (~90 deg athletic tuck, never sticking straight out sideways!)
-			var hop_cyc := sin(PI * clampf(m.hop_time / 0.22, 0.0, 1.0))
-			var balance := shoulder+n*(.10+.05*hop_cyc)+Vector3(0.0,-.28+.08*hop_cyc,-.22-.10*hop_cyc)
-			wrist = wrist.lerp(balance,m.wall_dash*(1.-dodge_w))
-			if m.wall_dash > 0.01:
-				pole = pole.lerp(root * Vector3(-0.45, -0.78, 0.42), m.wall_dash * (1.0 - dodge_w))
-			var brace := minf(1.,m.wall_latch+m.wall_climb)*(1.-dodge_w)
+		var n := m.wall_local_n
+		var wall_stride := m.wall_stride
+		var available := (1.-dodge_w)*(1.-_launch)*(1.-vault_w)*(1.-wall_atk_w)
+		var dash := m.wall_dash*available
+		if i==1:
+			# Keep the trigger hand on the grip. Guard the right side
+			# with the bent elbow instead of reaching across the gun.
+			pole = pole.lerp(-n*.78+Vector3(0,-.68,.65),(m.wall_dash-m.wall_left_dash)*available)
+		else:
+			if dash>.001:
+				var swing_arm := .5-wall_stride.drive
+				var balance := shoulder+Vector3(-.055,-.19-.17*swing_arm,-.20-.39*swing_arm)
+				wrist = wrist.lerp(balance,dash)
+				pole = pole.lerp(root*Vector3(-.52,-.69,.49),dash)
+			var side_press := m.wall_left_dash
+			var total := m.wall_latch+m.wall_climb+side_press
+			var brace := m.wall_support*available
 			if brace>.001:
 				# Project the palm onto the measured plane. Reserve enough arm
 				# length for the normal component before sliding the hand up.
 				var palm: Vector3 = rig._wall_contact(shoulder,shoulder,6)
-				var height := .115+m.wall_climb*(.17+.19*m.hop)
-				var slide := (Vector3.UP*height+Vector3.FORWARD*.21).slide(n)
-				var span := sqrt(maxf(0.,pow(Plan.ARM+Plan.FOREARM-.05,2)-palm.distance_squared_to(shoulder)))
+				var release := wall_stride.flight*(m.wall_climb+side_press)/total
+				palm += n*.185*release
+				var slide := wall_stride.palm_slide(n,side_press/total,m.wall_climb/total)
+				var span := sqrt(maxf(0.,pow(Plan.ARM+Plan.FOREARM-.052,2)-palm.distance_squared_to(shoulder)))
 				wrist = wrist.lerp(palm+slide.limit_length(span),brace)
-				wrist_basis = wrist_basis.slerp(Basis.looking_at(Vector3.UP.slide(n).normalized(),n),brace)
-				pole = pole.lerp(Vector3(-.48,-1.,-.62)+n*.45,brace)
+				var palm_axis := Basis.looking_at(Vector3.UP.slide(n).normalized(),n)
+				palm_axis *= Basis.from_euler(Vector3(-.63*release,0.,.14*release))
+				wrist_basis = wrist_basis.slerp(palm_axis,brace)
+				pole = pole.lerp(Vector3(-.56,-1.,.32)+n*.46,brace)
 		_ik.solve(_bones,index,shoulder,wrist,pole,Plan.ARM,Plan.FOREARM,dt)
 		if i == 0 and firearm and loose_w > 0.0:
 			wrist_basis = GroundWeapon.relaxed_wrist(wrist_basis, -_bones[index+1].basis.y, loose_w)

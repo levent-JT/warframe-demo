@@ -158,23 +158,27 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		var hip := pivot+hips.x*s*Plan.HIP
 		var n := m.wall_local_n
 		var tangent := Vector3.UP.cross(n).normalized()
+		var stride := m.wall_stride
+		var step_t := stride.climb_phase(s)
 		var near := smoothstep(-.25,.25,-s*n.x)
-		var plant := minf(1.,m.wall_latch+m.wall_climb+m.wall_dash*near)*(1.-dodge_w)
-		# Dynamic rhythmic Wall-Dash stride cycle (coil -> kick -> float, alternating drive leg!)
-		var hop_cycle := clampf(m.hop_time / 0.22, 0.0, 1.0)
-		var kick_drive := sin(PI * hop_cycle)
-		if m.wall_dash>.001:
-			var bent := pivot+n*(.12 + .06 * kick_drive)+Vector3(.16*s,-.26+.14*kick_drive*m.wall_step,-.38 - .14*kick_drive)
-			foot = foot.lerp(bent,m.wall_dash*(1.-near)*(1.-dodge_w))
+		var active := (1.-dodge_w)*(1.-_launch)*(1.-vault_w)
+		var dash := active*m.wall_dash
+		var climb := active*m.wall_climb
+		var latch := active*m.wall_latch
+		var total := latch+climb+dash*near
+		var plant := minf(1.,total)
+		if dash>.001:
+			foot = foot.lerp(pivot+stride.free_ankle(n),dash*(1.-near))
 		if plant>.001:
-			var height := -.37+s*.19
-			height = lerpf(height,-.36+s*m.wall_step*.23-.10*m.hop,m.wall_climb)
-			height = lerpf(height,-.30-.24*m.hop+.12*m.wall_step*kick_drive,m.wall_dash)
-			var step := tangent*s*(.18+.14*m.wall_step*m.wall_dash*(0.5 - hop_cycle))
-			var contact: Vector3 = rig._wall_contact(hip,pivot+step+Vector3.UP*height,index)
-			var release := smoothstep(.08,.20,m.hop_time)
-			contact += n*(.14*m.wall_dash*release+.145*m.wall_climb*(.5+.5*s*m.wall_step))
-			foot = foot.lerp(contact,plant)
+			var step := tangent*s*.18 + Vector3.UP*(-.37+s*.19)
+			if climb>.001:
+				step = step.lerp(stride.climb_ankle(step_t,s,tangent),climb/(climb+latch))
+			if dash*near>.001:
+				step = step.lerp(stride.dash_ankle(n),dash*near/total)
+			var contact: Vector3 = rig._wall_contact(hip,pivot+step,index)
+			# Leave room for the toe box as the heel comes up.
+			var gap := (.076+.202*stride.lift(step_t))*climb+(.036+.124*stride.flight)*dash*near
+			foot = foot.lerp(contact,plant)+n*gap
 		if not enemy and not preview and rig.is_inside_tree():
 			var offset := ground.sample_foot(rig, i, foot, dt, air < 0.3 and roll_p <= 0.0)
 			foot += offset * (1.0 - air) * (1.0 - dodge_w) * (1.0 - vault_w)
@@ -192,7 +196,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		# In a forward stride the thigh tracks travel, not the yaw of the pelvis.
 		var track := _stride.forward_run * grounded * (1.0 - m.melee_weight.x)
 		var knee := (hips*pole).lerp(root*Vector3(s*0.018,0,-1),track)
-		knee = knee.lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,plant)
+		knee = knee.lerp(n*1.18+tangent*s*.62+Vector3.UP*.72,latch)
+		knee = knee.lerp(-n+tangent*s*.29+Vector3.UP*.38,climb)
+		if dash>.001:
+			knee = knee.lerp(stride.along_wall(n)+n*.24+Vector3.UP*.46,dash)
 		_ik.solve(_bones,index,hip,foot,knee,Plan.THIGH,Plan.CALF,dt)
 		var slide_sole := Basis.from_euler(Vector3(0.52, 0.24, 0.0)) if i == 0 else Basis.from_euler(Vector3(-0.78, -0.45, 0.0))
 		if draw_in > 0.:
@@ -214,6 +221,10 @@ static func _legs(rig, dt: float,root: Basis) -> void:
 		_bones[index+2].basis = ground.slope[i]*root*sole
 		if plant>.001:
 			var planted := Basis.looking_at(Vector3.UP.slide(n).normalized(),n)
+			if climb>.001:
+				planted = planted.slerp(stride.climb_sole(n,step_t,s),climb/(climb+latch))
+			if dash*near>.001:
+				planted = planted.slerp(stride.dash_sole(n),dash*near/total)
 			_bones[index+2].basis = _bones[index+2].basis.slerp(planted,plant)
 
 # After damping, a rapidly descending pelvis can pull the boot through the

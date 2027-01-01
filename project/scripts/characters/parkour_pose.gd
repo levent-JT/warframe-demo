@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SlideSpin = preload("res://scripts/characters/rig/slide_spin_pose.gd")
+const WallStride = preload("res://scripts/characters/rig/wall_stride.gd")
 const RotationRelease = preload("res://scripts/characters/rig/rotation_release.gd")
 
 # Continuous pose controls on the physics clock. An impulse owns a short
@@ -20,6 +21,10 @@ var wall_local_n := Vector3.ZERO
 var wall_distance := 0.0
 var hop_parity := 1.0
 var wall_step := 0.0
+var wall_support := 0.0
+var wall_left_dash := 0.0
+var wall_guard := 0.0
+var wall_stride := WallStride.new()
 var _dash := Vector2.ZERO
 var _climb := Vector2.ZERO
 var _step := Vector2.ZERO
@@ -79,7 +84,6 @@ var wall_sign := 1.0
 var lead := 1.0
 var scissor := 0.0
 var extend := 0.0
-var hop := 0.0
 var ascent := 0.0
 var descent := 0.0
 var landing_side := 1.0
@@ -231,11 +235,17 @@ func _wall_pose(p: PlayerController,frame: Basis,dt: float,airborne: bool) -> vo
 	_dash = follow(_dash,float(mode=="DASH"),41.,dt)
 	_climb = follow(_climb,float(mode=="CLIMB"),41.,dt)
 	wall = follow(wall,float(mode=="LATCH"),34.,dt)
-	_step = follow(_step,hop_parity,48.,dt)
+	if mode in ["CLIMB","DASH"]:
+		var elapsed := 0. if _hop_pending else hop_time
+		wall_stride.sample(elapsed,p.config.wall_hop_interval,hop_parity,frame*p.velocity,wall_local_n)
+	_step = follow(_step,hop_parity*cos(PI*wall_stride.phase),48.,dt)
 	wall_latch = wall.x
 	wall_dash = _dash.x
 	wall_climb = _climb.x
 	wall_step = _step.x
+	wall_left_dash = wall_dash*smoothstep(-.35,.35,wall_local_n.x)
+	wall_support = minf(1.,wall_latch+wall_climb+wall_left_dash)
+	wall_guard = wall_dash*smoothstep(.35,.9,torso_wall_side)*(1.-wall_stride.flight)
 
 func _advance_spin(p: PlayerController, dt: float) -> void:
 	var active := p.combat == "MELEE_SPIN"
@@ -444,7 +454,6 @@ func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float =
 	descent = lerpf(descent,smoothstep(0,13,-local.y),1.0-exp(-15*dt))
 	scissor = pulse(second_time,0.145,0.18,0.47)
 	extend = pulse(second_time,0.058,0.076,0.21)
-	hop = pulse(hop_time,0.065,0.082,0.32)
 	_prev_v = p.velocity
 	_was_air = airborne
 	_last_roll = p.roll_timer

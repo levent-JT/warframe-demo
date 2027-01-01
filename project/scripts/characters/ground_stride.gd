@@ -165,6 +165,10 @@ func advance(dt: float, local_velocity: Vector3, weight: float, crouch: float) -
 	var offset := capture.body_offset(dt, forward_run * (1.0 - _cut), phase, pulse, drive, running)
 	height += offset.x
 	twist += offset.y
+	# Preserve the measured lead of the elbow over the shoulder. Blend
+	# the wrist more lightly so a loaded hand still trails the upper arm.
+	var elbow := capture.upper.z / 17.6
+	arm_pump = lerpf(arm_pump, elbow, forward_run * (1.0 - _cut) * 0.38)
 	hips = Vector3(-pressure*lerpf(0.034,0.020,flight),height,0.044*crouch+surge_z)
 	var hip_axis := Basis.from_euler(Vector3(-crouch*0.13+stride_pitch,twist,bank)).x
 	for i in 2:

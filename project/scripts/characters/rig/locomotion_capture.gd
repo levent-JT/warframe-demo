@@ -44,6 +44,22 @@ const PELVIS := [
 	Vector2(1.5, 0.8),
 	Vector2(0.3, -3.2),
 ]
+# C03, same left touchdown as RUN. Shoulder line yaw and bank (deg),
+# elbow fore-aft excursion from its shoulder (cm), spine pitch (deg).
+# Average the opposing limbs and mirror only the asymmetric channels.
+const UPPER := [
+	Vector4(33.4, 12.4, -8.1, 4.4),
+	Vector4(26.5, 12.2, -0.2, 4.9),
+	Vector4(17.3, 11.7, 8.2, 7.6),
+	Vector4(3.4, 9.4, 13.4, 9.3),
+	Vector4(-11.9, 6, 15.7, 9.2),
+	Vector4(-25, 2, 16.6, 8.4),
+	Vector4(-32.8, -1.6, 17.3, 8.1),
+	Vector4(-36.9, -3.7, 17.6, 7.4),
+	Vector4(-39.3, -5.3, 17.2, 5.5),
+	Vector4(-39.2, -6.5, 16.3, 3.7),
+	Vector4(-36, -7.9, 14.3, 2.5),
+]
 # C11, C13 and C17. Vertical drop (cm) for 90, 135 and 180 degree cuts.
 # Smoothed around the braking step, resampled on a common time axis.
 const DROP := [
@@ -62,6 +78,7 @@ const DROP := [
 	Vector3(0.0, 0.0, 0.0),
 ]
 
+var upper := Vector4.ZERO
 var _weight := 0.0
 var _swept := 0.0
 var _last_load := Vector2.ZERO
@@ -77,7 +94,9 @@ var _armed := true
 func body_offset(dt: float, forward: float, phase: float, pulse: float, drive: float, running: float) -> Vector2:
 	_weight = lerpf(_weight, forward, 1.0 - exp(-18.0 * dt))
 	if _weight < 0.001:
+		upper = Vector4.ZERO
 		return Vector2.ZERO
+	upper = _upper_body(phase)
 	var body := _pelvis(phase)
 	# Remove the existing pulse and twist in proportion to the blend.
 	var lift := (body.x * 0.01 + 0.022 * pulse) * 0.45 + 0.009 * running
@@ -108,6 +127,16 @@ static func _ankle(u: float) -> Vector3:
 	var i := floori(frame)
 	var n := RUN.size()
 	return RUN[i % n].cubic_interpolate(RUN[(i + 1) % n], RUN[i - 1], RUN[(i + 2) % n], frame - i)
+
+static func _upper_body(phase: float) -> Vector4:
+	var frame := phase * RUN.size()
+	var i := floori(frame)
+	return _shoulders(i).cubic_interpolate(_shoulders(i+1), _shoulders(i-1), _shoulders(i+2), frame-i)
+
+static func _shoulders(i: int) -> Vector4:
+	var j := posmod(i, RUN.size())
+	var v: Vector4 = UPPER[j % UPPER.size()]
+	return Vector4(-v.x, -v.y, -v.z, v.w) if j >= UPPER.size() else v
 
 static func _pelvis(phase: float) -> Vector2:
 	var frame := phase * RUN.size()
