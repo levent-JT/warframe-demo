@@ -281,7 +281,7 @@ func _advance_flip(p: PlayerController, frame: Basis, dt: float, airborne: bool,
 
 func advance(p: PlayerController,dt: float,foot_phase: float,facing_yaw: float = INF,landing_scale := 1.) -> void:
 	_advance_spin(p,dt)
-	var airborne := not p.is_on_floor()
+	var airborne := not p.pose_grounded()
 	var state := p.locomotion
 	var ref_yaw := p.yaw if is_inf(facing_yaw) else facing_yaw
 	if not _tracked:

@@ -5,7 +5,10 @@ extends CanvasLayer
 # Composes ReticleCanvas, HudTelemetryBar, StartOverlay (4-option Hub + 10-slot LoadoutPanel),
 # TuningPanel (4-tab Config: Graphics/Sensitivity/Audio/Keybinds) & RespawnOverlay (Post-death Loadout Picker).
 
+signal join_room(address: String, port: int)
+signal cancel_join()
 signal resume_requested()
+var room_size := 0
 signal open_settings_requested()
 signal close_settings_requested()
 signal settings_changed()
@@ -80,6 +83,8 @@ func setup(p: PlayerController, cfg: ParkourConfig, kb: KeybindManager, ui_font:
 	WeaponSpecs.lance_skin = config.lance_skin
 	WeaponSpecs.optic_1x = config.optic_1x
 	_start_overlay.setup(loadouts)
+	_start_overlay.join_room.connect(join_room.emit)
+	_start_overlay.cancel_join.connect(cancel_join.emit)
 	_start_overlay.highlight_hero(config.hero)
 	_start_overlay.loadout_preview.connect(func(hid: String, gid: String, skin_id: String, optic_id: String):
 		loadout_preview.emit(hid, gid, skin_id, optic_id)
@@ -193,8 +198,13 @@ func update_hud(zone_name: String, dt: float) -> void:
 	round_display.queue_redraw()
 	if _start_overlay.visible or respawn_open:
 		return
+	if room_size > 0:
+		zone_name = "联机跑酷  %d/12  ·  Esc 离开" % room_size
 	_telemetry.update_telemetry(player, config, zone_name, dt)
 	_reticle.tick(dt)
+
+func room_status(waiting: bool, hint: String) -> void:
+	_start_overlay.online_panel.status(waiting, hint)
 
 func configure_menu(id: int, _quality: int, state) -> void:
 	round_display.session = state

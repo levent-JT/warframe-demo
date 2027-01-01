@@ -21,6 +21,8 @@ var vm_camera: Camera3D
 var vm_layer: GunViewport
 var svp: SubViewport
 var quality := Quality.MAXED
+const OnlineRoom = preload("res://scripts/network/online_room.gd")
+var room: OnlineRoom
 var session: Round
 var sys_font := SystemFont.new()
 
@@ -125,7 +127,7 @@ func _preview_loadout(hero_id: String, gun_id: String, gun_skin: String, optic_i
 		WeaponSpecs.optic_1x = WeaponSpecs.Skins.validate_optic_1x(optic_id)
 		player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
 
-func load_arena(id: int) -> void:
+func load_arena(id: int, online := false) -> void:
 	_feedback.bind_world(null)
 	if audio:
 		audio.stop_world()
@@ -139,7 +141,7 @@ func load_arena(id: int) -> void:
 	Quality.apply_world(quality, world)
 	_showcase.sync_arena_sun(world)
 	_apply_loadout(loadouts.active_index, Maps.restricts_loadout(id), true)
-	if Maps.is_arena(id):
+	if Maps.is_arena(id) and not online:
 		session = Round.new()
 		world.add_child(session)
 		session.setup(world, player, world.arena.grid, sys_font)
@@ -200,6 +202,10 @@ func _connect_signals() -> void:
 		config.graphics_level = level
 		keybinds.save_all(config, loadouts)
 	)
+	hud.join_room.connect(join_room)
+	hud.cancel_join.connect(func():
+		if room and not room.active: room.close()
+	)
 	hud.resume_requested.connect(_enter_play_mode)
 	hud.open_settings_requested.connect(func():
 		_settings_from_menu = true
@@ -239,6 +245,46 @@ func _connect_signals() -> void:
 	)
 	hud.respawn_confirmed.connect(_on_respawn_confirmed)
 
+func join_room(address: String, port: int) -> void:
+	if room: return
+	room = OnlineRoom.new()
+	add_child(room)
+	room.joined.connect(_deploy_online)
+	room.population.connect(func(n: int): hud.room_size = n)
+	room.closed.connect(_leave_room)
+	room.begin(player, address, port, loadouts.get_active())
+
+func _deploy_online(spawn: Vector3) -> void:
+	var city := Maps.TAGS.find("MONDSTADT")
+	if world.map_id != city:
+		load_arena(city, true)
+	elif session:
+		session.free()
+		session = null
+		hud.configure_menu(city, quality, null)
+	audio.stop_world()
+	_apply_loadout(loadouts.active_index, true)
+	player.spawn_pos = spawn
+	player.reset_position()
+	player.yaw = 0.0
+	player.pitch = -0.11
+	player.snap_camera()
+	_enter_play_mode()
+
+func _leave_room(reason: String) -> void:
+	var deployed := _is_playing
+	room.queue_free()
+	room = null
+	hud.room_size = 0
+	if deployed:
+		audio.stop_world()
+		_first_deployment = true
+		player.reset_position()
+		_enter_menu_mode(false)
+	if reason != "":
+		hud.show_start_page("online")
+	hud.room_status(false, reason)
+
 func _on_player_died(killer_name: String) -> void:
 	if hud == null or session == null:
 		return
@@ -273,7 +319,9 @@ func _enter_play_mode() -> void:
 	player.avatar.preview = false
 	_is_playing = true
 	hud.show_inspection(false)
-	if session and session.winner >= 0:
+	if not room and not session and Maps.is_arena(world.map_id):
+		load_arena(world.map_id)
+	elif session and session.winner >= 0:
 		load_arena(world.map_id)
 	# Map loads and respawns already deploy their own loadout. A resume must
 	# preserve the current weapon, reload and magazines, including in the range.
@@ -318,6 +366,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo:
+			if ke.physical_keycode == KEY_ESCAPE and room:
+				get_viewport().set_input_as_handled()
+				room.close()
+				return
+			if ke.physical_keycode == KEY_TAB and (room or (not _is_playing and hud.get_start_page() == "online")):
+				return
 			if ke.physical_keycode == KEY_TAB:
 				get_viewport().set_input_as_handled()
 				if hud.tuning_open:

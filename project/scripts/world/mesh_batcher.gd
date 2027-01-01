@@ -5,6 +5,7 @@ extends RefCounted
 # Supports boxes, true 26-face chamfered architectural boxes (45-deg beveled edges),
 # rotated boxes, beams, cylinders, closed convex ramps, and chevron panels.
 
+var collision_only := false
 var geo_root: Node3D
 var col_root: Node3D
 var detail_root: Node3D
@@ -122,12 +123,20 @@ func flush() -> void:
 	_buckets.clear()
 
 func add_box(pos: Vector3, size: Vector3, mat_key: String = "concrete", collide: bool = true, cast_shadow: bool = true) -> void:
+	if collision_only:
+		if collide:
+			add_box_collider(pos, size, mat_key)
+		return
 	var xform := Transform3D(Basis.from_scale(size), pos)
 	_append_primitive(xform, _box_v, _box_n, _box_uv, _box_i, mat_key, cast_shadow)
 	if collide:
 		add_box_collider(pos, size, mat_key)
 
 func add_chamfered_box(pos: Vector3, size: Vector3, bevel: float = 0.12, mat_key: String = "concrete", collide: bool = true, cast_shadow: bool = true) -> void:
+	if collision_only:
+		if collide:
+			add_box_collider(pos, size, mat_key)
+		return
 	var hx := size.x * 0.5
 	var hy := size.y * 0.5
 	var hz := size.z * 0.5

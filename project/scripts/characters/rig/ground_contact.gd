@@ -75,7 +75,12 @@ func sample_foot(node: Node3D, i: int, foot: Vector3, dt: float, tracking: bool)
 	# the footprint to preserve stride distance measured along the slope.
 	var follow := 1.0 - exp(-32.0 * dt)
 	_level[i] = lerpf(_level[i], level, follow)
-	_normals[i] = _normals[i].slerp(normal, follow).normalized()
+	# After many frames on level ground the cross product can be subnormal.
+	# Avoid dividing by its underflowing length in Vector3.slerp.
+	if _normals[i].distance_squared_to(normal) < 0.000001:
+		_normals[i] = _normals[i].lerp(normal, follow).normalized()
+	else:
+		_normals[i] = _normals[i].slerp(normal, follow).normalized()
 	slope[i] = Basis(Quaternion(Vector3.UP, node.basis.inverse() * _normals[i]))
 	var offset := slope[i] * flat - flat
 	offset.y += _level[i] + minf(Plan.ANKLE, foot.y) * (1.0 / slope[i].y.y - 1.0)

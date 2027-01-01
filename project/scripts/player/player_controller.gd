@@ -48,7 +48,13 @@ var combat_sys := WeaponCombat.new()
 
 var _collider: CollisionShape3D
 var _capsule: CapsuleShape3D
-var _shot_ray := RayCast3D.new()
+var _shot_ray: RayCast3D
+var online_parkour := false
+var remote_grounded := false
+var remote_pose := false
+
+func pose_grounded() -> bool:
+	return remote_grounded if remote_pose else is_on_floor()
 
 var mouse_captured: bool = false:
 	set(value):
@@ -172,22 +178,8 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	config = cfg
 	keybinds = kb
 	audio = sfx
-	collision_layer = 4
-	collision_mask = 1
-	floor_max_angle = deg_to_rad(52.0)
-	floor_snap_length = 0.35
-	floor_stop_on_slope = true
-	floor_constant_speed = true
-	wall_min_slide_angle = 0.0
-	max_slides = 6
-
-	_capsule = CapsuleShape3D.new()
-	_capsule.radius = PLAYER_RADIUS
-	_capsule.height = STAND_HEIGHT
-	_collider = CollisionShape3D.new()
-	_collider.shape = _capsule
-	_collider.position = Vector3(0.0, STAND_HEIGHT * 0.5, 0.0)
-	add_child(_collider)
+	_collider = ParkourMovement.attach_capsule(self)
+	_capsule = _collider.shape as CapsuleShape3D
 
 	camera = Camera3D.new()
 	camera.fov = config.base_fov
@@ -209,6 +201,7 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	avatar.hero_changed.connect(_hits.reset)
 	viewmodel.visible = false
 	position = spawn_pos
+	_shot_ray = RayCast3D.new()
 	add_child(_shot_ray)
 
 	input_buf.setup(config, keybinds)
@@ -301,6 +294,9 @@ func handle_input_event(event: InputEvent) -> void:
 	if not mouse_captured:
 		return
 	var action: String = input_buf.handle_event(event, get_viewport())
+	if online_parkour and action not in ["mouse_motion", "autosprint", "perspective", "shoulder"]:
+		input_buf.consume_melee()
+		return
 	match action:
 		"mouse_motion":
 			var mm := event as InputEventMouseMotion
@@ -427,13 +423,13 @@ func scoped() -> bool:
 func _process(dt: float) -> void:
 	if camera == null:
 		return
-	var held: bool = mouse_captured and input_buf.is_fire_held()
+	var held: bool = not online_parkour and mouse_captured and input_buf.is_fire_held()
 	combat_sys.update_recoil_render(dt, held)
 	_render_dt = dt
 	_pose_pending = true
 	# Hitstop freezes the per-weapon and equip clocks together.
 	if not mouse_captured or hitstop_timer <= 0.0:
-		combat_sys.tick_trigger(dt,held,mouse_captured,input_buf.melee_buffer > 0.0)
+		combat_sys.tick_trigger(dt,held,mouse_captured and not online_parkour,input_buf.melee_buffer > 0.0)
 	_present_pose()
 	combat_sys.clear_melee_started()
 

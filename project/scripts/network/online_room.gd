@@ -1,0 +1,119 @@
+extends Node3D
+
+signal joined(spawn: Vector3)
+signal closed(reason: String)
+signal population(size: int)
+
+const Wire = preload("res://scripts/network/room_protocol.gd")
+const Prediction = preload("res://scripts/network/prediction.gd")
+const Remote = preload("res://scripts/network/remote_runner.gd")
+var active := false
+var remotes := {}
+var _host := ENetConnection.new()
+var _peer: ENetPacketPeer
+var _hello: PackedByteArray
+var _player: PlayerController
+var _prediction: Prediction
+var _last_receive := 0
+var _tick := 0
+var _cursor := 0.0
+var _slot := 0
+var _open := false
+
+func begin(player: PlayerController, address: String, port: int, loadout: Dictionary) -> void:
+	process_physics_priority = 10
+	_player = player
+	_hello = Wire.hello(loadout.hero, loadout.primary, loadout.mobility)
+	if not address.is_valid_ip_address() or port < 1 or port > 65535 or not Wire.valid_hello(_hello):
+		close("请检查服务器 IP、端口和当前配装")
+		return
+	if _host.create_host(1, 2) != OK:
+		close("无法创建本地网络连接")
+		return
+	_open = true
+	_peer = _host.connect_to_host(address, port, 2)
+	_last_receive = Time.get_ticks_msec()
+	if not _peer: close("无法连接这个地址")
+
+func close(reason := "") -> void:
+	_shutdown()
+	closed.emit(reason)
+
+func _exit_tree() -> void:
+	_shutdown()
+
+func _shutdown() -> void:
+	if _prediction and is_instance_valid(_player):
+		_prediction.stop()
+		_player.online_parkour = false
+	_prediction = null
+	active = false
+	if _open:
+		if _peer and _peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
+			_peer.peer_disconnect_now(0)
+		_host.destroy()
+		_open = false
+	set_physics_process(false)
+
+func _accept(b: PackedByteArray) -> void:
+	var states := Wire.states(b)
+	if states.is_empty(): return
+	var id := b.decode_u16(4)
+	var tick := b.decode_u32(0)
+	if tick <= _tick or not states.has(id) or (_slot and _slot != id): return
+	_tick = tick
+	var local: Dictionary = states[id]
+	states.erase(id)
+	var changed := not active or remotes.size() != states.size()
+	if not active:
+		_slot = id
+		active = true
+		_player.online_parkour = true
+		_cursor = tick - 2.0
+		joined.emit(local.pos)
+		_prediction = Prediction.new()
+		_prediction.start(_player)
+	_prediction.reconcile(local)
+	for key in remotes.keys():
+		if not states.has(key):
+			remotes[key].queue_free()
+			remotes.erase(key)
+	for key in states:
+		if not remotes.has(key):
+			var other := Remote.new()
+			add_child(other)
+			other.configure(states[key], _player)
+			remotes[key] = other
+		remotes[key].push(tick, states[key])
+	if changed: population.emit(1 + remotes.size())
+	_last_receive = Time.get_ticks_msec()
+
+func _physics_process(dt: float) -> void:
+	if not _open: return
+	for i in 64:
+		var event := _host.service(0)
+		match event[0]:
+			ENetConnection.EVENT_NONE: break
+			ENetConnection.EVENT_CONNECT:
+				_peer.send(0, _hello, ENetPacketPeer.FLAG_RELIABLE)
+				_host.flush()
+			ENetConnection.EVENT_RECEIVE:
+				_accept(_peer.get_packet())
+			_:
+				_peer = null
+				close("连接已断开，请检查地址、版本或房间人数")
+				return
+	if Time.get_ticks_msec()-_last_receive > 6000:
+		close("连接超时，请检查服务器是否运行及 UDP 端口是否放行")
+		return
+	if not active: return
+	_prediction.correct(dt)
+	var cmd := _prediction.sample()
+	if not cmd.is_empty():
+		_peer.send(1, cmd, 0)
+		_host.flush()
+	if _tick - _cursor > 8.0: _cursor = _tick - 2.0
+	var rate := clampf(1.0 + (_tick - _cursor - 2.0)*0.08, 0.85, 1.15)
+	_cursor = minf(_tick, _cursor + dt*Wire.RATE*rate)
+	for other in remotes.values():
+		other.present(_cursor, dt)

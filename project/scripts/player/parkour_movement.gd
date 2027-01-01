@@ -111,6 +111,26 @@ var hard_land_timer: float:
 	get: return maneuvers.hard_land_timer
 	set(v): maneuvers.hard_land_timer = v
 
+static func attach_capsule(body: CharacterBody3D) -> CollisionShape3D:
+	body.collision_layer = 4
+	body.collision_mask = 1
+	body.floor_max_angle = deg_to_rad(52.0)
+	body.floor_snap_length = 0.35
+	body.floor_stop_on_slope = true
+	body.floor_constant_speed = true
+	body.wall_min_slide_angle = 0.0
+	body.max_slides = 6
+
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = PLAYER_RADIUS
+	capsule.height = STAND_HEIGHT
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position = Vector3(0.0, STAND_HEIGHT * 0.5, 0.0)
+	body.add_child(collider)
+
+	return collider
+
 func setup(
 	body: CharacterBody3D,
 	capsule: CapsuleShape3D,

@@ -7,6 +7,9 @@ extends ColorRect
 signal resume_requested()
 signal open_settings_requested()
 signal launch(id: int)
+signal join_room(address: String, port: int)
+signal cancel_join()
+var online_panel := preload("res://scripts/ui/online_panel.gd").new()
 signal loadout_preview(hero_id: String, gun_id: String, gun_skin: String, optic_1x: String)
 signal loadout_saved(slot_idx: int, slot_data: Dictionary)
 signal loadout_equipped(slot_idx: int, slot_data: Dictionary)
@@ -64,6 +67,10 @@ func setup(loadout_mgr: LoadoutManager = null) -> void:
 
 	_build_home_page(root_box)
 	_build_offline_page(root_box)
+	root_box.add_child(online_panel)
+	online_panel.setup()
+	online_panel.requested.connect(join_room.emit)
+	online_panel.back.connect(func(): show_page("home"))
 	_build_loadout_page(root_box)
 	_build_showcase_stage()
 
@@ -107,11 +114,8 @@ func _build_home_page(parent: VBoxContainer) -> void:
 	var b_config := HudStyles.make_menu_button(_page_home, "配置     ·     画面 / 灵敏度 / 按键 / 声音", 50, 15)
 	b_config.pressed.connect(open_settings_requested.emit)
 
-	var b_online := HudStyles.make_menu_button(_page_home, "在线模式     ·     暂未开放", 48, 15)
-	b_online.disabled = true
-	b_online.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN
-	b_online.add_theme_stylebox_override("disabled", HudStyles.make_button_style(Color("141b26cc"), 6, Color("2a3444"), 12, 8))
-	b_online.add_theme_color_override("font_disabled_color", HudStyles.MENU_MUTED)
+	var b_online := HudStyles.make_menu_button(_page_home, "在线模式     ·     蒙德城自由跑酷", 48, 15)
+	b_online.pressed.connect(func(): show_page("online"))
 
 	_keys = HudStyles.make_label("", 12, HudStyles.MENU_PALE)
 	_keys.add_theme_constant_override("line_spacing", 4)
@@ -219,6 +223,10 @@ func _build_showcase_stage() -> void:
 func show_page(page_name: String) -> void:
 	var prev_page := _page
 	_page = page_name
+	online_panel.visible = page_name == "online"
+	if prev_page == "online" and not online_panel.visible:
+		cancel_join.emit()
+		online_panel.status(false, "")
 	_page_home.visible = (page_name == "home")
 	_offline_panel.visible = (page_name == "offline")
 	_loadout_panel.visible = (page_name == "loadout")

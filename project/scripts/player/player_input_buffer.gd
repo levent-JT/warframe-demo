@@ -3,6 +3,12 @@ extends RefCounted
 
 # Input capture, crouch toggle/hold state, wish-direction math, input buffers & coyote timer.
 
+const InputFrame = preload("res://scripts/player/player_input_frame.gd")
+signal movement_edge(edge: int)
+const EDGE_JUMP := 1
+const EDGE_CROUCH := 2
+const EDGE_ROLL := 3
+var command: InputFrame
 var config: ParkourConfig
 var keybinds: KeybindManager
 
@@ -88,6 +94,17 @@ func consume_roll() -> void:
 func consume_melee() -> void:
 	melee_buffer = 0.0
 
+func push_edge(edge: int) -> void:
+	if edge == EDGE_JUMP:
+		_next_jump = jump_buffer>0.0
+		jump_buffer = config.input_buffer_time
+	elif edge == EDGE_CROUCH:
+		_begin_crouch()
+	elif edge == EDGE_ROLL:
+		roll_after_jump_pair = _next_jump
+		roll_buffer = 0.14
+	movement_edge.emit(edge)
+
 func handle_event(event: InputEvent, viewport: Viewport) -> String:
 	if event is InputEventMouseMotion:
 		return "mouse_motion"
@@ -117,20 +134,18 @@ func handle_event(event: InputEvent, viewport: Viewport) -> String:
 		return ""
 
 	if keybinds.matches_event("jump", event):
-		_next_jump = jump_buffer>0.0
-		jump_buffer = config.input_buffer_time
+		push_edge(EDGE_JUMP)
 	elif keybinds.matches_event("fire", event):
 		return "fire_tap"
 	elif keybinds.matches_event("crouch_slide", event):
-		_begin_crouch()
+		push_edge(EDGE_CROUCH)
 		crouch_toggled = false
 	elif keybinds.matches_event("crouch_toggle", event):
 		crouch_toggled = not crouch_toggled
 		if crouch_toggled:
-			_begin_crouch()
+			push_edge(EDGE_CROUCH)
 	elif keybinds.matches_event("roll", event):
-		roll_after_jump_pair = _next_jump
-		roll_buffer = 0.14
+		push_edge(EDGE_ROLL)
 	elif keybinds.matches_event("melee", event):
 		melee_buffer = 0.18
 		return "melee"
@@ -153,7 +168,9 @@ func handle_event(event: InputEvent, viewport: Viewport) -> String:
 
 	return ""
 
-func get_wish_dir(h_forward: Vector3, h_right: Vector3) -> Vector3:
+func move_axes() -> Vector2:
+	if command:
+		return command.move_axes
 	var f := 0.0
 	var r := 0.0
 	if keybinds.is_action_pressed("move_forward"):
@@ -164,20 +181,34 @@ func get_wish_dir(h_forward: Vector3, h_right: Vector3) -> Vector3:
 		r += 1.0
 	if keybinds.is_action_pressed("move_left"):
 		r -= 1.0
-	var d := h_forward * f + h_right * r
+	return Vector2(r, f)
+
+func get_wish_dir(h_forward: Vector3, h_right: Vector3) -> Vector3:
+	var axes := move_axes()
+	var d := h_forward * axes.y + h_right * axes.x
 	return d.normalized() if d.length_squared() > 0.0001 else Vector3.ZERO
 
 func wants_crouch() -> bool:
+	if command:
+		return command.has_button(InputFrame.BTN_CROUCH)
 	return keybinds.is_action_pressed("crouch_slide") or crouch_toggled
 
 func wants_sprint() -> bool:
+	if command:
+		return command.has_button(InputFrame.BTN_SPRINT)
 	return config.auto_sprint or keybinds.is_action_pressed("sprint")
 
 func is_jump_held() -> bool:
+	if command:
+		return command.has_button(InputFrame.BTN_JUMP)
 	return keybinds.is_action_pressed("jump")
 
 func is_aim_held() -> bool:
+	if command:
+		return command.has_button(InputFrame.BTN_AIM)
 	return keybinds.is_action_pressed("aim")
 
 func is_fire_held() -> bool:
+	if command:
+		return command.has_button(InputFrame.BTN_FIRE)
 	return keybinds.is_action_pressed("fire")

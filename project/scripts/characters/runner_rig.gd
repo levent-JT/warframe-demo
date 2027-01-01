@@ -252,7 +252,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 		bow_hold = 0.0
 	melee_blend.sample(p.combat, p.active_weapon == "blade", dt)
 	if costume:
-		var air_now := not p.is_on_floor()
+		var air_now := not p.pose_grounded()
 		if _was_air_cloth and not air_now and _prev_vy_cloth < -4.5:
 			var bloom_w := clampf(smoothstep(4.5, 21.0, -_prev_vy_cloth), 0.24, 0.85)
 			costume.cloth.add_gust(Vector3(0.0, 3.2 * bloom_w, 2.5 * bloom_w), bloom_w, 0.32)
@@ -294,7 +294,7 @@ func sample_player(p: PlayerController, dt: float) -> void:
 	_previous_anchor = _grip_anchor if _sampled and grip == active_id else Vector3.ZERO
 	pose(dt, _facing.facing_yaw, p.pitch, p.velocity, active_id, p.recoil_kick)
 	weapon.transform = displayed
-	if p.is_on_floor() and p.locomotion in ["RUN", "SPRINT"]:
+	if p.pose_grounded() and p.locomotion in ["RUN", "SPRINT"]:
 		play_step(p.audio, p.global_position, p.velocity, p.locomotion == "SPRINT")
 	_cycle = false
 
