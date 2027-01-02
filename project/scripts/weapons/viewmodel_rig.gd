@@ -220,10 +220,6 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 		_flex.mount(_melee_mesh)
 
 
-func set_sniper_skin(skin_id: String) -> void:
-	set_weapon_skin("awp", skin_id)
-
-
 func set_optic_1x(optic_id: String) -> void:
 	for hm: ShaderMaterial in _holo_mats:
 		WeaponMaterials.apply_optic_1x(hm, optic_id)

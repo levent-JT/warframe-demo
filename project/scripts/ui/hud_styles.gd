@@ -36,17 +36,6 @@ const BTN_GLASS_BG := Color(0.14, 0.17, 0.23, 0.86)
 const BTN_GLASS_HOVER := Color(0.20, 0.24, 0.32, 0.94)
 const BTN_GLASS_PRESS := Color(0.10, 0.13, 0.18, 0.96)
 const SHADOW_DARK := Color(0.03, 0.05, 0.08, 0.84)
-const OVERLAY_BG := Color(0.04, 0.06, 0.09, 0.72)
-
-# Backward-compatible aliases
-const ACCENT_AMBER := ACCENT_GOLD
-const ACCENT_AMBER_BORDER := ACCENT_CRIMSON
-const ACCENT_CYAN_BRIGHT := ACCENT_CYAN
-const DANGER_RED := ACCENT_CRIMSON
-const GOLD_CRIT := ACCENT_GOLD
-const PANEL_BG_HUD := GLASS_BG
-const PANEL_BG_CARD := GLASS_BG
-const PANEL_BG_SOLID := GLASS_BG_SOLID
 
 const STATE_INFO := {
 	"IDLE": ["", TEXT_MUTED],
@@ -129,32 +118,6 @@ static func make_pill_style(
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.22)
 	sb.shadow_size = 5
 	sb.shadow_offset = Vector2(0, 2)
-	return sb
-
-static func make_box_style(
-	bg: Color,
-	border_col: Color = GLASS_BORDER,
-	left_w: int = 0,
-	all_w: int = 0
-) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border_col
-	if all_w > 0:
-		sb.border_width_left = all_w
-		sb.border_width_right = all_w
-		sb.border_width_top = all_w
-		sb.border_width_bottom = all_w
-	if left_w > 0:
-		sb.border_width_left = left_w
-	sb.corner_radius_top_left = 6
-	sb.corner_radius_top_right = 6
-	sb.corner_radius_bottom_left = 6
-	sb.corner_radius_bottom_right = 6
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
 	return sb
 
 static func make_button_style(

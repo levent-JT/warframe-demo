@@ -89,10 +89,6 @@ const GUN_SPECS := {
 }
 
 const KATANA_SPEC := {
-	"glb_path": "res://assets/weapons/katana.glb",
-	"glb_scale": 1.0,
-	"glb_offset": Vector3.ZERO,
-	"glb_rot_y": 0.0,
 	"hand_offset": Vector3(0.0, 0.002, 0.085),
 	"hand_scale": 1.0,
 	"idle_pos": Vector3(0.22, -0.14, -0.38),

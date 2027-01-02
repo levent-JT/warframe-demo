@@ -3,7 +3,7 @@ extends RefCounted
 # 01 / MONDSTADT — High-Definition Official Genshin Impact Mondstadt City 3D Arena
 # 1.65M-triangle full-detail medieval citadel split across 8 frustum-culled solid district chunks +
 # 4 non-solid foliage/banner/water bands + 7 authentic animated windmills (3 giant + 4 turret) +
-# 49 VRAM-compressed official textures + Floating Celestia + Cider Lake + Official 3D Teyvat Vista +
+# 47 VRAM-compressed official textures + Floating Celestia + Cider Lake + Official 3D Teyvat Vista +
 # Playable Main Stone Bridge + Physics-Verified Multi-Elevation AI Navigation.
 
 const BOTH := [-1.0, 1.0]

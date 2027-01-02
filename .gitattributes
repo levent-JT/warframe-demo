@@ -1,2 +1,2 @@
 # Keep Windows batch scripts exact CRLF bytes in Git blobs so both git clone and GitHub "Download ZIP" work reliably
-*.bat -text
+*.bat -text whitespace=cr-at-eol

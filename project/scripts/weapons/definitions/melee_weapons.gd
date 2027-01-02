@@ -249,17 +249,6 @@ const GUN_BUTT_STATS := {
 static func is_melee_weapon(id: Variant) -> bool:
 	return id is String and MELEE_STATS.has(id)
 
-static func is_gun_butt(id: Variant) -> bool:
-	return id is String and id == GUN_BUTT_ID
-
-static func validate(id: Variant) -> String:
-	if id is String:
-		if id == GUN_BUTT_ID:
-			return GUN_BUTT_ID
-		if MELEE_STATS.has(id):
-			return id
-	return GUN_BUTT_ID
-
 static func get_stats(id: String) -> Dictionary:
 	if id == GUN_BUTT_ID:
 		return GUN_BUTT_STATS

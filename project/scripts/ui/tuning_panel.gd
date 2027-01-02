@@ -135,9 +135,6 @@ func switch_tab_index(idx: int) -> void:
 		HudStyles.style_crimson_toggle(_tab_btns[i], i == _active_tab, 6)
 	sync_tuning_ui()
 
-func switch_tab(show_keys: bool) -> void:
-	switch_tab_index(3 if show_keys else 0)
-
 func try_capture_rebind(event: InputEvent) -> bool:
 	return _keybinds_page.try_capture_rebind(event)
 
@@ -146,9 +143,3 @@ func sync_tuning_ui() -> void:
 	_sens_page.sync_ui()
 	_audio_page.sync_ui()
 	_keybinds_page.sync_ui()
-
-func get_tab_count() -> int:
-	return _tab_btns.size()
-
-func get_tab_label(idx: int) -> String:
-	return _tab_btns[idx].text if idx >= 0 and idx < _tab_btns.size() else ""

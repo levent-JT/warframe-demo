@@ -74,7 +74,7 @@ func _ready() -> void:
 		if arg.begins_with("--gun=") and arg.get_slice("=", 1) in WeaponSpecs.GUN_ORDER:
 			cli_gun = arg.get_slice("=", 1)
 		if arg.begins_with("--map="):
-			initial = clampi(arg.get_slice("=", 1).to_int(), 0, Maps.NAMES.size() - 1)
+			initial = clampi(arg.get_slice("=", 1).to_int(), 0, Maps.MAP_SPECS.size() - 1)
 	load_arena(initial)
 	if cli_gun != "":
 		player.selected_gun = cli_gun
@@ -265,7 +265,7 @@ func join_room(address: String, port: int) -> void:
 	room.begin(player, address, port, loadouts.get_active())
 
 func _deploy_online(spawn: Vector3) -> void:
-	var city := Maps.TAGS.find("MONDSTADT")
+	var city := Maps.id_for_tag("MONDSTADT")
 	if world.map_id != city:
 		load_arena(city, true)
 	elif session:

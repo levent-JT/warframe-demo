@@ -2,7 +2,7 @@ class_name OfflineMapPanel
 extends VBoxContainer
 
 # Offline Mode Map Selector sub-page (extracted from StartOverlay):
-# Quick active loadout cycler, 11 Arena maps + Training Range, map tip & deploy CTA.
+# Cycle loadouts and select a battlefield from the map registry.
 
 signal back_requested()
 signal edit_loadout_requested()

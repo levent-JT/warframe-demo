@@ -37,17 +37,7 @@ const MAP_SPECS: Array[Dictionary] = [
 	},
 ]
 
-const NAMES := ["训练场", "蒙德城"]
-const TAGS := ["RANGE", "MONDSTADT"]
-const TIPS := [
-	"自由跑酷 · 固定靶与移动靶 · 全武器试枪",
-	"移动安全区 · 圈外每秒扣 10 生命，无视护盾",
-]
 const CircuitTheme = preload("res://scripts/world/circuit_theme.gd")
-const COLORS = CircuitTheme.COLORS
-const ZENITHS = CircuitTheme.ZENITHS
-const SKIES = CircuitTheme.SKIES
-const HORIZONS = CircuitTheme.HORIZONS
 const SPAWNS := [
 	Vector3(0.0, 0.05, 104.0),
 	Vector3(0.0, 3.89, 72.0),
@@ -58,7 +48,6 @@ const SPAWNS := [
 	Vector3(0.0, 25.60, -12.0),
 	Vector3(0.0, 29.77, -62.0),
 ]
-const BOTH := [-1.0, 1.0]
 var b: MeshBatcher
 var p: ArenaPrefabs
 var index: int
@@ -79,6 +68,12 @@ const LAYOUTS := {
 
 static func get_spec(id: int) -> Dictionary:
 	return MAP_SPECS[clampi(id, 0, MAP_SPECS.size() - 1)]
+
+static func id_for_tag(tag: String) -> int:
+	for spec in MAP_SPECS:
+		if spec.tag == tag:
+			return spec.id
+	return -1
 
 static func is_arena(id: int) -> bool:
 	return bool(get_spec(id).get("has_match", false))

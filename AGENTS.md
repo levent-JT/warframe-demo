@@ -67,12 +67,12 @@ wargame/
    ├─ skins/weapons/                   # 开放式 Drop-In 武器皮肤插件目录（<weapon_id>/<skin_id>/skin.json）与 README.md 创作规范
    ├─ assets/
    │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
-   │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 49 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
+   │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 47 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
-   │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
+   │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 8 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 32 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
-   └─ scripts/                         # 212 个运行时 GDScript，按职责组织为 8 个一级目录
+   ├─ shaders/                         # 31 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
+   └─ scripts/                         # 210 个运行时 GDScript，按职责组织为 8 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ network/    (server, server_runner, room_protocol, online_room, prediction, remote_runner)
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
@@ -97,7 +97,7 @@ wargame/
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, shotguns, melee_weapons, weapon_skins)
-      │  ├─ geometry/ (weapon_components, blade_geometry, long_dagger_geometry, melee_arsenal, flexible_whip, melee_ornament, melee_forge, awp_geometry, barrett_geometry, ak_geometry,
+      │  ├─ geometry/ (weapon_components, long_dagger_geometry, melee_arsenal, flexible_whip, melee_ornament, melee_forge, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
       │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
@@ -112,7 +112,7 @@ wargame/
       └─ ui/         (start_overlay, online_panel, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
                       reticle_canvas, hud_telemetry_bar, round_display, zone_indicator, wind_indicator, tuning_panel, hud_styles)
          ├─ settings/ (graphics_settings_page, sensitivity_settings_page, audio_settings_page, keybinds_settings_page)
-         ├─ scopes/ (classic_scope, phantom_scope, delta_optics)
+         ├─ scopes/ (classic_scope, phantom_scope)
          └─ telemetry/ (weapon_readout, mobility_readout)
 ```
 
@@ -144,7 +144,7 @@ wargame/
 - `characters/rig/slide_spin_pose.gd` 按角色保存旋风斩角度、角速度和收腿、蓄力、蹬转、伸展、随挥、卸力和视线引导的权重。连续 `MELEE_SPIN` 可在没有空闲帧的情况下重置战斗计时，表现层识别进度回绕，结合当前转速预估惯性，选取下一次回正朝向并保留支撑腿的折叠程度。取消时各权重独立回落。旋转基准跟随滑铲方向，双手握持与横扫轨迹按 `anim_style` 分派。第一人称 `melee_motion.gd` 按武器命中相位驱动横扫，连按或中断从上一帧握姿过渡。地面滑铲减少预备姿势的肩髋扭转，后脚掌依鞋底轮廓接地，髋部先行、肩臂跟进，前腿在收势时展开。所有过渡均不阻塞输入，伤害和打断窗口由原战斗逻辑控制。
 - `weapons/melee_motion.gd` 以 `hit_phase`（缺省 0.22）驱动双视角连斩和飞扑。`weapon_animator.gd` 按动作切换与进度回绕承接上一帧握姿。`melee_pose_library.gd` 负责第三人称髋肩发力，`parkour_pose.gd` 保存空中换腿权重。`avatar_grip_fit.gd` 依据角色臂长共同约束双手握点，下砸起身时绕主手腕校正刃尖，动作取消即解除。软鞭的 `advance()` 只推进时钟，`fit_handle()` 在角色握柄定位后逐节沿地面弯曲，并在布料着色器取样前发布鞭梢位置。以上表现层不向战斗逻辑回写位置或时钟。
 - `WeaponSkins.INITIAL_SKINS` 让首次配装优先选用写实款，已保存的皮肤 ID（含 `default`）保持不变。`katana/kuro`、`greatsword/montante`、`spear/ash`、`whip/rawhide` 共用 `melee_forge.gd` 和 `melee_forge.gdshader`。模型的顶点色 A 通道区分金属、木材、编皮、皮革和丝绳，`fx` 的刀光颜色 A 通道调节挥动残影的透明度。四款东方幻想皮肤见 `project/skins/weapons/{katana/red_moon,greatsword/frost,spear/jade,whip/thorn}`。共用 `melee_ornament.gd` 与 `melee_enamel.gdshader`，形状及刀光配色由各自目录定义。
-- `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
+- `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 47 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、725 为 60 m、SK12 为 55 m、狙击枪和极光 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
 - `core/audio/report_synth.gd` 定义 14 种枪声。`PROFILES`、武器 `report` 和 `SHOT_MIX` 保持对应。`CYCLIC` 中的 8 把枪在初始化时各缓存三份 PCM，本地和空间播放分别记录上次选择。`play_report_at()` 按开火瞬间的听距将高频衰减的截止频率从 5500 Hz 平滑降到 1850 Hz。复用声源时恢复默认滤波设置，避免影响脚步和命中反馈。
@@ -283,10 +283,11 @@ wargame/
 
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
-- **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
-- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `435 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- `project/import/weapon_textures.gd` 是 7 款武器 GLB 的编辑器导入脚本。按材质去重，转为无损 `PortableCompressedTexture2D` 前后比较格式、尺寸、mipmap 和全部字节，有任意差异就保留原始贴图。更新时同步提交 GLB 的 `.import` 和 `.godot/imported` 下匹配的 `.scn`、`.md5`。构建时排除编辑器脚本与未引用的 `assets/textures/background.png`。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、32 个 `.gdshader` + 12 个 `.gdshaderinc`、212 个运行时 GDScript。
+- **离线资源**　`project/.godot/imported/` 随仓分发，175 份导入配置各对应一份导入资源和 `.md5`。清理素材前还需检查蒙德城按表面名加载的纹理、FBX 和 GLB 内嵌路径、皮肤清单及 `tools-archive` 的调用。删除源资源时一并移除对应导入记录和 `uid_cache.bin` 中的失效路径，保留其他资源的 UID。
+- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `433 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
+- 四个批处理入口共用 [启动试玩.bat](启动试玩.bat) 中的环境准备逻辑。编辑器与构建脚本通过 `call` 加 `--prepare` 获取路径并按需补齐引擎文件，本地服务器使用 `--local-server`。批处理文件保持 UTF-8 无 BOM 和 CRLF。
+- `project/import/weapon_textures.gd` 是 7 款武器 GLB 的编辑器导入脚本。按材质去重，转为无损 `PortableCompressedTexture2D` 前后比较格式、尺寸、mipmap 和全部字节，有任意差异就保留原始贴图。更新时同步提交 GLB 的 `.import` 和 `.godot/imported` 下匹配的 `.scn`、`.md5`。构建时排除该编辑器脚本。
+- **完整素材包**　包含 18 个角色烘焙模型、2 个对手战甲、纳西妲 FBX、阿哈与刻晴 GLB、蒙德城 19 个分区和风车网格、远景及寻路资源。武器目录包含 8 个基础 GLB 和 15 张 PBR 贴图，皮肤目录另有 8 个 GLB。项目含 31 个 `.gdshader`、12 个 `.gdshaderinc` 和 210 个 `scripts/` 运行时脚本。
 
 ---
 

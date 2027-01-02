@@ -1,23 +1,8 @@
 @echo off
+chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
-
-set "GODOT_DIR=%~dp0tools\godot"
-set "GODOT_CONSOLE=%GODOT_DIR%\Godot_v4.4.1-stable_win64_console.exe"
-set "GODOT_ZIP=%GODOT_DIR%\Godot_v4.4.1-stable_win64.exe.zip"
-
-if not exist "%GODOT_CONSOLE%" (
-    if not exist "%GODOT_ZIP%" (
-        echo [ERROR] Missing "%GODOT_ZIP%".
-        pause
-        exit /b 1
-    )
-    echo [INFO] Extracting portable Godot 4.4.1...
-    powershell -NoProfile -Command "Expand-Archive -LiteralPath '%GODOT_ZIP%' -DestinationPath '%GODOT_DIR%' -Force"
-)
-
-set "APPDATA=%GODOT_DIR%\appdata"
-set "LOCALAPPDATA=%GODOT_DIR%\localappdata"
+call "%~dp0启动试玩.bat" --prepare
+if errorlevel 1 exit /b 1
 set "TPL_DIR=%GODOT_DIR%\editor_data\export_templates\4.4.1.stable"
 
 if not exist "%TPL_DIR%\windows_release_x86_64.exe" (

@@ -4,7 +4,7 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
 
 双击 [启动试玩.bat](启动试玩.bat) 启动，首次运行会自动离线解压随仓库提供的便携版引擎。选一张地图并点击「开始混战」，或者选「自由训练场」练习。双击 [打开Godot编辑器.bat](打开Godot编辑器.bat) 查看工程。
 
-给朋友试玩时，双击 [构建发布包.bat](构建发布包.bat)，把 `dist/` 内的 `WARGAME.exe` 和 `WARGAME.pck` 一起发给对方即可。完整 Windows 版约 435 MiB，包含蒙德城、训练场和武器皮肤。构建需要 Godot 4.4.1 的 Windows Release 导出模板。
+给朋友试玩时，双击 [构建发布包.bat](构建发布包.bat)，把 `dist/` 内的 `WARGAME.exe` 和 `WARGAME.pck` 一起发给对方即可。完整 Windows 版约 433 MiB，包含蒙德城、训练场和武器皮肤。构建需要 Godot 4.4.1 的 Windows Release 导出模板。
 
 > 开发者与 AI Agent 协作上下文、架构地图、布料不变量与调试规范请见 [AGENTS.md](AGENTS.md)。
 
@@ -101,7 +101,7 @@ godot --headless --audio-driver Dummy --path project --script res://scripts/netw
 | 地图 | 玩法与精度 |
 |---|---|
 | **00 自由训练场（靶场）** | 5 个标准跑酷与射击训练区 + 10 个固定/移动角色靶，全 15 把武器随时试枪与打断练习 |
-| **01 蒙德城（高清复原版）** | **165 万三角面原神官方原版高清全城**（49 张 2K/1K VRAM 官方贴图 + 8 分区实心精准碰撞 + 7 座实时旋转风车 + 动态微风花草松树 + 喷泉/风神像水池与果酒湖水体 + 远景天空岛 Celestia 与提瓦特群山）：正门广场、果酒湖大桥、喷泉广场、炼金台与商业街、西风骑士团、风神像广场与西风大教堂全高程立体跑酷与 1v5 混战 |
+| **01 蒙德城（高清复原版）** | **165 万三角面原神官方原版高清全城**（47 张 2K/1K VRAM 官方贴图 + 8 分区实心精准碰撞 + 7 座实时旋转风车 + 动态微风花草松树 + 喷泉/风神像水池与果酒湖水体 + 远景天空岛 Celestia 与提瓦特群山）：正门广场、果酒湖大桥、喷泉广场、炼金台与商业街、西风骑士团、风神像广场与西风大教堂全高程立体跑酷与 1v5 混战 |
 
 ## 操作
 
@@ -279,7 +279,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 212 个 GDScript、32 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+`project/scripts/` 中有 210 个运行时脚本，另有 31 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 - 客户端和独立服务器均使用引擎内置的 Jolt Physics，前者每秒模拟 240 步，后者每秒 32 步。[wind_chant.gd](project/scripts/world/wind_chant.gd) 负责风暴计时和移速，只有离线对局或服务器决定触发时间和位置。
 - [武器贴图导入脚本](project/import/weapon_textures.gd) 在编辑器导入时无损压缩 7 款模型内嵌的贴图，逐层核对像素后再写入缓存。原始 GLB、分辨率、角色和布料精度保持不变。
 
@@ -301,10 +301,10 @@ project/
 ### 随仓资产与离线直玩完整性
 
 仓库包含试玩资产、预导入缓存和便携版引擎，离线即可运行。
-- **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
+- **便携引擎与启动器**　试玩、编辑器、本地服务器和发布包构建共用 [启动试玩.bat](启动试玩.bat) 的环境准备逻辑。首次启动时从 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip` 离线解压缺少的引擎文件。请保留 `project/.godot/imported/`、类名缓存和 UID 索引，保证首次启动无需打开编辑器。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
-- **武器与第一人称装备**：15 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、8 套可选 GLB 外观和 AWP M200-幻影专属模型与着色器。
-- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、32 个 Forward+ 着色器与 12 个公共着色器头文件。
+- **武器与第一人称装备**：15 把远程武器和 5 把近战武器，含 8 个基础 GLB、15 张武器与手部 PBR 贴图、8 套可选 GLB 外观和 AWP M200-幻影专属模型与着色器。
+- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 47 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、31 个 Forward+ 着色器与 12 个公共着色器头文件。
 
 ### 近期演进
 

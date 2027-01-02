@@ -54,9 +54,6 @@ func reset_defaults() -> void:
 	for d in ACTION_DEFS:
 		bindings[d["id"]] = {"type": d["type"], "code": int(d["code"])}
 
-func set_binding(action_id: String, bind_type: String, code: int) -> void:
-	swap_binding(action_id, bind_type, code)
-
 func clear_binding(action_id: String) -> void:
 	if bindings.has(action_id):
 		bindings[action_id] = {"type": "none", "code": 0}

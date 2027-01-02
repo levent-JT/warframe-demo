@@ -23,39 +23,6 @@ func _reflex_optic(z: float, y_base: float, accent: Color, winged := false) -> v
 		_cyl(Vector3(0.012,y_base+0.011,z+0.014),Vector3(0.022,y_base+0.011,z+0.014),0.0045,0.0045,EDGE,8)
 		_cyl(Vector3(0.018,y_base+0.024,z+0.012),Vector3(0.022,y_base+0.024,z+0.012),0.0035,0.0035,IRON,8)
 
-# Class-specific machined muzzle brakes / compensators pinned to z_tip.
-func _muzzle_brake(z_tip: float, y: float, style_kind: int, accent: Color) -> void:
-	match style_kind:
-		0:
-			# Dual-chamber tactical DMR / burst compensator.
-			_cyl(Vector3(0,y,z_tip+0.056),Vector3(0,y,z_tip+0.044),0.014,0.015,IRON,12)
-			_prism(Vector3(0,y,z_tip+0.023),Vector3(0.026,0.022,0.044),BLACK,Vector3.ZERO,0.22)
-			if not low:
-				for k in 2:
-					_prism(Vector3(0,y,z_tip+0.014+float(k)*0.018),Vector3(0.028,0.011,0.007),SEAL,Vector3.ZERO,0.18)
-				_cyl(Vector3(0,y,z_tip+0.047),Vector3(0,y,z_tip+0.043),0.0158,0.0158,accent,10)
-		1:
-			# Heavy angled multi-baffle Barrett-style tank muzzle brake.
-			_cyl(Vector3(0,y,z_tip+0.078),Vector3(0,y,z_tip+0.064),0.017,0.018,IRON,12)
-			_prism(Vector3(0,y,z_tip+0.033),Vector3(0.046,0.027,0.064),BLACK,Vector3.ZERO,0.18)
-			if not low:
-				for k in 2:
-					_prism(Vector3(0,y,z_tip+0.018+float(k)*0.026),Vector3(0.050,0.015,0.011),SEAL,Vector3.ZERO,0.15)
-				_prism(Vector3(0,y,z_tip+0.004),Vector3(0.048,0.028,0.008),IRON,Vector3.ZERO,0.20)
-		2:
-			# Compact PDW fluted flash hider.
-			_cyl(Vector3(0,y,z_tip+0.038),Vector3(0,y,z_tip+0.002),0.014,0.0155,IRON,12)
-			if not low:
-				_cyl(Vector3(0,y,z_tip+0.036),Vector3(0,y,z_tip+0.031),0.0165,0.0165,accent,12)
-				for s: float in [-1.0,1.0]:
-					_prism(Vector3(0.014*s,y,z_tip+0.014),Vector3(0.004,0.007,0.018),SEAL,Vector3.ZERO,0.20)
-		3:
-			# Heavy perforated LMG rotary flash suppressor.
-			_cyl(Vector3(0,y,z_tip+0.068),Vector3(0,y,z_tip+0.002),0.024,0.022,IRON,14)
-			_cyl(Vector3(0,y,z_tip+0.064),Vector3(0,y,z_tip+0.052),0.026,0.026,accent,14)
-			_cyl(Vector3(0,y,z_tip+0.010),Vector3(0,y,z_tip+0.002),0.025,0.023,BLACK,14)
-	_cyl(Vector3(0,y,z_tip+0.008),Vector3(0,y,z_tip-0.001),0.0085,0.0085,SEAL,10)
-
 # Realistic slim curved / angled tactical magazine with anodized baseplate (never emissive).
 func _curved_mag(z_well: float, y_top: float, length: float, depth: float, width: float, rake: float, accent: Color) -> void:
 	var dir := Vector3(0,-cos(rake),sin(rake))
