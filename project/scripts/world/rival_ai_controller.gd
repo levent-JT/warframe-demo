@@ -19,6 +19,7 @@ var _nav_bounds := Rect2(-32.0, -32.0, 64.0, 64.0)
 var _has_elevation := false
 var _engage_range := 31.0
 var _shot_range := 68.0
+var _spread_scale := 1.0
 
 var _los := PhysicsRayQueryParameters3D.new()
 var _ground_q := PhysicsRayQueryParameters3D.new()
@@ -148,7 +149,7 @@ func step_bot(
 	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
 		_fire(bot, aim, range_m, my_chest, player, world, audio_bus, space, is_alive_cb, damage_player_cb)
 
-func _navigate(bot: Rival, goal: Vector3) -> Vector3:
+func _navigate(bot: Rival, goal: Vector3, speed := 5.8) -> Vector3:
 	if bot.hop: return Vector3.ZERO
 	if bot.path_time <= 0.0:
 		bot.route = _grid.get_id_path(_cell(bot.position), _cell(goal), true)
@@ -160,7 +161,7 @@ func _navigate(bot: Rival, goal: Vector3) -> Vector3:
 		var wp := _cell_world(bot.route[0])
 		var to_cell := Vector3(wp.x - bot.position.x, 0.0, wp.z - bot.position.z)
 		if to_cell.length() > wp_tol:
-			return to_cell.normalized() * 5.8
+			return to_cell.normalized() * speed
 		bot.route.pop_front()
 	return Vector3.ZERO
 
@@ -187,7 +188,7 @@ func _move(bot: Rival, stride: Vector3, dt: float, space: PhysicsDirectSpaceStat
 		bot.hop_retry = 0.2
 		if _try_hop(bot, space, walked): return Vector3.ZERO
 	if walked: return stride
-	if pulled or bot.returning:
+	if pulled or bot.returning or not _has_elevation:
 		var first := Vector3(velocity.x,0,0) if absf(velocity.x) > absf(velocity.z) else Vector3(0,0,velocity.z)
 		for axis: Vector3 in [first, velocity-first]:
 			if axis.length_squared() <= 1e-4: continue
@@ -286,7 +287,7 @@ func _fire(
 	is_alive_cb: Callable,
 	damage_player_cb: Callable
 ) -> void:
-	var radius := 0.38 + range_m * 0.018
+	var radius := (0.38 + range_m * 0.018) * _spread_scale
 	var error := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * radius
 	var to := from + aim * range_m + error
 	var q := bot.shot_query

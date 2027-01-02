@@ -200,7 +200,9 @@ func update_hud(zone_name: String, dt: float) -> void:
 	if _start_overlay.visible or respawn_open:
 		return
 	if room_size > 0:
-		zone_name = "联机混战  %d/12  ·  P%02d" % [room_size,round_display.room.duel.slot]
+		var online := round_display.room
+		var mode := "潮汐站单挑" if online.capacity == 2 else "联机混战"
+		zone_name = "%s  %d/%d  ·  P%02d" % [mode, room_size, online.capacity, online.duel.slot]
 	_telemetry.update_telemetry(player, config, zone_name, dt)
 	_reticle.tick(dt)
 

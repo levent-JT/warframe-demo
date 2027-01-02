@@ -58,6 +58,7 @@ wargame/
 ├─ AGENTS.md                           # 本文件：项目上下文与协作规范
 ├─ README.md                           # 面向玩家的试玩与特性说明
 ├─ 启动试玩.bat / 打开Godot编辑器.bat / 构建发布包.bat  # Windows 一键离线解压启动、编辑器与轻量 Release 导出入口
+├─ 启动本地服务器.bat / 启动本地单挑服务器.bat  # 蒙德城混战或潮汐站单挑，限本机回环
 ├─ tools/godot/
 │  └─ Godot_v4.4.1-stable_win64.exe.zip # 随仓分发的便携引擎压缩包（解压后 .exe 与 appdata 已 gitignore）
 └─ project/
@@ -72,7 +73,7 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 8 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 32 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
-   └─ scripts/                         # 229 个运行时 GDScript，按职责组织为 8 个一级目录
+   └─ scripts/                         # 233 个运行时 GDScript，按职责组织为 8 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ network/    (server, server_runner, server_match, server_arsenal, server_ballistics, server_hit_pose,
       │               room_protocol, combat_events, online_room, client_match, prediction, remote_runner, aim_assist)
@@ -103,11 +104,11 @@ wargame/
       │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_band, optic_model, optic_mount, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle, charge_beam)
-      ├─ world/      (circuit_maps, circuit_theme, radar_contacts, safe_zone, wind_chant, wind_scene, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
+      ├─ world/      (circuit_maps, circuit_theme, radar_contacts, safe_zone, wind_chant, wind_scene, offline_round, rival_ai_controller, duel_rival_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
       │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
       │  ├─ geometry/ (arena_surface_writer, arena_ramp_builder)
-      │  ├─ maps/    (mondstadt, city_navigation, city_solids, mondstadt_ambient)
+      │  ├─ maps/    (mondstadt, city_navigation, city_solids, mondstadt_ambient, duel, duel_layout, duel_art)
       │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
       │  └─ vfx/     (wind_vortex, zone_boundary, impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
       └─ ui/         (start_overlay, online_panel, cosmetic_picker, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
@@ -123,14 +124,14 @@ wargame/
 
 - `world/radar_contacts.gd` 仅保存槽号、最后开火时的角色世界坐标和 3 秒剩余时长。离线由 `OfflineRound` 持有并随有效物理步推进，玩家从 `WeaponCombat.shot_committed` 扣弹后触发，AI 从 `RivalAiController.fired` 触发。一次霰弹或一束激光只记一次。连发刷新，死亡清除该槽，切图及结算清空。禁止使用跟随角色的实时坐标或音效回调代替开火事件。
 - `ui/minimap.gd` 与 `shaders/minimap.gdshader` 共用相机水平右向和后向，60 m 半径，20 m 网格，按水平位置投影开火点、安全区与风眼。红点在高差至少 4 m 时显示上下提示，超过半径显示方位。联机仅使用服务器确认的开火事件和本机槽号，按快照时间补偿低帧率造成的计时误差。
-- `ui/minimap_atlas.gd` 按地图主题缓存静态底图，避免为 HUD 再渲染一次地图。修改场景几何时同步核对 `assets/world/minimap_city.res` 和 `minimap_range.res`。两者为带 `world_rect` 元数据的 Godot Image，+X 向右、+Z 向下，每米 4 像素。蒙德城覆盖 X −96..96、Z −152..232，包含八区建筑、喷泉和石桥。训练场覆盖 X、Z 各 −72..72，取实际掩体和坡道。
+- `ui/minimap_atlas.gd` 按地图主题缓存静态底图，避免为 HUD 再渲染一次地图。修改场景几何时同步核对 `assets/world/minimap_city.res` 和 `minimap_range.res`。两者为带 `world_rect` 元数据的 Godot Image，+X 向右、+Z 向下，每米 4 像素。蒙德城覆盖 X −96..96、Z −152..232，包含八区建筑、喷泉和石桥。训练场覆盖 X、Z 各 −72..72，取实际掩体和坡道。潮汐站按 `duel_layout.gd` 的矩形投影在首次选图时生成 8 像素/米底图，缓存后复用，勿手工另存地图贴图。
 
 - `core/cosmetic_files.gd` 依次扫描 `res://skins`、`user://skins` 及发布版程序旁的 `skins`。外置模型只由 `core/cosmetic_glb.gd` 读取自包含 GLB，不能从外置目录加载 Godot 资源和脚本。角色使用双档蒙皮模型，武器为静态节点和三角网格。`校验外观.bat` 调用 `-- --check-cosmetics` 做清单和模型回归。校验失败时返回非零退出码。
 - `optic_registry.gd` 独立管理 1× 分划与高倍镜。`optic_scope=auto` 时跟随枪械皮肤，显式选择的预设优先。镜框和 HUD 使用相同预设，倍率来源保持为 `WeaponSpecs`。联机双方自行安装同版包，缺少时回退模板、原厂武器和默认瞄具。
 
-- **直连自由混战**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 240 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机使用当前出战配装，支持开火、换枪、近战、风暴、移动毒圈与自动重生。
-- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端地图使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。加入与重生都调用 `SafeZone.spawn()`，根据其他玩家的位置在圈内分散出生。
-- `network/room_protocol.gd` 协议 v6。沿用 v5 的包布局，握手版本区分新旧移动预测参数，服务器与客户端须同步更新。通道 0 可靠传输握手、外观身份及服务器战斗事件。握手 15–203 字节，含骨架模板、主副武器、机动档和四个 1–48 字节的 ASCII ID（角色、主武器皮肤、适用瞄具、副武器皮肤）。加入时补发已有成员和未过期的最后开火点，只传位置和原始 tick，不补播枪声。通道 1 有序不可靠传输 54 字节输入和 32 Hz 全量快照。按序去重最近 8 步移动和战斗输入，连续 5 步无输入时停用按住状态，6 秒无有效包断线。快照 26 字节头部含本人血盾和回盾延时，每人 80 字节，含得分、保护、武器、换弹、近战与弓状态。12 人普通/风暴期各 986/1002 字节，满员净快照出站约 3.03 Mbps，链路和事件开销另计。更改布局或索引顺序须同步升级两端协议。
+- **直连房间**。`network/server.gd` 使用独立 SceneTree，32 Hz，ENet UDP 24570。默认 `--map=mondstadt` 是蒙德城混战，最多 12 人。`--map=duel` 是潮汐站单挑，最多 2 人。Windows [启动本地服务器.bat](启动本地服务器.bat) 和 [启动本地单挑服务器.bat](启动本地单挑服务器.bat) 仅监听 127.0.0.1。客户端以 240 Hz 运行，收到首个有效快照后才按 `room.map_id` 部署，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。双方使用当前出战配装。单挑玩家独自在场时可热身，第二人进出时重置在场玩家。配对及 15 分重开时按 `SPAWNS[0/1]` 镜像部署。
+- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。蒙德城服务端使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。蒙德城加入与重生都调用 `SafeZone.spawn()`，根据其他玩家的位置在圈内分散出生。
+- `network/room_protocol.gd` 协议 v7。快照字节 7 从高到低为 1 位风暴、3 位地图 ID、4 位人数。`Wire.CITY` / `Wire.DUEL` 与地图注册表 ID 同步。潮汐站两人快照 186 字节，圈心字段为零，不创建风暴或安全区，拒收带风暴标志或超过 2 人的包。服务器与客户端须同步更新。通道 0 可靠传输握手、外观身份及服务器战斗事件。握手 15–203 字节，含骨架模板、主副武器、机动档和四个 1–48 字节的 ASCII ID（角色、主武器皮肤、适用瞄具、副武器皮肤）。加入时补发已有成员和未过期的最后开火点，只传位置和原始 tick，不补播枪声。通道 1 有序不可靠传输 54 字节输入和 32 Hz 全量快照。按序去重最近 8 步移动和战斗输入，连续 5 步无输入时停用按住状态，6 秒无有效包断线。快照 26 字节头部含本人血盾和回盾延时，每人 80 字节，含得分、保护、武器、换弹、近战与弓状态。12 人普通/风暴期各 986/1002 字节，满员净快照出站约 3.03 Mbps，链路和事件开销另计。更改布局或索引顺序须同步升级两端协议。
 - `server_arsenal.gd` 复用扳机、弹匣、换弹、战弓、光束和近战时钟。客户端只上传输入、视角、相机位置与最近收到的快照 tick。每步所有角色移动后，`server_match.gd` 结算已提交攻击，按翻滚及出生保护处理伤害，击杀者回满生命并加 1 分。毒圈淘汰不计分。先到 15 分时宣布胜者，清分重生并保持连接。重生保护 1.6 秒，开火、挥击或命中机动攻击提前解除。服务器不接受客户端伤害、命中对象或分数。
 - `server_hit_pose.gd` 从三档 BodyProfiles 和移动姿势计算头、躯干和双腿，省去服务端蒙皮与布料。高速动作存在姿态近似。远程攻击由 `server_ballistics.gd` 做世界遮挡、越肩视差、弹片合并、衰减和最多 6 步（187.5 ms）的目标回看，跨重生和断线不复用历史。近战取当前步。`aim_assist.gd` 统一智慧手枪的最近可见目标选择。远端客户端模型只供构图、准星和曳光预测。
 - `combat_events.gd` 使用固定长度的服务器事件，通道 0 以保留槽号 0 作为前缀。客户端 `client_match.gd` 负责弹量校正、分数、命中反馈、远端枪声与雷达。按生命代号隔离旧状态，事件可以先于快照到达。按住 Tab 看实时得分，Esc 离房。
@@ -155,12 +156,14 @@ wargame/
 - `characters/rig/slide_spin_pose.gd` 按角色保存旋风斩角度、角速度和收腿、蓄力、蹬转、伸展、随挥、卸力和视线引导的权重。连续 `MELEE_SPIN` 可在没有空闲帧的情况下重置战斗计时，表现层识别进度回绕，结合当前转速预估惯性，选取下一次回正朝向并保留支撑腿的折叠程度。取消时各权重独立回落。旋转基准跟随滑铲方向，双手握持与横扫轨迹按 `anim_style` 分派。第一人称 `melee_motion.gd` 按武器命中相位驱动横扫，连按或中断从上一帧握姿过渡。地面滑铲减少预备姿势的肩髋扭转，后脚掌依鞋底轮廓接地，髋部先行、肩臂跟进，前腿在收势时展开。所有过渡均不阻塞输入，伤害和打断窗口由原战斗逻辑控制。
 - `weapons/melee_motion.gd` 以 `hit_phase`（缺省 0.22）驱动双视角连斩和飞扑。`weapon_animator.gd` 按动作切换与进度回绕承接上一帧握姿。`melee_pose_library.gd` 负责第三人称髋肩发力，`parkour_pose.gd` 保存空中换腿权重。`avatar_grip_fit.gd` 依据角色臂长共同约束双手握点，下砸起身时绕主手腕校正刃尖，动作取消即解除。软鞭的 `advance()` 只推进时钟，`fit_handle()` 在角色握柄定位后逐节沿地面弯曲，并在布料着色器取样前发布鞭梢位置。以上表现层不向战斗逻辑回写位置或时钟。
 - `WeaponSkins.INITIAL_SKINS` 让首次配装优先选用写实款，已保存的皮肤 ID（含 `default`）保持不变。`katana/kuro`、`greatsword/montante`、`spear/ash`、`whip/rawhide` 共用 `melee_forge.gd` 和 `melee_forge.gdshader`。模型的顶点色 A 通道区分金属、木材、编皮、皮革和丝绳，`fx` 的刀光颜色 A 通道调节挥动残影的透明度。四款东方幻想皮肤见 `project/skins/weapons/{katana/red_moon,greatsword/frost,spear/jade,whip/thorn}`。共用 `melee_ornament.gd` 与 `melee_enamel.gdshader`，形状及刀光配色由各自目录定义。
-- `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 47 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
+- `circuit_maps.gd` 登记 `0 = RANGE`（训练场）、`1 = MONDSTADT`（蒙德城）和 `2 = DUEL`（潮汐站）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 47 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
+- 潮汐站实心几何在 `world/maps/duel_layout.gd`。场内 X ±28、Z ±42 米，地面 Y=0。27 个盒体组成地板、护栏与掩体，另有四面只阻挡移动胶囊的边界（位值 16），不参与武器、攀爬和贴墙探测。客户端和服务端共用 `add_collision()`。修改掩体只改 `blocks()`，同步核对 AI 导航、开枪遮挡、小地图和两端对称性。`duel_art.gd` 的导视、海面、风机与港口均为无碰撞装饰。
+- `duel.gd` 从相同投影生成 1 米格的 A* 寻路，禁穿对角。离线按 `rival_count` 创建角色和计分表。`duel_rival_controller.gd` 基于视线、上次目击与开火点搜寻玩家，失去线索后轮巡。死亡后优先选远离对手且视线受阻的出生点，双方沿用出生保护、击杀回血和 3 秒开火红点。回归覆盖离线单挑、联机满员与换人、15 分重开、两翼 76 米和内道 36 米视线、中央 4.8 米宽通道、六个出生点、边界和三图互切。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、725 为 60 m、SK12 为 55 m、狙击枪和极光 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
 - `core/audio/report_synth.gd` 定义 14 种枪声。`PROFILES`、武器 `report` 和 `SHOT_MIX` 保持对应。`CYCLIC` 中的 8 把枪在初始化时各缓存三份 PCM，本地和空间播放分别记录上次选择。`play_report_at()` 按开火瞬间的听距将高频衰减的截止频率从 5500 Hz 平滑降到 1850 Hz。复用声源时恢复默认滤波设置，避免影响脚步和命中反馈。
 - 脚步与机动声由 `core/audio/movement_audio.gd` 的 `MIX` 管理，`TacticalAudio.play_motion()` 接收动作、世界位置和音调。第一、第三人称和离线对手共用 `RunnerRig.play_step()` 读取 `GroundStride.landed` 与踝点，按物理帧采样，避免视角切换时重复。蹲走无脚步，慢步 / 跑步 / 冲刺上限 10 / 16 / 22 m。机动单次发声定位在触发点，滑铲和滑翔循环随角色移动并在打断后淡出。独立三维声源池与 `Movement` 总线限峰 −15 dBFS，切图由 `stop_world()` 停止。听距基于当前监听位置，不参与 AI 决策。
-- 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[蒙德城混战]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与 5 款近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 15 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
+- 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[蒙德城混战 / 潮汐站单挑]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与 5 款近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 15 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
 - `ArmorFoundry` 按需缓存最近使用的 8 个皮肤 GLB 场景，实例各自维护动画。`viewmodel_rig.gd` 与 `rig/runner_weapon_display.gd` 按皮肤描述对象复用模型，第三人称另检查远近档。`clear_caches()` 递增 `cache_revision`，下次应用时重建。
 - `standard_weapons.gd` 的 `atlas` 与 `fittings` 分别声明枪身贴图和附加网格。第一人称保留枪机、扳机、弹匣和拉机柄节点，世界模型合批时先写入枪身 UV 与切线，再给无贴图配件写入负 U。图集枪在远近切换时复用同一模型。`weapon_finish.gdshader` 接管枪械表面，保留顶点色透明通道的材质编号。角色、弓与原厂近战沿用原材质。
@@ -230,7 +233,7 @@ wargame/
 
 1. **单一真源注册表（禁止跨模块硬编码 ID 分支）**
    - **武器与皮肤**：武器注册与战斗数值由项目本体独占，外观作者不得增删武器。维护现有武器时只在 `weapons/definitions/`（`standard_weapons`、`special_weapons`、`melee_weapons`、`weapon_skins`）、`weapons/geometry/` 与 `WeaponSpecs` 登记完整数据标量与能力标志（严禁在 `melee_combat.gd`/`mobility_effects.gd` 中硬编码武器类型特判或字符串前缀编码）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
-   - **地图注册表（`CircuitMaps.MAP_SPECS`）**：每张地图通过 `MapSpec` 统一声明 `id`、`tag`、`name`、`menu_label`、`tip`、`theme`、`has_match`、`restrict_loadout`、`default_spawn` 与 `layout_key`。`main.gd`、`WorldBuilder`、`CircuitTheme`、`OfflineMapPanel` 一律查询 `MapSpec`，严禁散落 `map_id == 0` / `idx == 1` / `== "MONDSTADT"` 二元特判。
+   - **地图注册表（`CircuitMaps.MAP_SPECS`）**：每张地图通过 `MapSpec` 统一声明 `id`、`tag`、`name`、`menu_label`、`tip`、`theme`、`has_match`、`restrict_loadout`、对战图的 `rival_count`、`default_spawn` 与 `layout_key`。竞技场布局统一实现 `build(parent, grid, font, mats)` 并返回出生点、导航、地图规模和交战距离。`main.gd`、`WorldBuilder`、`CircuitTheme`、`OfflineMapPanel` 一律查询 `MapSpec`，严禁散落 `map_id == 0` / `idx == 1` / `== "MONDSTADT"` 二元特判。
    - **角色元数据**　`Roster` 只管理基础模板和镜头构图。`CharacterSkins` 从 `characters/<id>/character.json` 加载完整新角色，禁止把自定义 ID 插进 `Roster.NAMES` 破坏协议索引。配装中的 `hero` 选择骨架和命中体型，`character_id` 为整套角色 ID，默认 `default`。第一人称手部缓存按模板、独立角色和画质区分。
    - **外观包权限**　作者只可添加整套新角色、现有武器的完整模型皮肤、独立瞄具预设。禁止通过包添加武器、替换数值表、修改判定或单独微调配色、材质参数、音效、动作与布料。武器清单不得指定脚本。游戏原有九套程序化外观及固定表现由 `weapon_skin_manifest.gd` 内部绑定，第三方武器包提供完整 GLB。审核过的内置 GLB 可用配套着色器。规则和目录见 [外观包指南](project/skins/README.md)。
 

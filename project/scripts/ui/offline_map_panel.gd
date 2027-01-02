@@ -59,7 +59,7 @@ func setup() -> void:
 	edit_lo.custom_minimum_size.x = 66
 	edit_lo.pressed.connect(edit_loadout_requested.emit)
 
-	add_child(HudStyles.make_label("选择战场（蒙德城实景大地图 / 靶场训练）", 12, HudStyles.MENU_PALE))
+	add_child(HudStyles.make_label("选择战场", 12, HudStyles.MENU_PALE))
 
 	_buttons.resize(Maps.MAP_SPECS.size())
 	# Render arena maps first, followed by training range (auto-scales to any number of registered maps)
@@ -106,12 +106,12 @@ func select_map(id: int) -> void:
 	for i: int in _buttons.size():
 		if _buttons[i] != null:
 			HudStyles.style_menu_button(_buttons[i], i == _selected)
-	var caption := "1 人 + 5 AI   ·   先到 15 分" if is_arena else "自由训练"
+	var caption := "1 人 + %d AI   ·   先到 15 分" % spec.rival_count if is_arena else "自由训练"
 	_tip.text = caption + "     /     " + String(spec.get("tip", ""))
 	if _selected == _current and _started:
 		_play.text = "再来一局" if _won else "继续对局"
 	else:
-		_play.text = "开始混战" if is_arena else "进入训练场"
+		_play.text = "开始单挑" if spec.mode == "duel" else ("开始混战" if is_arena else "进入训练场")
 		if _started and not _won:
 			_play.text = "结束本局并切图"
 

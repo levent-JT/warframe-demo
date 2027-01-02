@@ -2,42 +2,43 @@
 
 Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 Forward+ · 240 Hz 本地物理与预测 / 32 tick 权威服务器
 
-双击 [启动试玩.bat](启动试玩.bat) 启动，首次运行会自动离线解压随仓库提供的便携版引擎。选一张地图并点击「开始混战」，或者选「自由训练场」练习。双击 [打开Godot编辑器.bat](打开Godot编辑器.bat) 查看工程。
+双击 [启动试玩.bat](启动试玩.bat) 启动，首次运行会自动离线解压随仓库提供的便携版引擎。进入「离线模式」可选潮汐站单挑、蒙德城混战或自由训练场。双击 [打开Godot编辑器.bat](打开Godot编辑器.bat) 查看工程。
 
-给朋友试玩时，双击 [构建发布包.bat](构建发布包.bat)，把 `dist/` 内的 `WARGAME.exe` 和 `WARGAME.pck` 一起发给对方即可。完整 Windows 版约 435 MiB，包含蒙德城、训练场和武器皮肤。构建需要 Godot 4.4.1 的 Windows Release 导出模板。
+给朋友试玩时，双击 [构建发布包.bat](构建发布包.bat)，把 `dist/` 内的 `WARGAME.exe` 和 `WARGAME.pck` 一起发给对方即可。完整 Windows 版约 435 MiB，包含潮汐站、蒙德城、训练场和武器皮肤。构建需要 Godot 4.4.1 的 Windows Release 导出模板。
 
 > 开发者与 AI Agent 协作上下文、架构地图、布料不变量与调试规范请见 [AGENTS.md](AGENTS.md)。
 
 ## 主界面、自定义配装与角色
 
 启动游戏后进入简洁的**四选项主菜单**（左侧操作栏 + 右侧实时 3D 角色展示棚，支持左键拖动旋转、滚轮缩放、双击复位、主/副武器切换预览与场景切换）：
-- **离线模式**：快速切换当前出战配装，选择 **「01 蒙德城（原神 165 万面高清实景大地图）」** 开启 1v5 混战，或进入 **「00 自由训练场（靶场）」** 体验全部 15 把武器与跑酷。
+- **离线模式**可快速切换出战配装。在「02 潮汐站」与一名电脑对手单挑，在「01 蒙德城」与五名电脑对手混战，或在「00 自由训练场」试枪、练习跑酷。
 - **配装（10 套持久化方案）**：支持自由自定义并保存 **10 套配装方案**（自动写入 `user://wargame_settings.json`），每套配装包含：
   - **出战角色**有 10 位，包括刻晴、纳西妲、芙宁娜、雷电将军、胡桃、阿哈、流萤、卡芙卡、黄泉及原创机动战甲「隼翼」。点击角色按钮即可预览和出战。
   - **角色属性**可在 `0.6–1.2` 之间调整机动性，以默认 `0.9` 为基准，生命 100、护盾 100。调到 `0.8` 才增加 25 点生命。旧存档和十套预设的机动性统一下调 `0.1`，保留各档原有生命值。
   - **武器和瞄具**可从 12 把主武器中选择，按武器分别保存完整模型皮肤。配装页可预览分划，选择一倍镜或高倍镜。
   - **副武器（手枪 / 近战二选一）**：3 把手枪（沙漠之鹰 / 弗里斯 / 格洛克）与5 把近战武器（长匕首、武士刀、重剑、长枪和鞭子）共享副武器槽位——选近战时按 `E` 出招，竞技场可用 `2` 或滚轮切出，选枪械副武器时按 `E` 自动使用手持枪械 **枪托近战**（固定 50 伤、半范围、双倍僵直、更短空中突进）；支持展示棚「主武器 / 副武器（或副·近战）」实时 3D 预览与完整皮肤切换。
 - **配置**：统一收纳全部 **画面**（性能/满配画质、65°–120° 视野、一倍镜）、**灵敏度**（CS2 鼠标灵敏度、开镜灵敏度、自动冲刺）、**声音**（主音量、音效音量、静音与试听）与 **按键**（全键盘/鼠标侧键改键与清空）。
-- **在线模式**支持蒙德城 2–12 人自由混战。可单人先进入房间练习，朋友加入后直接开打，无需账号。带入当前配装，支持主副武器、射击、开镜、换弹、近战和跑酷。角色本地预测为 240 Hz，服务器以 32 Hz 结算。
+- **在线模式**支持潮汐站双人单挑和蒙德城 2–12 人自由混战。可单人先进入房间练习，朋友加入后直接开打，无需账号。带入当前配装，支持主副武器、射击、开镜、换弹、近战和跑酷。角色本地预测为 240 Hz，服务器以 32 Hz 结算。
 
 ### 和朋友联机对战
 
-**联机协议 v6，服务器与客户端需要一起更新。** 本次调整了冲刺、翻滚和子弹跳。旧版客户端和新版服务器的移动预测会产生偏差，因此不能混用。
+**联机协议 v7，服务器与客户端需要一起更新。** 服务器决定地图，连接后自动进入对应场地。
 
 房间会同步角色、主副武器皮肤与适用瞄具。请先在各自电脑上装好同一套外观包，缺失时会在本机回退到基础外观。换配装后重新加入即可。
 
 - 每名玩家独立计分。击杀得 1 分并回满生命，护盾单独恢复。毒圈淘汰不计分。先到 **15 分**获胜，所有人留在房间自动开始下一局。
-- 阵亡后自动在安全区内重生，获得 1.6 秒保护。开火或挥击会提前结束保护，毒圈伤害始终生效。开火时会向其他玩家暴露最后开火位置 3 秒。
+- 潮汐站满两人正式开局。有人退出时，留下的人可以继续热身。新对手加入后，双方在两端重新出发，分数清零，血盾和弹匣补满。房间满员时其他人无法加入。
+- 阵亡后自动重生。潮汐站优先选远离对手、有掩体遮挡的位置，蒙德城在安全区内重生。出生保护持续 1.6 秒，开火或挥击会提前结束保护，毒圈伤害始终生效。开火时向其他玩家暴露最后开火位置 3 秒。
 - 按住 `Tab` 查看实时得分，`Esc` 离开。联机中不接受手动重置位置。
 
-1. 在同一台 Windows 电脑测试时，双击 [启动本地服务器.bat](启动本地服务器.bat)。看到 `WARGAME ready` 后保留窗口。这个启动器只监听本机。
+1. 在同一台 Windows 电脑测试时，单挑请双击 [启动本地单挑服务器.bat](启动本地单挑服务器.bat)，混战请双击 [启动本地服务器.bat](启动本地服务器.bat)。两者都只监听本机，默认端口相同，选一个启动。看到 `WARGAME ready` 后保留窗口。
 2. 打开 [启动试玩.bat](启动试玩.bat)，选择「在线模式」，用默认的 `127.0.0.1` 和 UDP 端口 `24570` 加入。可再开一个游戏窗口加入同一房间。按 `Esc` 离开，关闭服务器窗口即可停服。
 3. 连接独立服务器时，所有人使用相同版本，在菜单分别填服务器 IP 和端口。成功加入会结束当前离线局。连接失败或取消会保留原局。
 
-在安装了 Godot 4.4.1 的 Linux 主机上，保留仓库中的 `project/.godot` 及导入资源，在仓库根目录执行下面的命令。若引擎程序名不同，请替换 `godot`。
+在安装了 Godot 4.4.1 的 Linux 主机上，保留仓库中的 `project/.godot` 及导入资源，在仓库根目录执行下面的命令启动潮汐站。去掉 `--map=duel` 则启动蒙德城，同时运行两个房间需指定不同的 UDP 端口。若引擎程序名不同，请替换 `godot`。
 
 ```sh
-godot --headless --audio-driver Dummy --path project --script res://scripts/network/server.gd -- --bind=0.0.0.0 --port=24570
+godot --headless --audio-driver Dummy --path project --script res://scripts/network/server.gd -- --bind=0.0.0.0 --port=24570 --map=duel
 ```
 
 房间没有密码、登录和云存档。使用公网时，建议仅向朋友的来源 IP 放行该 UDP 端口，或使用私人组网。服务器更换后只需改客户端地址。当前已在 Windows 本机验证双客户端和 12 个模拟连接，Linux 公网性能仍待实测。
@@ -85,11 +86,11 @@ godot --headless --audio-driver Dummy --path project --script res://scripts/netw
 
 ## 对局
 
-默认使用第三人称肩后视角。离线混战有 1 名玩家和 5 名电脑对手，六方各自计分。每次淘汰得 1 分，先拿到 15 分获胜。采用 **100 生命 + 100 护盾** 战斗模型（标准 200 EHP，护盾优先承伤，脱战 5 秒后按 30/秒 匀速恢复；击杀目标立即将生命回满，护盾保持独立恢复节奏）。竞技对局中按 `1` / `2` 或滚轮在出战配装的**主武器 / 副武器**间切换；**阵亡后弹出自定义配装复活界面**，冷却 3 秒期间可随时挑选任意 10 套已保存配装，冷却结束点击按钮或按 `Space` 即刻以所选配装满状态复活（附 1.6 秒出生保护）。电脑对手会寻找目标、沿地面寻路、横移和射击。这些战斗规则目前只在离线模式生效。
+默认使用第三人称肩后视角。潮汐站离线单挑有 1 名电脑对手，蒙德城有 5 名。每次淘汰得 1 分，先拿到 15 分获胜。采用 **100 生命 + 100 护盾** 战斗模型（标准 200 EHP，护盾优先承伤，脱战 5 秒后按 30/秒 匀速恢复；击杀目标立即将生命回满，护盾保持独立恢复节奏）。竞技对局中按 `1` / `2` 或滚轮在出战配装的**主武器 / 副武器**间切换；**阵亡后弹出自定义配装复活界面**，冷却 3 秒期间可随时挑选任意 10 套已保存配装，冷却结束点击按钮或按 `Space` 即刻以所选配装满状态复活（附 1.6 秒出生保护）。电脑对手会寻找目标、沿地面寻路、横移和射击。联机房间使用自动重生，重新加入才能更换配装。
 
 ### 战术小地图与开火暴露
 
-左上角显示周围 **60 米** 的俯视地图。蓝色箭头指向视角前方，`N` 指北，每格 20 米。蒙德城的绿色圆线表示移动安全区，金色旋涡表示风眼。训练场也有对应的地形底图。
+左上角显示周围 **60 米** 的俯视地图。蓝色箭头指向视角前方，`N` 指北，每格 20 米。蒙德城的绿色圆线表示移动安全区，金色旋涡表示风眼。潮汐站的浅色块表示高墙，灰色块表示矮掩体，蓝橙色块标出两端的出生掩体。
 
 **敌人实际开火时，红点在开火地点停留 3 秒。** 同一人再次开火会更新位置并重新计时。射手静默移动时，红点留在上一枪的位置。距离超过 60 米时，红点贴在边缘并用箭头提示方向。红点上、下方的小尖角表示射手比你高或低至少 4 米。
 
@@ -102,7 +103,7 @@ godot --headless --audio-driver Dummy --path project --script res://scripts/netw
 
 - 圈外**每秒扣 10 点生命**，按实际停留时间连续结算。护盾与回盾计时不受影响，翻滚不能减免毒伤。回到圈内或站在边线上立即停止扣血。只看水平距离，屋顶和空中同样适用。
 - 离线混战里，电脑对手也会受到毒伤并主动回圈。毒圈击杀不计分，也不触发击杀回血。阵亡 3 秒后可以选择配装，在圈内重新部署。联机对战中阵亡后自动在圈内重生。
-- 离线暂停时安全区停留在原地。训练场没有毒圈。
+- 离线暂停时安全区停留在原地。潮汐站和训练场没有毒圈。
 
 ### 蒙德城大事件 · 风神的吟唱
 
@@ -120,6 +121,15 @@ godot --headless --audio-driver Dummy --path project --script res://scripts/netw
 |---|---|
 | **00 自由训练场（靶场）** | 5 个标准跑酷与射击训练区 + 10 个固定/移动角色靶，全 15 把武器随时试枪与打断练习 |
 | **01 蒙德城（高清复原版）** | **165 万三角面原神官方原版高清全城**（47 张 2K/1K VRAM 官方贴图 + 8 分区实心精准碰撞 + 7 座实时旋转风车 + 动态微风花草松树 + 喷泉/风神像水池与果酒湖水体 + 远景天空岛 Celestia 与提瓦特群山）：正门广场、果酒湖大桥、喷泉广场、炼金台与商业街、西风骑士团、风神像广场与西风大教堂全高程立体跑酷与 1v5 混战 |
+| **02 潮汐站（1v1）** | 海上竞技场，宽 56 米、长 84 米。单层甲板，两端旋转对称。离线与 1 名 AI 单挑，联机限 2 人。无毒圈和风暴，先到 15 分获胜。 |
+
+### 潮汐站的三种打法
+
+- **近战与霰弹枪**　中央两堵高墙错开，墙间通道宽 4.8 米。沿墙绕入闸口能缩短交战距离，别在拐角正面暴露。
+- **微冲、手枪与步枪**　沿前场矮掩体和中场隔墙换位。蹲下可藏身，站起能越过矮墙射击。两侧内道有约 36 米的对枪空间。
+- **狙击枪、战弓与光束武器**　两翼各有超过 75 米的长射线。出生点之间相距 72 米，中间有高墙遮挡。想架住长廊，需要先离开出生掩体。
+
+场内最高的中墙为 4.8 米，默认机动档一次向上子弹跳即可越过。海边护栏以外不能进入。
 
 ## 操作
 
@@ -307,7 +317,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-`project/scripts/` 中有 229 个运行时脚本，另有 32 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+`project/scripts/` 中有 233 个运行时脚本，另有 32 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 - 客户端和独立服务器均使用引擎内置的 Jolt Physics，前者每秒模拟 240 步，后者每秒 32 步。[wind_chant.gd](project/scripts/world/wind_chant.gd) 负责风暴计时和移速，只有离线对局或服务器决定触发时间和位置。
 - [武器贴图导入脚本](project/import/weapon_textures.gd) 在编辑器导入时无损压缩 7 款模型内嵌的贴图，逐层核对像素后再写入缓存。原始 GLB、分辨率、角色和布料精度保持不变。
 
@@ -319,7 +329,7 @@ project/
 - [parkour_config.gd](project/scripts/core/parkour_config.gd) / [keybind_manager.gd](project/scripts/core/keybind_manager.gd) — 机动性、CS2 鼠标灵敏度与改键映射。
 - [ground_slide_solver.gd](project/scripts/player/ground_slide_solver.gd) / [air_control_solver.gd](project/scripts/player/air_control_solver.gd) / [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) / [action_cancel_policy.gd](project/scripts/player/action_cancel_policy.gd) — 地面滑铲、空中滑翔、子弹跳、翻滚、贴墙蹬墙、非锁定自动翻越与统一动作打断策略。
 - [weapon_trigger.gd](project/scripts/player/weapon_trigger.gd) 和 [weapon_reload.gd](project/scripts/player/weapon_reload.gd) 分别管理射击节奏和换弹。[maneuver_priority.gd](project/scripts/player/maneuver_priority.gd) 处理机动动作优先级，[camera_boom.gd](project/scripts/player/camera_boom.gd) 处理相机避障与回弹。
-- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — `MapSpec` 注册表（靶场 + 高清蒙德城）与离线 1v5 电脑对战。
+- [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) 管理地图和离线对局。[duel_layout.gd](project/scripts/world/maps/duel_layout.gd) 为潮汐站的渲染、碰撞、寻路和小地图提供同一套场地尺寸。
 - [safe_zone.gd](project/scripts/world/safe_zone.gd) 共用安全区路径、毒伤和出生点规则，客户端用 [zone_boundary.gd](project/scripts/world/vfx/zone_boundary.gd) 绘制边界，用 [zone_indicator.gd](project/scripts/ui/zone_indicator.gd) 提示方位。
 - [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) / [avatar_shader_driver.gd](project/scripts/characters/avatar_shader_driver.gd) — 角色骨骼拓扑、单真源投影、动作重定向与 GPU 着色参数驱动。
 - [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) / [panel_solver.gd](project/scripts/characters/panel_solver.gd) / [xpbd_cloth.gd](project/scripts/characters/xpbd_cloth.gd) — 裙摆独立按 120 Hz 基准分片，240 Hz XPBD 子步插值采样全身与裙摆碰撞包络。
@@ -332,7 +342,7 @@ project/
 - **便携引擎与启动器**　试玩、编辑器、本地服务器、外观校验和发布包构建共用 [启动试玩.bat](启动试玩.bat) 的环境准备逻辑。首次启动时从 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip` 离线解压缺少的引擎文件。请保留 `project/.godot/imported/`、类名缓存和 UID 索引，保证首次启动无需打开编辑器。
 - **角色资产**：原创角色隼翼的双档模型、9 名官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
 - **武器与第一人称装备**：15 把远程武器和 5 把近战武器，含 8 个基础 GLB、15 张武器与手部 PBR 贴图、8 套可选 GLB 外观和 AWP M200-幻影专属模型与着色器。
-- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 47 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、32 个 Forward+ 着色器与 12 个公共着色器头文件。
+- **地图与渲染**：潮汐站海上单挑场、自由训练场（靶场）和 **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 47 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、32 个 Forward+ 着色器与 12 个公共着色器头文件。
 
 ### 近期演进
 

@@ -3,6 +3,7 @@ extends SceneTree
 # godot --headless --audio-driver Dummy --path project --script res://scripts/network/server.gd
 const Wire = preload("res://scripts/network/room_protocol.gd")
 const Solids = preload("res://scripts/world/maps/city_solids.gd")
+const Duel = preload("res://scripts/world/maps/duel_layout.gd")
 const Runner = preload("res://scripts/network/server_runner.gd")
 const Wind = preload("res://scripts/world/wind_chant.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
@@ -11,7 +12,9 @@ var _battle: Battle
 var wind: Wind
 var zone: Zone
 var _host := ENetConnection.new()
-var _city := Node3D.new()
+var _arena := Node3D.new()
+var _map_id := Wire.CITY
+var _capacity := Wire.CAPACITY
 var _silent := TacticalAudio.new()
 var _actors := {}
 var _seen := {}
@@ -25,31 +28,56 @@ func _initialize() -> void:
 	Engine.max_fps = Wire.RATE
 	var port := Wire.PORT
 	var address := "0.0.0.0"
+	var map_name := "mondstadt"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="): port = arg.trim_prefix("--port=").to_int()
 		if arg.begins_with("--bind="): address = arg.trim_prefix("--bind=")
-	root.add_child(_city)
-	_city.add_child(_silent)
+		if arg.begins_with("--map="): map_name = arg.trim_prefix("--map=").to_lower()
+	root.add_child(_arena)
+	_arena.add_child(_silent)
+	if map_name not in ["mondstadt", "duel"]:
+		push_error("Expected --map=mondstadt or --map=duel")
+		quit(2)
+		return
+	_map_id = Wire.DUEL if map_name == "duel" else Wire.CITY
+	_capacity = Wire.capacity_for(_map_id)
 	if port < 1 or port > 65535 or not address.is_valid_ip_address():
 		push_error("Expected --bind=IP --port=1..65535")
 		quit(2)
 		return
-	if not Solids.build_server(_city):
-		push_error("Missing city collision mesh")
+	var built := Duel.build_server(_arena) if _map_id == Wire.DUEL else Solids.build_server(_arena)
+	if not built:
+		push_error("Could not build collision for " + map_name)
 		quit(3)
 		return
-	if _host.create_host_bound(address, port, Wire.CAPACITY, 2) != OK:
+	# Keep one transport slot for immediate "room full" replies.
+	if _host.create_host_bound(address, port, _capacity + 1, 2) != OK:
 		push_error("Cannot bind UDP %s:%d" % [address,port])
 		quit(4)
 		return
 	_listening = true
-	print("WARGAME ready UDP %s:%d | %d Hz | %d players" % [address, port, Wire.RATE, Wire.CAPACITY])
+	print("WARGAME ready UDP %s:%d | %d Hz | %d players | %s" % [address, port, Wire.RATE, _capacity, map_name])
 
-func _spawn(actor: Runner) -> Vector3:
+func _spawn(actor: Runner, opening_slot := -1) -> Vector3:
 	var occupied: Array[Vector3] = []
 	for other in _actors.values():
 		if other != actor: occupied.append(other.position)
-	return zone.spawn(_city.get_world_3d().direct_space_state, occupied)
+	var space := _arena.get_world_3d().direct_space_state
+	if _map_id == Wire.DUEL:
+		# Pair the two primary starts for a fresh round. Only an individual
+		# death should pick a concealed position relative to a live opponent.
+		var pos := Duel.SPAWNS[opening_slot] if opening_slot >= 0 else Duel.spawn(space, occupied)
+		actor.view.yaw = Duel.spawn_yaw(pos)
+		actor.view.pitch = -0.11
+		return pos
+	return zone.spawn(space, occupied)
+
+# A solo player may practise while waiting. When a duel starts or ends,
+# discard that player's warm-up shots, score, ammunition and position.
+func _reset_waiting_player() -> void:
+	if _map_id == Wire.DUEL and _actors.size() == 1:
+		var waiting: Runner = _actors.values()[0]
+		_battle.restart(waiting, _spawn(waiting, 0))
 
 func _drop(peer: ENetPacketPeer) -> void:
 	_seen.erase(peer)
@@ -57,6 +85,7 @@ func _drop(peer: ENetPacketPeer) -> void:
 		var actor: Runner = _actors[peer]
 		_battle.remove(actor.slot)
 		_actors.erase(peer)
+		_reset_waiting_player()
 		var left := Wire.appearance(actor.slot)
 		for other: ENetPacketPeer in _actors:
 			# ENet can disconnect several peers in one poll before all
@@ -76,21 +105,23 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 		if channel == 1 and _actors[peer].receive(b):
 			_seen[peer] = _tick
 	elif channel == 0:
-		if not Wire.valid_hello(b) or _actors.size() >= Wire.CAPACITY:
+		if not Wire.valid_hello(b) or _actors.size() >= _capacity:
 			_seen.erase(peer)
-			peer.peer_disconnect_now(0)
+			peer.peer_disconnect_now(Wire.DISCONNECT_FULL if _actors.size() >= _capacity else 0)
 			return
 		var actor := Runner.new()
-		_city.add_child(actor)
+		_arena.add_child(actor)
 		_id = _id%65535+1
 		while _actors.values().any(func(a): return a.slot == _id):
 			_id = _id%65535+1
 		if _actors.is_empty():
-			wind = Wind.new()
-			zone = Zone.new()
+			if _map_id == Wire.CITY:
+				wind = Wind.new()
+				zone = Zone.new()
 			_battle = Battle.new()
 			_battle.broadcast.connect(_broadcast)
-		actor.setup(_id, b, _spawn(actor), _silent)
+		_reset_waiting_player()
+		actor.setup(_id, b, _spawn(actor, _actors.size()), _silent)
 		actor.motor.wind = wind
 		_battle.add(actor)
 		# Two short messages per existing peer, once per join. No catalog
@@ -130,11 +161,11 @@ func _physics_process(dt: float) -> bool:
 			_drop(peer)
 			peer.peer_disconnect_now(0)
 	if _actors.is_empty(): return false
-	zone.advance(dt)
-	wind.advance(dt, _city.get_world_3d().direct_space_state, zone)
+	if zone: zone.advance(dt)
+	if wind: wind.advance(dt, _arena.get_world_3d().direct_space_state, zone)
 	var actors := _actors.values()
 	_battle.step(_tick, dt, actors, zone, _spawn)
-	var packet := Wire.snapshot(_tick, actors, wind, zone)
+	var packet := Wire.snapshot(_tick, actors, wind, zone, _map_id)
 	for peer: ENetPacketPeer in _actors:
 		if peer.get_state() != ENetPacketPeer.STATE_CONNECTED: continue
 		var target: Runner = _actors[peer]

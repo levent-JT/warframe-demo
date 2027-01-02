@@ -26,7 +26,7 @@ func start(player: PlayerController, spawn_id := 0) -> void:
 	player.input_buf.movement_edge.connect(record)
 	player.combat_edge.connect(record_combat)
 
-func respawn(s: Dictionary) -> void:
+func respawn(s: Dictionary, face_spawn := false) -> void:
 	# Keep the command sequence monotonic, but don't replay any displacement
 	# or pending presses from the previous life, even if a snapshot was lost.
 	life = s.life
@@ -40,8 +40,8 @@ func respawn(s: Dictionary) -> void:
 	_offset = Vector3.ZERO
 	_remaining = Vector3.ZERO
 	_stalled = 0
-	var yaw := _player.yaw
-	var pitch := _player.pitch
+	var yaw: float = s.yaw if face_spawn else _player.yaw
+	var pitch: float = s.pitch if face_spawn else _player.pitch
 	_player.spawn_pos = s.pos
 	_player.reset_position()
 	_player.yaw = yaw

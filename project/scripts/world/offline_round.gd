@@ -1,6 +1,6 @@
 extends Node3D
 
-# Offline 1v5 Free-For-All Match Session Coordinator.
+# Offline match coordinator for free-for-all and one-on-one arenas.
 # Owns scoreboard, win condition, player vitals/shield regen, death & loadout-respawn handshake;
 # delegates rival navigation & combat AI cleanly to RivalAiController.
 
@@ -8,6 +8,8 @@ const WindScene = preload("res://scripts/world/wind_scene.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
 const Rival = preload("res://scripts/characters/arena_rival.gd")
 const RivalAi = preload("res://scripts/world/rival_ai_controller.gd")
+const DuelAi = preload("res://scripts/world/duel_rival_controller.gd")
+const DuelLayout = preload("res://scripts/world/maps/duel_layout.gd")
 const Maps = preload("res://scripts/world/circuit_maps.gd")
 const HealthShield = preload("res://scripts/core/health_shield_component.gd")
 const Radar = preload("res://scripts/world/radar_contacts.gd")
@@ -59,7 +61,7 @@ var active := false:
 		active = value
 		if weather: weather.running = value
 
-var _ai := RivalAi.new()
+var _ai: RivalAi
 var _spawns: Array[Vector3] = []
 
 func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: Font) -> void:
@@ -75,21 +77,25 @@ func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: 
 		weather.setup(player, WindScene.Chant.new(), false)
 		weather.running = active
 	var map_arena = world.arena if world != null else null
-	_ai.setup(nav, map_arena, zone)
-	_ai.fired.connect(contacts.reveal)
-	player.combat_sys.shot_committed.connect(_on_player_fire)
 	_spawns.clear()
 	if map_arena != null and not map_arena.spawns.is_empty():
 		_spawns = map_arena.spawns
 	else:
 		for s: Vector3 in Maps.SPAWNS:
 			_spawns.append(s)
+	if rules.get("tag") == "DUEL":
+		_ai = DuelAi.new(_spawns[0], _spawns[1])
+	else:
+		_ai = RivalAi.new()
+	_ai.setup(nav, map_arena, zone)
+	_ai.fired.connect(contacts.reveal)
+	player.combat_sys.shot_committed.connect(_on_player_fire)
 	player_vitals.reset(
 		player.config.get_max_health() if (player and player.config) else ParkourConfig.BASE_HEALTH,
 		ParkourConfig.BASE_SHIELD
 	)
 	scores.clear()
-	scores.resize(NAMES.size())
+	scores.resize(1 + clampi(rules.get("rival_count", NAMES.size() - 1), 1, NAMES.size() - 1))
 	scores.fill(0)
 	fighters.append(player)
 	# The player still occupies the old map's coordinates during setup.
@@ -98,12 +104,12 @@ func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: 
 	initial_spawn = zone.spawn(space, occupied) if zone else _spawns[0]
 	occupied.append(initial_spawn)
 	var has_elev: bool = map_arena != null and bool(map_arena.has_elevation)
-	for i: int in range(1, NAMES.size()):
+	for i: int in range(1, scores.size()):
 		var rival := Rival.new()
 		add_child(rival)
 		var point := zone.spawn(space, occupied) if zone else _spawns[i % _spawns.size()]
 		occupied.append(point)
-		rival.deploy(i, NAMES[i], font, point)
+		rival.deploy(i, NAMES[i], font, point, _prepare_rival(point))
 		rival.eliminated.connect(_on_rival_eliminated)
 		if has_elev and rival.badge:
 			rival.badge.visibility_range_end = 75.0
@@ -113,6 +119,8 @@ func _on_player_fire() -> void:
 	# Spawn protection affects incoming damage only.
 	if active and player_vitals.alive:
 		contacts.reveal(0, player.global_position)
+		if _ai is DuelAi and _alive(1):
+			_ai.investigate(player.global_position)
 
 func _exit_tree() -> void:
 	contacts.clear()
@@ -129,6 +137,8 @@ func record(source: int, victim: int) -> void:
 	if winner >= 0:
 		return
 	contacts.forget(victim)
+	if _ai is DuelAi:
+		_ai.forget_contact()
 	message = "%s   ›   %s" % [_source_name(source), NAMES[victim]]
 	feed_time = 2.0
 	if victim == 0:
@@ -185,7 +195,7 @@ func confirm_respawn() -> bool:
 	awaiting_respawn_confirm = false
 	player.spawn_pos = _free_spawn()
 	player.reset_position()
-	player.yaw = zone.facing_from(player.position) if zone else atan2(player.position.x, player.position.z)
+	player.yaw = spawn_yaw(player.position)
 	player.snap_camera()
 	player.mouse_captured = true
 	player_vitals.reset(player.config.get_max_health(), ParkourConfig.BASE_SHIELD)
@@ -219,7 +229,8 @@ func _physics_process(dt: float) -> void:
 		if not bot.alive:
 			bot.corpse_time -= dt
 			if bot.corpse_time <= 0.0:
-				bot.return_to(_free_spawn())
+				var point := _free_spawn()
+				bot.return_to(point, _prepare_rival(point))
 			continue
 		bot.tick_vitals(dt, zone)
 		if not bot.alive:
@@ -241,6 +252,17 @@ func _alive(i: int) -> bool:
 		return i == 0 and respawn <= 0.0 and not awaiting_respawn_confirm and protection <= 0.0
 	return (fighters[i] as Rival).alive
 
+func spawn_yaw(pos: Vector3) -> float:
+	if zone:
+		return zone.facing_from(pos)
+	return DuelLayout.spawn_yaw(pos) if _ai is DuelAi else atan2(pos.x, pos.z)
+
+func _prepare_rival(pos: Vector3) -> float:
+	if _ai is DuelAi:
+		_ai.begin_patrol(pos)
+		return DuelLayout.spawn_yaw(pos)
+	return atan2(pos.x, pos.z)
+
 func _free_spawn() -> Vector3:
 	var occupied: Array[Vector3] = []
 	if player_vitals.alive:
@@ -250,6 +272,8 @@ func _free_spawn() -> Vector3:
 			occupied.append(fighters[i].position)
 	if zone:
 		return zone.spawn(get_world_3d().direct_space_state, occupied)
+	if _ai is DuelAi:
+		return DuelLayout.spawn(get_world_3d().direct_space_state, occupied)
 	var best: Vector3 = _spawns[0]
 	var separation := -1.0
 	for at: Vector3 in _spawns:

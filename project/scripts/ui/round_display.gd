@@ -59,7 +59,7 @@ func _draw() -> void:
 		order.sort_custom(func(a: int, b: int) -> bool: return session.scores[a] > session.scores[b])
 		var x := size.x-390
 		draw_rect(Rect2(x, 92, 348, 95 + count * 45), ink)
-		_text("本局得分", x, 138, 21, cyan, 348)
+		_text("单挑   /   本局得分" if count == 2 else "本局得分", x, 138, 21, cyan, 348)
 		for i: int in count:
 			var slot: int = order[i]
 			var tint := Color.WHITE if slot else cyan
@@ -71,11 +71,21 @@ func _draw() -> void:
 	var battle = room.duel if online else session
 	if has_session or online:
 		draw_rect(Rect2(mid-175,18,350,42),ink)
-		var lead: int = battle.lead if online else session.scores.max()
 		var score: int = battle.scores.get(battle.slot,0) if online else session.scores[0]
 		_text("你    %02d" % score,mid-175,45,17,cyan,105)
 		_text("目标   %d" % (Events.GOAL if online else session.GOAL),mid-65,45,15,Color.WHITE,130)
-		_text("领先   %02d" % lead,mid+65,45,16,pink,105)
+		var opponent := ""
+		if online and room.capacity == 2:
+			opponent = "等待对手"
+			for id in battle.scores:
+				if id != battle.slot:
+					opponent = "对手   %02d" % battle.scores[id]
+					break
+		elif not online and session.scores.size() == 2:
+			opponent = "对手   %02d" % session.scores[1]
+		else:
+			opponent = "领先   %02d" % (battle.lead if online else session.scores.max())
+		_text(opponent,mid+65,45,16,pink,105)
 		if online and battle.win_left > 0.0:
 			draw_rect(Rect2(mid-162,65,324,32),ink)
 			_text("%s  获胜   ·   新一局已开始" % battle.winner,mid-162,87,16,gold,324)
@@ -175,7 +185,8 @@ func _scoreboard() -> void:
 		return a < b if match_state.scores[a] == match_state.scores[b] else match_state.scores[a] > match_state.scores[b])
 	var x := size.x - 306.0
 	draw_rect(Rect2(x,75,280,62+order.size()*32),INK_DARK)
-	_text("自由混战  /  实时得分",x+18,108,16,Color("68eaff"),244,HORIZONTAL_ALIGNMENT_LEFT)
+	var mode := "单挑" if room.capacity == 2 else "自由混战"
+	_text(mode + "  /  实时得分",x+18,108,16,Color("68eaff"),244,HORIZONTAL_ALIGNMENT_LEFT)
 	for i in order.size():
 		var id: int = order[i]
 		var color := Color("68eaff") if id == match_state.slot else Color.WHITE

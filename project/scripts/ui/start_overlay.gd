@@ -114,7 +114,7 @@ func _build_home_page(parent: VBoxContainer) -> void:
 	var b_config := HudStyles.make_menu_button(_page_home, "配置     ·     画面 / 灵敏度 / 按键 / 声音", 50, 15)
 	b_config.pressed.connect(open_settings_requested.emit)
 
-	var b_online := HudStyles.make_menu_button(_page_home, "在线模式     ·     蒙德城多人混战", 48, 15)
+	var b_online := HudStyles.make_menu_button(_page_home, "在线模式     ·     潮汐站单挑 / 蒙德城混战", 48, 15)
 	b_online.pressed.connect(func(): show_page("online"))
 
 	_keys = HudStyles.make_label("", 12, HudStyles.MENU_PALE)

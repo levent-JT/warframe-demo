@@ -14,9 +14,9 @@ func setup() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 14)
-	add_child(HudStyles.make_label("在线模式     /     蒙德城", 24, HudStyles.MENU_ICE))
-	add_child(HudStyles.make_label("自由混战    ·    最多 12 人    ·    先到 15 分", 16, HudStyles.MENU_PALE))
-	add_child(HudStyles.make_label("开火暴露 3 秒   ·   移动毒圈   ·   击杀回满生命", 14, HudStyles.MENU_MUTED))
+	add_child(HudStyles.make_label("在线模式     /     加入房间", 24, HudStyles.MENU_ICE))
+	add_child(HudStyles.make_label("潮汐站 1v1    ·    蒙德城 12 人混战", 16, HudStyles.MENU_PALE))
+	add_child(HudStyles.make_label("地图由服务器选择   ·   先到 15 分   ·   开火暴露 3 秒", 14, HudStyles.MENU_MUTED))
 	var labels := HBoxContainer.new()
 	var ip_label := HudStyles.make_label("服务器 IP", 15, HudStyles.MENU_PALE)
 	ip_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

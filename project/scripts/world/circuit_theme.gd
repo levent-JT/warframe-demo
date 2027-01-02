@@ -1,25 +1,24 @@
 extends RefCounted
 
-# Sky, lighting & material themes for the 2 active maps: 0 = Training Range, 1 = Mondstadt City.
-const COLORS := ["ea2345", "34d8b8"]
-const ZENITHS := ["2b7ae4", "1a74ea"]
-const SKIES := ["79c0ff", "6cc6ff"]
-const HORIZONS := ["eaf5ff", "eaf9ff"]
+# Palette order follows the map registry.
+const COLORS := ["ea2345", "34d8b8", "ff693e"]
+const ZENITHS := ["2b7ae4", "1a74ea", "3183ca"]
+const SKIES := ["79c0ff", "6cc6ff", "82c8e7"]
+const HORIZONS := ["eaf5ff", "eaf9ff", "f2f5ee"]
 
-static func apply(index: int, parent: Node3D, mats: Dictionary, theme_key: String = "") -> void:
+static func apply(index: int, parent: Node3D, mats: Dictionary, theme_key: String) -> void:
 	var idx := clampi(index, 0, COLORS.size() - 1)
 	var accent := Color(COLORS[idx])
 	var zenith := Color(ZENITHS[idx])
 	var mid_sky := Color(SKIES[idx])
 	var horizon := Color(HORIZONS[idx])
-	var resolved_theme := theme_key if theme_key != "" else ("mondstadt" if idx == 1 else "range")
-	var mondstadt := resolved_theme == "mondstadt"
+	var mondstadt := theme_key == "mondstadt"
 
-	# Hide practice-range lane bounce lights on Mondstadt so walls have no stray hot spots
+	# Keep these local fills in the training tunnels.
 	for lane_name: String in ["SlideTunnelBounce", "WallRunBounce"]:
 		var lane_light := parent.get_node_or_null(lane_name) as OmniLight3D
 		if lane_light:
-			lane_light.visible = not mondstadt
+			lane_light.visible = theme_key == "range"
 
 	for key: String in ["accent_red", "strip_red", "paint_red"]:
 		var mat: StandardMaterial3D = mats[key]

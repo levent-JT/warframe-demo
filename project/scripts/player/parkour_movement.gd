@@ -17,6 +17,7 @@ const STAND_BOTTOM_GAP := 0.04
 const PLAYER_RADIUS := 0.42
 const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.06
+const MOVEMENT_BOUNDARY := 1 << 4
 
 const Wind = preload("res://scripts/world/wind_chant.gd")
 var wind: Wind
@@ -116,7 +117,7 @@ var hard_land_timer: float:
 
 static func attach_capsule(body: CharacterBody3D) -> CollisionShape3D:
 	body.collision_layer = 4
-	body.collision_mask = 1
+	body.collision_mask = 1 | MOVEMENT_BOUNDARY
 	body.floor_max_angle = deg_to_rad(52.0)
 	body.floor_snap_length = 0.35
 	body.floor_stop_on_slope = true

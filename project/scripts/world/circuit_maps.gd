@@ -30,8 +30,25 @@ const MAP_SPECS: Array[Dictionary] = [
 		"restrict_loadout": true,
 		"default_spawn": Vector3(0.0, 0.05, 104.0),
 		"layout_key": "MONDSTADT",
+		"rival_count": 5,
 		"wind_chant": true,
 		"safe_zone": true,
+		"menu_height": 56,
+		"menu_font": 16,
+	},
+	{
+		"id": 2,
+		"tag": "DUEL",
+		"name": "潮汐站",
+		"menu_label": "02     潮汐站     /     1v1 单挑 (1 人 + 1 AI)",
+		"tip": "两翼长廊 · 中场近战 · 无毒圈",
+		"mode": "duel",
+		"theme": "duel",
+		"has_match": true,
+		"restrict_loadout": true,
+		"default_spawn": preload("res://scripts/world/maps/duel_layout.gd").SPAWNS[0],
+		"layout_key": "DUEL",
+		"rival_count": 1,
 		"menu_height": 56,
 		"menu_font": 16,
 	},
@@ -64,6 +81,7 @@ var spawn_yaw := -0.42
 
 const LAYOUTS := {
 	"MONDSTADT": preload("res://scripts/world/maps/mondstadt.gd"),
+	"DUEL": preload("res://scripts/world/maps/duel.gd"),
 }
 
 static func get_spec(id: int) -> Dictionary:
@@ -88,7 +106,7 @@ static func get_landmark_label(id: int, pos: Vector3) -> String:
 		return String(LAYOUTS[key].get_landmark_name(pos))
 	return ""
 
-func build(id: int, parent: Node3D, batcher: MeshBatcher, prefabs: ArenaPrefabs, _font: Font, materials: Dictionary) -> void:
+func build(id: int, parent: Node3D, batcher: MeshBatcher, prefabs: ArenaPrefabs, font: Font, materials: Dictionary) -> void:
 	index = clampi(id, 0, MAP_SPECS.size() - 1)
 	var spec := get_spec(index)
 	b = batcher
@@ -101,9 +119,9 @@ func build(id: int, parent: Node3D, batcher: MeshBatcher, prefabs: ArenaPrefabs,
 	CircuitTheme.apply(index, parent, materials, String(spec.get("theme", "range")))
 	var layout_key := String(spec.get("layout_key", ""))
 	if layout_key != "" and LAYOUTS.has(layout_key):
-		is_large_world = true
 		var builder = LAYOUTS[layout_key].new(b, p)
-		var info: Dictionary = builder.build_mondstadt(parent, grid)
+		var info: Dictionary = builder.build(parent, grid, font, materials)
+		is_large_world = bool(info.get("is_large_world", true))
 		spawns = info.get("spawns", spawns)
 		nav_origin = info.get("nav_origin", nav_origin)
 		nav_cell_size = float(info.get("nav_cell_size", 2.5))
@@ -112,6 +130,4 @@ func build(id: int, parent: Node3D, batcher: MeshBatcher, prefabs: ArenaPrefabs,
 		engage_range = float(info.get("engage_range", 68.0))
 		shot_range = float(info.get("shot_range", 145.0))
 		spawn_yaw = float(info.get("spawn_yaw", -0.42))
-		b.flush()
-		return
 	b.flush()

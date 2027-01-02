@@ -6,8 +6,11 @@ signal population(size: int)
 
 const WindScene = preload("res://scripts/world/wind_scene.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
-var wind := WindScene.Chant.new()
-var zone := Zone.new()
+var wind: WindScene.Chant
+var zone: Zone
+var map_id := 0
+var capacity := 0
+var spawn_yaw := 0.0
 var vitals := Zone.HealthShield.new()
 var respawn_flash := 0.0
 var _weather: WindScene
@@ -89,26 +92,37 @@ func _accept(b: PackedByteArray) -> void:
 	var id := b.decode_u16(4)
 	var tick := b.decode_u32(0)
 	if tick <= _tick or not states.has(id) or (_slot and _slot != id): return
+	var arena := Wire.snapshot_map(b)
+	if active and arena != map_id: return
 	var local: Dictionary = states[id]
-	if not Wire.sync_world(b, zone, wind, vitals, local.mobility): return
+	var init_city := not active and arena == Wire.CITY
+	var next_zone := Zone.new() if init_city else zone
+	var next_wind := WindScene.Chant.new() if init_city else wind
+	if not Wire.sync_world(b, next_zone, next_wind, vitals, local.mobility): return
 	_tick = tick
 	states.erase(id)
 	var changed := not active or remotes.size() != states.size()
 	if not active:
 		_slot = id
+		map_id = arena
+		capacity = Wire.capacity_for(map_id)
+		zone = next_zone
+		wind = next_wind
+		spawn_yaw = zone.facing_from(local.pos) if zone else local.yaw
 		active = true
 		_player.online_match = true
 		_cursor = tick - 2.0
 		joined.emit(local.pos)
 		if not _open: return
 		duel.setup(_player,id)
-		_weather = WindScene.new()
-		add_child(_weather)
-		_weather.setup(_player, wind, true)
+		if wind:
+			_weather = WindScene.new()
+			add_child(_weather)
+			_weather.setup(_player, wind, true)
 		_prediction = Prediction.new()
 		_prediction.start(_player, local.life)
 	elif _prediction.life != local.life:
-		_prediction.respawn(local)
+		_prediction.respawn(local, map_id == Wire.DUEL)
 		respawn_flash = 2.0 if local.life & Wire.POISON_RESPAWN else 0.0
 	_prediction.reconcile(local)
 	for key in remotes.keys():
@@ -151,7 +165,10 @@ func _physics_process(dt: float) -> void:
 					_accept(packet)
 			_:
 				_peer = null
-				close("连接已断开，请检查地址、版本或房间人数")
+				if event[0] == ENetConnection.EVENT_DISCONNECT and event[2] == Wire.DISCONNECT_FULL:
+					close("房间已满，请稍后再试")
+				else:
+					close("连接已断开，请检查地址、版本或房间人数")
 				return
 	if Time.get_ticks_msec()-_last_receive > 6000:
 		close("连接超时，请检查服务器是否运行及 UDP 端口是否放行")

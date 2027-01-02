@@ -10,8 +10,14 @@ const HealthShield = preload("res://scripts/core/health_shield_component.gd")
 const Files = preload("res://scripts/core/cosmetic_files.gd")
 const WIND_SIZE := 16
 const WIND_FLAG := 0x80
-# v6 shares v5's layout. Reject the previous prediction rules before play.
-const VERSION := 6
+# Snapshot byte 7 packs wind, a three-bit arena ID and a four-bit player count.
+# Keep IDs in sync with CircuitMaps without preloading client-side layouts.
+const VERSION := 7
+const CITY := 1
+const DUEL := 2
+const MAP_SHIFT := 4
+const COUNT_MASK := 0x0f
+const DISCONNECT_FULL := 1
 const MAX_HELLO := 7 + 4 * (1 + 48)
 const PORT := 24570
 const RATE := 32
@@ -40,6 +46,15 @@ const COMBAT := ["NONE", "MELEE_1", "MELEE_2", "MELEE_3", "MELEE_SPIN", "MELEE_A
 	"MELEE_AIR_2", "MELEE_WALL", "MELEE_SLAM_DIVE", "MELEE_SLAM_RECOVERY"]
 static var _heroes := Roster.NAMES.keys()
 static var _secondaries := LoadoutManager.secondary_weapons()
+
+static func capacity_for(map_id: int) -> int:
+	match map_id:
+		CITY: return CAPACITY
+		DUEL: return 2
+	return 0
+
+static func snapshot_map(b: PackedByteArray) -> int:
+	return (b[7] & ~WIND_FLAG) >> MAP_SHIFT if b.size() >= HEADER else 0
 
 static func hello(hero: String, gun: String, mobility: float, loadout: Dictionary = {}) -> PackedByteArray:
 	# The shared template index is authoritative for collision and movement.
@@ -176,10 +191,12 @@ static func _vector(b: PackedByteArray, at: int, v: Vector3) -> void:
 static func _read(b: PackedByteArray, at: int) -> Vector3:
 	return Vector3(b.decode_half(at), b.decode_half(at+2), b.decode_half(at+4))
 
-static func snapshot(tick: int, actors: Array, wind: Wind, zone: Zone) -> PackedByteArray:
+static func snapshot(tick: int, actors: Array, wind: Wind, zone: Zone, map_id := CITY) -> PackedByteArray:
 	var b := PackedByteArray()
+	if actors.is_empty() or actors.size() > capacity_for(map_id): return b
+	if map_id == CITY and not zone: return b
 	var end := HEADER + RECORD * actors.size()
-	var event := wind != null and wind.active
+	var event := map_id == CITY and wind != null and wind.active
 	b.resize(end + (WIND_SIZE if event else 0))
 	if event:
 		b.encode_u16(end, wind.serial)
@@ -189,10 +206,11 @@ static func snapshot(tick: int, actors: Array, wind: Wind, zone: Zone) -> Packed
 		b.encode_float(end+12, wind.center.z)
 	b.encode_u32(0, tick)
 	b[6] = VERSION
-	b[7] = actors.size() | (WIND_FLAG if event else 0)
-	b.encode_float(8, zone.center.x)
-	b.encode_float(12, zone.center.y)
-	b.encode_float(16, zone.center.z)
+	b[7] = actors.size() | (map_id << MAP_SHIFT) | (WIND_FLAG if event else 0)
+	var center := zone.center if map_id == CITY else Vector3.ZERO
+	b.encode_float(8, center.x)
+	b.encode_float(12, center.y)
+	b.encode_float(16, center.z)
 	var o := HEADER
 	for a in actors:
 		var m: ParkourMovement = a.motor
@@ -252,8 +270,11 @@ static func sync_world(b: PackedByteArray, zone: Zone, wind: Wind, vitals: Healt
 	var max_hp := ParkourConfig.health_for_mobility(mobility)
 	if hp <= 0.0 or hp > max_hp or shield > ParkourConfig.BASE_SHIELD: return false
 	if not is_finite(delay) or delay < 0.0 or delay > ParkourConfig.SHIELD_REGEN_DELAY: return false
-	if not sync_wind(b, wind): return false
-	zone.sync(point)
+	if snapshot_map(b) == DUEL:
+		if _records_end(b) < 0 or point != Vector3.ZERO: return false
+	else:
+		if not zone or not wind or not sync_wind(b, wind): return false
+		zone.sync(point)
 	vitals.max_hp = max_hp
 	vitals.hp = hp
 	vitals.shield = shield
@@ -262,9 +283,12 @@ static func sync_world(b: PackedByteArray, zone: Zone, wind: Wind, vitals: Healt
 
 static func _records_end(b: PackedByteArray) -> int:
 	if b.size() < HEADER or b[6] != VERSION: return -1
-	var count := b[7] & ~WIND_FLAG
+	var map_id := snapshot_map(b)
+	var count := b[7] & COUNT_MASK
+	if not count or count > capacity_for(map_id): return -1
+	if map_id == DUEL and b[7] & WIND_FLAG: return -1
 	var end := HEADER + count * RECORD
-	if count > CAPACITY or b.size() != end + (WIND_SIZE if b[7] & WIND_FLAG else 0):
+	if b.size() != end + (WIND_SIZE if b[7] & WIND_FLAG else 0):
 		return -1
 	return end
 

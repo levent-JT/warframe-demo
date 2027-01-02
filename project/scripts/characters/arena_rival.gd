@@ -60,7 +60,7 @@ class TerraceHop:
 		pos.y = apex - HALF_G * time * time
 		return pos
 
-func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
+func deploy(number: int, title: String, font: Font, spawn: Vector3, yaw := INF) -> void:
 	slot = number
 	tag = title
 	weapon_id = RIVAL_WEAPONS[(maxi(1, slot) - 1) % RIVAL_WEAPONS.size()]
@@ -83,12 +83,12 @@ func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
 	badge.modulate = Color("ffab76")
 	badge.visibility_range_end = 32
 	add_child(badge)
-	return_to(spawn)
+	return_to(spawn, yaw)
 	add_to_group("target_bots")
 
-func return_to(at: Vector3) -> void:
+func return_to(at: Vector3, yaw := INF) -> void:
 	position = Vector3(at.x, maxf(0.0, at.y - 0.08), at.z)
-	facing = atan2(at.x, at.z)
+	facing = yaw if is_finite(yaw) else atan2(at.x, at.z)
 	target = -1
 	route.clear()
 	returning = false

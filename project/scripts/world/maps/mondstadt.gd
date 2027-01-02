@@ -102,7 +102,7 @@ func _init(batcher: MeshBatcher, prefabs: ArenaPrefabs) -> void:
 	b = batcher
 	p = prefabs
 
-func build_mondstadt(parent: Node3D, grid: AStarGrid2D) -> Dictionary:
+func build(parent: Node3D, grid: AStarGrid2D, _font: Font, _mats: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "MondstadtWorld"
 	parent.add_child(root)

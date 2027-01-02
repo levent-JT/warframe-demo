@@ -19,6 +19,15 @@ func add(actor) -> void:
 func remove(slot: int) -> void:
 	_last_shot.erase(slot)
 
+func restart(actor, pos: Vector3) -> void:
+	actor.score = 0
+	_respawn(actor, pos, false)
+
+func _respawn(actor, pos: Vector3, poisoned: bool) -> void:
+	_last_shot.erase(actor.slot)
+	actor.respawn(pos, poisoned)
+	actor.protection = Events.PROTECTION
+
 func recent(peer: ENetPacketPeer, tick: int) -> void:
 	for mark: Dictionary in _last_shot.values():
 		if tick - mark.tick < Radar.DURATION * Wire.RATE:
@@ -84,12 +93,11 @@ func step(tick: int, dt: float, actors: Array, zone, spawn: Callable) -> void:
 				break
 		if winner: break
 	_pending.clear()
+	if winner:
+		for index in actors.size():
+			restart(actors[index], spawn.call(actors[index], index))
+		return
 	for actor in actors:
-		var poisoned: bool = not winner and zone.damage(actor.vitals,actor.position,dt)
-		if winner:
-			actor.score = 0
-			actor.vitals.reset()
-		if winner or not actor.vitals.alive or falls.has(actor.slot):
-			_last_shot.erase(actor.slot)
-			actor.respawn(spawn.call(actor), poisoned)
-			actor.protection = Events.PROTECTION
+		var poisoned: bool = zone != null and zone.damage(actor.vitals,actor.position,dt)
+		if not actor.vitals.alive or falls.has(actor.slot):
+			_respawn(actor, spawn.call(actor), poisoned)

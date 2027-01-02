@@ -83,7 +83,10 @@ func _ready() -> void:
 		if arg.begins_with("--gun=") and arg.get_slice("=", 1) in WeaponSpecs.GUN_ORDER:
 			cli_gun = arg.get_slice("=", 1)
 		if arg.begins_with("--map="):
-			initial = clampi(arg.get_slice("=", 1).to_int(), 0, Maps.MAP_SPECS.size() - 1)
+			var map_arg := arg.get_slice("=", 1)
+			var selected := map_arg.to_int() if map_arg.is_valid_int() else Maps.id_for_tag(map_arg.to_upper())
+			if selected >= 0 and selected < Maps.MAP_SPECS.size():
+				initial = selected
 	load_arena(initial)
 	if cli_gun != "":
 		player.selected_gun = cli_gun
@@ -165,11 +168,11 @@ func load_arena(id: int, online := false) -> void:
 	player.camera.far = 1400.0 if large_map else 360.0
 	var default_sp: Vector3 = Maps.get_spec(id).get("default_spawn", Vector3(0, 0.08, 16)) as Vector3
 	player.spawn_pos = world.arena.spawns[0] if (Maps.is_arena(id) and world.arena and not world.arena.spawns.is_empty()) else default_sp
-	if session and session.zone:
+	if session:
 		player.spawn_pos = session.initial_spawn
 	player.reset_position()
 	if Maps.is_arena(id) and world.arena:
-		player.yaw = session.zone.facing_from(player.position) if session and session.zone else world.arena.spawn_yaw
+		player.yaw = session.spawn_yaw(player.position) if session else world.arena.spawn_yaw
 	player.pitch = -0.11
 	player.snap_camera()
 	if hud:
@@ -270,20 +273,19 @@ func join_room(address: String, port: int) -> void:
 	room.begin(player, address, port, loadouts.get_active())
 
 func _deploy_online(spawn: Vector3) -> void:
-	var city := Maps.id_for_tag("MONDSTADT")
-	if world.map_id != city:
-		load_arena(city, true)
+	if world.map_id != room.map_id:
+		load_arena(room.map_id, true)
 	elif session:
 		session.free()
 		session = null
-		hud.configure_menu(city, quality, null)
+		hud.configure_menu(room.map_id, quality, null)
 	audio.stop_world()
 	_apply_loadout(loadouts.active_index, true)
 	hud.round_display.room = room
 	room.duel.world = world
 	player.spawn_pos = spawn
 	player.reset_position()
-	player.yaw = room.zone.facing_from(spawn)
+	player.yaw = room.spawn_yaw
 	player.pitch = -0.11
 	player.snap_camera()
 	_enter_play_mode()
