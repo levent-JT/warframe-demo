@@ -51,13 +51,20 @@ const PROFILES := {
 			Vector3(0.076, 1.422, -0.160), Vector3(0.070, 1.374, -0.178), Vector3(0.065, 1.326, -0.194),
 		],
 		"bang": [Vector3(0.056, 1.545, 0.058), Vector3(0.062, 1.355, 0.082)],
-		# 5x5 open 2D XPBD draped shoulder coat (cols -X -> +X, matching Coat0/CoatIn0!)
+		# Sleeve centres in mesh space. The relaxed pose rotates each under
+		# the shoulder, independent of the five columns across the back.
+		"loose_sleeve": [
+			Vector3(0.143, 1.386, -0.038), Vector3(0.213, 1.298, -0.069), Vector3(0.263, 1.217, -0.103),
+			Vector3(0.309, 1.136, -0.134), Vector3(0.374, 1.048, -0.171), Vector3(0.446, 0.966, -0.208),
+			Vector3(0.483, 0.880, -0.247),
+		],
+		# Keep both linings on the same 5x5 grid, excluding the loose sleeves.
 		"cloak_5x5": [
-			Vector3(-0.180, 1.415, -0.045), Vector3(-0.095, 1.420, -0.072), Vector3(0.000, 1.425, -0.085), Vector3(0.095, 1.420, -0.072), Vector3(0.180, 1.415, -0.045),
-			Vector3(-0.295, 1.260, -0.065), Vector3(-0.155, 1.260, -0.105), Vector3(0.000, 1.260, -0.122), Vector3(0.155, 1.260, -0.105), Vector3(0.295, 1.260, -0.065),
-			Vector3(-0.415, 1.100, -0.115), Vector3(-0.205, 1.100, -0.152), Vector3(0.000, 1.100, -0.175), Vector3(0.205, 1.100, -0.152), Vector3(0.415, 1.100, -0.115),
-			Vector3(-0.525, 0.940, -0.195), Vector3(-0.255, 0.940, -0.210), Vector3(0.000, 0.940, -0.230), Vector3(0.255, 0.940, -0.210), Vector3(0.525, 0.940, -0.195),
-			Vector3(-0.465, 0.770, -0.228), Vector3(-0.225, 0.770, -0.248), Vector3(0.000, 0.770, -0.268), Vector3(0.225, 0.770, -0.248), Vector3(0.465, 0.770, -0.228),
+			Vector3(-0.155, 1.415, -0.045), Vector3(-0.080, 1.420, -0.072), Vector3(0.000, 1.425, -0.085), Vector3(0.080, 1.420, -0.072), Vector3(0.155, 1.415, -0.045),
+			Vector3(-0.156, 1.260, -0.064), Vector3(-0.078, 1.260, -0.103), Vector3(0.000, 1.260, -0.122), Vector3(0.078, 1.260, -0.103), Vector3(0.156, 1.260, -0.064),
+			Vector3(-0.174, 1.100, -0.066), Vector3(-0.087, 1.100, -0.135), Vector3(0.000, 1.100, -0.167), Vector3(0.087, 1.100, -0.135), Vector3(0.174, 1.100, -0.066),
+			Vector3(-0.208, 0.940, -0.078), Vector3(-0.104, 0.940, -0.190), Vector3(0.000, 0.940, -0.215), Vector3(0.104, 0.940, -0.190), Vector3(0.208, 0.940, -0.078),
+			Vector3(-0.246, 0.770, -0.074), Vector3(-0.123, 0.770, -0.219), Vector3(0.000, 0.770, -0.253), Vector3(0.123, 0.770, -0.219), Vector3(0.246, 0.770, -0.074),
 		],
 		"head_focus": 1.57,
 	},
@@ -263,6 +270,13 @@ static func populate(layout, id: String) -> void:
 		layout._xpbd_sheet("TailCoatR", layout.MANTLE, tbase, pins_r, 2, rows, tail_r, 1.15)
 	if p.has("cloak_5x5"):
 		layout._xpbd_sheet("Cloak", layout.MANTLE, 1, [1, 1, 1, 1, 1], 5, 5, p.cloak_5x5, 1.22)
+	if p.has("loose_sleeve"):
+		for side in [-1, 1]:
+			var points := []
+			for point in p.loose_sleeve:
+				points.append(point * Vector3(-side, 1, 1))
+			var slot := "CoatSleeveL" if side < 0 else "CoatSleeveR"
+			layout._xpbd_strand(slot, layout.MANTLE, 1, 1, side, points, 0.90, deg_to_rad(22.0) * side)
 	if p.has("cuff"):
 		# The cuff follows the forearm. The free rows use the chest frame
 		# for scale and orientation when the arm folds across the body.

@@ -41,31 +41,6 @@ func _add_arena_reverb(dry: PackedFloat32Array, tail_sec: float, wet: float) -> 
 			out[i + delay] += lp * tap.y * wet
 	return out
 
-func _report(low: float, sweep: float, decay: float, bite: float, bolt: float, wet: float) -> AudioStreamWAV:
-	var dry := PackedFloat32Array()
-	dry.resize(int(SAMPLE_RATE * 5.6 / decay))
-	var phase := 0.0
-	var high := 0.0
-	var mid := 0.0
-	var bass := 0.0
-	for i in dry.size():
-		var t := float(i) / SAMPLE_RATE
-		var noise := _rng.randf_range(-1.0, 1.0)
-		high += 0.60 * (noise - high)
-		mid += 0.25 * (noise - mid)
-		bass += 0.042 * (mid - bass)
-		phase += TAU * (low + sweep * exp(-t * decay * 2.7)) / SAMPLE_RATE
-		# Keep the midrange attack without the full noise spike at the muzzle.
-		var snap := (lerpf(mid, high, 0.55) - bass) * bite * exp(-t * 171.0)
-		var pressure := (sin(phase) * 0.57 + sin(phase * 1.91) * 0.14 + bass * 1.4) * exp(-t * decay)
-		var blast := (mid - bass) * 0.96 * exp(-t * decay * 1.27)
-		var steel := 0.0
-		if t > bolt:
-			var u := t - bolt
-			steel = (sin(10760.0 * u) * 0.12 + sin(17510.0 * u) * 0.06 + mid * 0.23) * exp(-u * 99.0)
-		dry[i] = (snap + pressure + blast + steel) * smoothstep(0.0, 0.0009, t)
-	return make_wav(_add_arena_reverb(dry, 0.20, wet))
-
 func _resonance(freq: float, decay: float, grit: float, bounce: float = 0.0) -> AudioStreamWAV:
 	var data := PackedFloat32Array()
 	data.resize(int((5.0 / decay + bounce) * SAMPLE_RATE))

@@ -53,6 +53,17 @@ var _settled_time := 0.0
 var prev_normal := Vector3.UP
 var prev_dist := 0.0
 
+# Residual air relative to the forced drift. The locomotion velocity fed to
+# the cloth already excludes this drift on both local and remote runners.
+static func vortex_flow(to_eye: Vector3, elapsed: float, duration: float) -> Vector3:
+	to_eye.y = 0.0
+	var distance := to_eye.length()
+	var radial := to_eye / maxf(distance, 3.0)
+	var core := 1.0 - smoothstep(4.0, 24.0, distance)
+	var flow := radial * (6.0 + 2.0 * core)
+	flow += (Vector3.UP.cross(radial) * 5.0 + Vector3.UP * 3.8) * core
+	return flow * smoothstep(0.0, 0.8, elapsed) * smoothstep(0.0, 1.4, duration-elapsed)
+
 func setup(plan: Layout) -> void:
 	layout = plan
 	panels = null

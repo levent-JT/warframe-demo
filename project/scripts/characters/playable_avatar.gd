@@ -327,7 +327,7 @@ func follow(driver: Skeleton3D,gun: MeshInstance3D,handle: Vector3,dt: float,vel
 	if flex:
 		flex.fit_handle(gun,Plane(floor_up,ground+.022) if ground>-.84 else Plane())
 	cloth.update(dt, velocity, yaw, body, skin_pose, floor_up, ground)
-	_shader_driver.update_flutter(dt, velocity, yaw, cloth)
+	obstacles.set_flutter(_shader_driver.update_flutter(dt, velocity, yaw, cloth))
 	for i in skin_pose.size():
 		skin_rig.set_bone_pose(i, skin_pose[i])
 	_shader_driver.push_surface_state(
@@ -370,7 +370,6 @@ func reset_motion() -> void:
 	_trigger_age = 1.
 	_trigger_pressure = 0.
 	_support = 0.0
-	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4.ZERO)
 	_flex = 1.0
 	_grip_fit.reset()
 

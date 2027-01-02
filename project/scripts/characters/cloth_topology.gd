@@ -17,7 +17,7 @@ func build(solver, plan: Layout) -> void:
 		_add_strand(link.first,link.count,link.base,kind,link.side,link.get("pin_bone",-1),link.get("drag_mul",1.0))
 
 	for link in plan.xpbd_strands:
-		_add_strand(link.first,link.count,link.base,link.kind,link.side,link.get("pin_bone",-1),link.get("drag_mul",1.0))
+		_add_strand(link.first,link.count,link.base,link.kind,link.side,link.get("pin_bone",-1),link.get("drag_mul",1.0),link.hang_angle)
 
 	for sh in plan.xpbd_sheets:
 		_add_sheet(sh.first,sh.cols,sh.rows,sh.base,sh.get("pin_bones",[]),sh.kind,sh.get("drag_mul",1.0))
@@ -57,7 +57,7 @@ func _add_edge(a: int,b: int,comp: float,base_b: int) -> void:
 	if comp<0.0001:
 		pool.register_struct_edge(ei)
 
-func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b: int,drag_mul: float) -> void:
+func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b: int,drag_mul: float,hang_angle:=0.0) -> void:
 	if count<2: return
 	var first_p: int = pool.pos.size()
 	var rest_dirs: Array[Vector3] = []
@@ -70,6 +70,9 @@ func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b
 	var goal_anch := pin_b if pin_b>=0 else base_b
 	var p_clamp := 1 if pin_b>=0 else 0
 	var gtag := 1 if kind==Layout.HAIR else (5 if kind==Layout.SASH else 0)
+	var hanging := hang_angle != 0.0
+	var hang := Basis(Vector3.RIGHT, 0.12) * Basis(Vector3.BACK, hang_angle)
+	if hanging: gtag = 8 if side < 0.0 else 9
 	var total_len := 0.0
 	for j in count-1:
 		total_len += layout.pivots[first_b+j].distance_to(layout.pivots[first_b+j+1])
@@ -92,7 +95,16 @@ func _add_strand(first_b: int,count: int,base_b: int,kind: int,side: float,pin_b
 		var p_mask := (cmask & ~1) if (kind==Layout.HAIR and j<=1) else cmask
 		# Off-axis floor clearance accounts for Sash ribbon width so baked mesh stays above ground!
 		var f_clr := (0.042 if (kind==Layout.SASH and layout.wide_drape) else 0.024)
-		var pid := _add_particle(bi,rp,im,goal_anch,rp,p_clamp,f_clr,stiff,rad,base_drag*s_drag_var*(0.76+0.68*f),p_mask,gtag,f,s_phase)
+		var goal := rp
+		if hanging:
+			# Preserve the authored sleeve length and shoulder seam. Only the
+			# equilibrium shape changes, the mesh still binds in its source pose.
+			var root := layout.pivots[first_b]
+			goal = root + hang * (rp-root)
+			rad = lerpf(0.043, 0.056, f)
+			f_clr = rad + 0.014
+			stiff *= 1.8
+		var pid := _add_particle(bi,rp,im,goal_anch,goal,p_clamp,f_clr,stiff,rad,base_drag*s_drag_var*(0.76+0.68*f),p_mask,gtag,f,s_phase)
 		if kind==Layout.HAIR and j>=2:
 			pool.register_hair_free(pid)
 		elif j>=1 and (kind==Layout.MANTLE or (kind==Layout.SASH and goal_anch<=2)) and layout.grid>=0:
@@ -132,6 +144,7 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 	if sname.begins_with("Sleeve"): gtag = 7
 	var is_bustle := gtag==4
 	var is_outer := gtag==6
+	var loose_coat := is_outer and layout.slots.has("CoatSleeveL")
 	var sheet_id: int = pool.sheets.size()
 	for r in rows:
 		var f := float(r)/float(rows-1)
@@ -147,7 +160,11 @@ func _add_sheet(first_b: int,cols: int,rows: int,base_b: int,pin_bones: Array,ki
 			var col_phase := float(sheet_id) * 2.15 + float(c) * 1.12
 			# Bustle bottom charms & lower swallowtail/leaf-cape tips carry extra floor clearance for off-axis mesh!
 			var f_clr := (0.048 if (is_bustle and r>=2) else (0.036 if r>=rows-2 else 0.026))
-			var pid := _add_particle(bi,rp,im,anch,rp,1,f_clr,stiff,0.018,1.42*drag_mul*(0.72+0.82*f),cmask,gtag,f,col_phase)
+			var radius := 0.018
+			if loose_coat and r == 1 and (c == 0 or c == cols-1):
+				# The broad lapel projects forward of the centre of its panel.
+				radius = 0.057
+			var pid := _add_particle(bi,rp,im,anch,rp,1,f_clr,stiff,radius,1.42*drag_mul*(0.72+0.82*f),cmask,gtag,f,col_phase)
 			if r>=1:
 				pool.register_sheet_free(gtag, pid, (is_outer or base_b==1) and layout.grid>=0)
 	# True XPBD compliance: firm weft width (0.000035), crisp shear (0.00018), vertical & horizontal bend!

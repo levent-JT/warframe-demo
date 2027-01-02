@@ -8,7 +8,8 @@ var pos := PackedVector3Array()
 var floor_clear := PackedFloat32Array() # Per-particle floor clearance (accounts for off-axis geometry!)
 var part_radius := PackedFloat32Array()
 var collide_mask := PackedInt32Array() # bit0=head, bit1=torso/arms, bit2=legs, bit3=floor
-var group_tag := PackedByteArray() # 0=other, 1=Hair, 2=TailCoatL, 3=TailCoatR, 4=Bustle, 5=Sash, 6=OuterSheet, 7=Sleeve
+var group_tag := PackedByteArray() # 0=other, 1=Hair, 2=TailCoatL, 3=TailCoatR, 4=Bustle, 5=Sash, 6=OuterSheet, 7=Sleeve, 8/9=LooseSleeveL/R
+var _chest_right := Vector3.RIGHT
 var _effective_inv_mass := PackedFloat32Array()
 var _contact := PackedVector3Array()
 var _pressure := PackedFloat32Array()
@@ -25,6 +26,7 @@ var _cap_rdiff := PackedFloat32Array()
 var _cap_min := PackedVector3Array()
 var _cap_max := PackedVector3Array()
 var _cap_bit := PackedInt32Array()
+var _capsule_pad := 0.024
 var _hair_free_idx := PackedInt32Array()
 var _coat_l_free_idx := PackedInt32Array()
 var _coat_r_free_idx := PackedInt32Array()
@@ -36,6 +38,9 @@ const HAIR_EDGE_MARGIN := 0.009
 const HAIR_MAX_PUSH := 0.008
 
 func _setup_collision(count: int) -> void:
+	_capsule_pad = 0.024
+	for radius in part_radius:
+		_capsule_pad = maxf(_capsule_pad, radius)
 	_effective_inv_mass.resize(count)
 	_contact.resize(pos.size())
 	_pressure.resize(pos.size())
@@ -127,12 +132,18 @@ func _project_body(i: int,floor_up: Vector3,floor_dist: float,has_body: bool,
 			if hd2<h_r*h_r:
 				var outward := hd/sqrt(hd2) if hd2>1e-7 else floor_up
 				p = head_c+outward*h_r
+		# Stop the two loose sleeves crossing through the back during a spin.
+		if group_tag[i] >= 8:
+			var side := -_chest_right if group_tag[i] == 8 else _chest_right
+			var gap := 0.15 - (p-chest_pos).dot(side)
+			if gap > 0.0:
+				p = _project_above_floor(p,side,gap,floor_up,pl)
 		for ci in NUM_CAPS:
 			if (cm & _cap_bit[ci])!=0:
 				p = _push_cached_capsule(p,ci,pr,floor_up,pl)
 		# Keep back capes (Nahida LeafCape, Keqing Cloak) behind coronal chest plane so
 		# wide leaf/cloak wings never whip forward across chest/rifle on 360-deg jump spins!
-		if group_tag[i]==6:
+		if group_tag[i]==6 or group_tag[i]>=8:
 			var fwd_d := (p-chest_pos).dot(chest_fwd)
 			if fwd_d>0.015:
 				p = _project_above_floor(p,-chest_fwd,fwd_d-0.015,floor_up,pl)

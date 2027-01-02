@@ -3,20 +3,19 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dqop84dlug8n1"
-path.s3tc="res://.godot/imported/Avatar_Loli_Catalyst_Nahida_Tex_Face_Diffuse.png-259e79d5dd2f9a5715cb7831df5339d9.s3tc.ctex"
+path="res://.godot/imported/Avatar_Loli_Catalyst_Nahida_Tex_Face_Diffuse.png-259e79d5dd2f9a5715cb7831df5339d9.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/textures/Avatar_Loli_Catalyst_Nahida_Tex_Face_Diffuse.png"
-dest_files=["res://.godot/imported/Avatar_Loli_Catalyst_Nahida_Tex_Face_Diffuse.png-259e79d5dd2f9a5715cb7831df5339d9.s3tc.ctex"]
+dest_files=["res://.godot/imported/Avatar_Loli_Catalyst_Nahida_Tex_Face_Diffuse.png-259e79d5dd2f9a5715cb7831df5339d9.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

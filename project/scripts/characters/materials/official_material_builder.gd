@@ -11,6 +11,7 @@ static var _official_shader: Shader
 # - landmarks:   Vector4(eye_y, nose_y, mouth_y, blush_strength)
 const CHAR_CONFIGS := {
 	"firefly": {
+		"iris": Vector4(0.03737, 1.49264, 0.01193, 0.0142),
 		"dir": "res://assets/hsr/firefly/",
 		"face_bounds": Vector3(0.0795, 1.4137, 1.5849),
 		"landmarks": Vector4(1.4926, 1.4684, 1.4423, 0.15),
@@ -29,6 +30,7 @@ const CHAR_CONFIGS := {
 		},
 	},
 	"kafka": {
+		"iris": Vector4(0.03692, 1.55046, 0.01053, 0.00892),
 		"dir": "res://assets/hsr/kafka/",
 		"face_bounds": Vector3(0.0800, 1.4684, 1.6315),
 		"landmarks": Vector4(1.5506, 1.5233, 1.4963, 0.10),
@@ -48,6 +50,7 @@ const CHAR_CONFIGS := {
 		},
 	},
 	"acheron": {
+		"iris": Vector4(0.03735, 1.58914, 0.00888, 0.00988),
 		"dir": "res://assets/hsr/acheron/",
 		"face_bounds": Vector3(0.0812, 1.5042, 1.6725),
 		"landmarks": Vector4(1.5891, 1.5607, 1.5333, 0.09),
@@ -67,6 +70,7 @@ const CHAR_CONFIGS := {
 		},
 	},
 	"furina": {
+		"iris": Vector4(0.04129, 1.3966, 0.01342, 0.0151),
 		"dir": "res://assets/genshin/furina/",
 		"face_bounds": Vector3(0.0869, 1.3121, 1.5147),
 		"landmarks": Vector4(1.3932, 1.3708, 1.3429, 0.15),
@@ -86,6 +90,7 @@ const CHAR_CONFIGS := {
 		},
 	},
 	"raiden": {
+		"iris": Vector4(0.03934, 1.55676, 0.012, 0.01435),
 		"dir": "res://assets/genshin/raiden/",
 		"face_bounds": Vector3(0.0858, 1.4684, 1.6864),
 		"landmarks": Vector4(1.5577, 1.5304, 1.5010, 0.10),
@@ -105,6 +110,7 @@ const CHAR_CONFIGS := {
 		},
 	},
 	"hutao": {
+		"iris": Vector4(0.0414, 1.35674, 0.01462, 0.01715),
 		"dir": "res://assets/genshin/hutao/",
 		"face_bounds": Vector3(0.0845, 1.2745, 1.4741),
 		"landmarks": Vector4(1.3568, 1.3325, 1.3050, 0.16),
@@ -170,6 +176,15 @@ static func apply_baked(model: MeshInstance3D, id: String, faces: Array[ShaderMa
 		var sm := ShaderMaterial.new()
 		sm.shader = _official_shader
 		sm.set_shader_parameter(&"surface_kind", skind)
+		if skind == 3:
+			sm.set_shader_parameter(&"iris_bounds", cfg.iris)
+			sm.set_shader_parameter(&"rose_iris", id == "kafka")
+		if sname == "Coat0":
+			sm.set_shader_parameter(&"tailored_coat", true)
+		elif sname == "CoatIn0" or sname == "OutfitIn0":
+			# Kafka's whole lining is co-oriented with the outer shell.
+			# Acheron's separate and reversed islands carry red/green tags.
+			sm.set_shader_parameter(&"lining_mode", 1 if sname == "CoatIn0" else 2)
 		sm.set_shader_parameter(&"albedo_tex", tex)
 		sm.set_shader_parameter(&"albedo_exposure", float(role[1]))
 		sm.set_shader_parameter(&"chroma_boost", float(role[2]))

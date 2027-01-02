@@ -94,6 +94,8 @@ func _accept(b: PackedByteArray) -> void:
 			var other := Remote.new()
 			add_child(other)
 			other.configure(states[key], _player)
+			# The remote rig only samples the shared storm for cloth motion.
+			other.movement.wind = wind
 			remotes[key] = other
 		remotes[key].push(tick, states[key])
 	if changed: population.emit(1 + remotes.size())

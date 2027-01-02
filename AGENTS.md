@@ -71,13 +71,13 @@ wargame/
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 31 个 Forward+ 着色器与 11 个 .gdshaderinc 头文件
-   └─ scripts/                         # 208 个运行时 GDScript，按职责组织为 8 个一级目录
+   ├─ shaders/                         # 31 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
+   └─ scripts/                         # 209 个运行时 GDScript，按职责组织为 8 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ network/    (server, server_runner, room_protocol, online_room, prediction, remote_runner)
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
-      │  └─ audio/   (audio_synth, tactical_sound_bank, movement_audio, wind_ambience, wind_cue)
+      │  └─ audio/   (audio_synth, report_synth, tactical_sound_bank, movement_audio, wind_ambience, wind_cue)
       ├─ presentation/ (capture_director, showcase_camera_controller)
       ├─ player/     (player_controller, player_input_buffer, player_input_frame, action_cancel_policy,
       │               parkour_movement, maneuver_priority, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
@@ -145,6 +145,7 @@ wargame/
 - `circuit_maps.gd` 仅保留双图注册表：`0 = RANGE`（自由训练场 / 靶场）与 `1 = MONDSTADT`（高清蒙德城 3D 实景大地图）。蒙德城采用 8 分区视锥裁剪实心建筑块（`chunks/chunk_0..7.res`，C++ 原生 `create_trimesh_shape()` 精确碰撞）+ 4 非实心植被/花坛/旗帜/水体带（`chunks/decor_0..3.res`，零碰撞防刮蹭）+ 7 座真实官方旋转风车（`chunks/windmill_0..6.res`，3 座巨型风车 + 4 座城墙塔楼风车）+ 49 张官方高清 VRAM 压缩 WebP 贴图 + 天空岛（Celestia）+ `mondstadt_nav.res` 物理验证 2.0 m 多高程连通 A* 寻路网（3,537 连通格、8 标志性出生点 28/28 互通）。
 - 世界特效由 `CombatVfxPool._process()` 统一推进，世界与第一人称共用 `core/active_slots.gd`。子弹跳环与涡流着色器位于 `shaders/bullet_jump_*.gdshader`。音效库的 `build()` 以固定种子生成 44.1 kHz 单声道 16 位 PCM，可在 Dummy 下独立调用。特效、合成、播放抖动各用独立随机源。
 - 枪声由武器定义的 `report` 和 `pitch` 选择，玩家与 AI 分别走 `TacticalAudio.play_report()` 和 `play_report_at()`，AI 声源与曳光起点一致。`TacticalAudio.SHOT_MIX` 按音色配置本地增益和听距上限（普通及智慧手枪 45 m、微冲 50 m、沙鹰 55 m、步枪 68 m、725 为 60 m、SK12 为 55 m、狙击枪和极光 80 m），空间枪声再降 4 dB，沿用引擎距离衰减。枪声经 `Gunshots` 总线限峰至 −10 dBFS 后应用音效滑块，弓弦、命中反馈和移动音效独立。空间声源复用时须重设总线、距离、参考距离和增益上限，避免近场枪声及弹着放大。
+- `core/audio/report_synth.gd` 定义 14 种枪声。`PROFILES`、武器 `report` 和 `SHOT_MIX` 保持对应。`CYCLIC` 中的 8 把枪在初始化时各缓存三份 PCM，本地和空间播放分别记录上次选择。`play_report_at()` 按开火瞬间的听距将高频衰减的截止频率从 5500 Hz 平滑降到 1850 Hz。复用声源时恢复默认滤波设置，避免影响脚步和命中反馈。
 - 脚步与机动声由 `core/audio/movement_audio.gd` 的 `MIX` 管理，`TacticalAudio.play_motion()` 接收动作、世界位置和音调。第一、第三人称和离线对手共用 `RunnerRig.play_step()` 读取 `GroundStride.landed` 与踝点，按物理帧采样，避免视角切换时重复。蹲走无脚步，慢步 / 跑步 / 冲刺上限 10 / 16 / 22 m。机动单次发声定位在触发点，滑铲和滑翔循环随角色移动并在打断后淡出。独立三维声源池与 `Movement` 总线限峰 −15 dBFS，切图由 `stop_world()` 停止。听距基于当前监听位置，不参与 AI 决策。
 - 改键互换由 `KeybindManager.swap_binding()` 执行，存档加载按整组校验；`KeybindManager.save_all()`/`load_all()` 同步持久化 `bindings`、`config`（含画面/视野/灵敏度/音频主音量/音效音量/静音）与 10 槽位自定义配装 `LoadoutManager`（`slots[0..9]` + `active`）。开局界面 `StartOverlay` 采用四入口主菜单（`离线模式` / `配装` / `配置` / `在线模式[蒙德城跑酷]`），展示棚支持「主武器 / 副武器（或副·近战）」双切 3D 预览；`TuningPanel` 整合 `画面 / 灵敏度 / 声音 / 按键` 四页；`LoadoutPanel` 支持 10 套方案自由编辑角色、机动与血量、主武器/皮肤/1×瞄具、副武器（3 款手枪与 5 款近战武器二选一）/皮肤并实时 3D 预览；竞技场对局按当前出战配装锁定 `1` 主武器、`2` 副武器（手枪或近战拔刀）与滚轮互切（训练场保留全 15 把试枪），阵亡后通过 `RespawnOverlay` 任选 10 套已保存配装复活。1× 分划由武器镜片着色器绘制，高倍镜在准星绘制阶段分派，速度线仅在可见且强度超过 0.05 时推进，武器与机动读数各自缓存。
 - `armor_foundry.gd` 负责 GLB 导入、武器分派与网格缓存。M4 的 `carbine.glb` 和格洛克的 `service/sidearm.glb` 分别改自 tevy 的 [Assault Rifle v1](https://tevy.dev/models/assault-rifle) 和 [Service Pistol v1](https://tevy.dev/models/service-pistol)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。已将 LOD0 解码、转为枪口朝 −Z、重定尺寸并设置活动件轴心。M4 的 2K 底色、2K 法线与 1K ORM 以无损 WebP 保存，手枪贴图随 GLB 内嵌。
@@ -182,7 +183,8 @@ wargame/
 - 极光 `flux` 每次耗 2 格，`beam_cycle.gd` 使用扳机时钟，在 [0, 0.5) s 每 0.1 s 结算一次 3 点伤害，0.5 s 时结算一次 80 点。每帧复用弹道射线和遮挡判定，非伤害帧只更新 `charge_beam.gd` 的光束端点。切枪、近战、重置和禁用输入时取消光束并停声。
 - `maneuver_priority.gd` 决定同帧机动输入的执行顺序，`camera_boom.gd` 处理镜头避障与回弹。`cloth/xpbd_constraints.gd` 继承碰撞模块并原位求解约束，`xpbd_cloth.gd` 继承该模块并控制 240 Hz 子步、惯性与气流。
 - `spatial_audio_pool.gd` 复用世界声源。本地命中提示与空间声源分池。特效使用 `CombatVfxPool.ActiveSlots` 管理活跃索引，单发弹着聚类只限制火花与闪光。
-- `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 同步驱动全局着色器参数 `cloth_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，让主体、描边和深度边缘光共用形变与接触修正。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
+- `fabric_motion.gd` 先初始化姿态，非正时间步不推进模拟。裙摆保持原生 120 Hz 基准分片（`panel_solver.gd` 含平滑 `smooth_bloom` 与高流畅度直立垂感），XPBD 独立累计 1/240 s 子步，每步采样 15 根骨骼、挂点和裙摆包络，并通过 `tip_factor` 根稳梢柔刚度/阻尼梯度、每束独立 `phase_seed` + 阻尼方差与二倍频 Strouhal 涡街波实现多缕长发与燕尾自然分束飘逸；`cloth_frame_transport.gd` 为开放布片增加子步无关旋转角速度平滑（`sheet_slew`）彻底杜绝高折角翻转爆跳。`runner_rig.gd` 在子弹跳、二段跳、蹬墙跳与重落地时触发 `FabricMotion.add_gust()` 气浪脉冲与径向绽放，并在蒙德城实时注入 `MondstadtAmbient.ambient_wind` 滚动微风、在 Aim Glide 注入 `+2.6 m/s` 悬空上升气流（切出蒙德城自动清零）。`playable_avatar.gd` 通过 `garment_obstacles.gd` 为每个角色独立写入材质参数 `actor_flutter`（`vec4(flow_xz, amp, phase)`），在 `garment_fit.gdshaderinc` 碰撞投影前对发梢/布梢施加二倍频高频顶点微颤，让主体、描边和深度边缘光共用形变与接触修正。`cloth_collision.gd` 提供原位碰撞投影，休眠端点有效逆质量为零，直接改写位置或速度只唤醒对应分组，全 9 名官方角色 6 帧率静置漂移均为 `0.0000 mm`。切换视角重新锚定布料，保留动作时钟。
+- `fold_frame()` 仅在深折或退化时限制布片朝向突变。除阿哈以外的角色由 `FabricMotion.vortex_flow()` 叠加蒙德城龙卷风的径向、切向和上升气流。远端角色与本机共用同一事件时钟，风场仅驱动衣发，不向移动控制器回写速度。
 - `cloth_frame_transport.gd` 在高角速度动作中按挂点混合头、胸、髋的局部运动。`cloth_collision.gd` 让倒置披风沿地表滑动，并复查恢复段长后的手臂接触。无头测试记录的胶囊穿入深度仅用于比较控制点，不能证明最终渲染网格无穿插。
 - **头发与衣料验收以自然运动为先**。长发、长衣和飘带在高速转体或打断时允许细小、短暂的穿插。正常速度下先看起步、急停、折返和翻滚时是否跟随、有惯性且能自然回落，再逐帧查明显穿透、整片僵直贯穿身体、卡住不恢复或误绑拉尖。不要用锁死自由端或过度增刚来追求零穿插。静置测试检查停止后的漂移，另用动态回放确认运动时仍有摆幅。
 - `main.gd` 在实例化玩家前解析画质，切图只调用 `GraphicsQuality.apply_world()`。释放旧世界前解绑 `combat_feedback_router.gd`，建图后重新绑定。弹着聚类独立于音效限频。
@@ -248,10 +250,12 @@ wargame/
 | `hutao` | 胡桃（原神） | 23,944 | 95,776 | **155** | `16×4 Panel` 往生堂衣摆 + 两条 4 节帽带 + 独立双侧 `2×6 TailCoatL/R` 双燕尾衣摆 + 4 束独立壳体双马尾 + 独立双侧鬓发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
 | `aha` | 阿哈（崩铁 · 欢愉星神） | 57,941 | 231,764 | **179** | `16×4 Panel` 蓬蓬短裙 + 独立 `2×6 TailCoatL/R` 燕尾 + `2×5 Bustle` 后蓬 + 5 节 `SashL/R` + 6 束分层 `HairL0..2/R0..2` | `hsr_aha_toon.gdshader` + `hsr_aha_eye_overlay.gdshader` |
 | `firefly` | 流萤（崩铁） | 37,117 | 148,468 | **143** | `16×4 Panel` 独立百褶短裙 + 胸骨锚定独立双侧 `2×5 TailCoatL/R` 蝶翼后摆（与内裙实时层间推离）+ 4 束分层银发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
-| `kafka` | 卡芙卡（崩铁） | 23,314 | 93,256 | **76** | `5×5 Cloak`（25 关节、16 气动面片）披肩大衣内外层统一布片 + 4 束分层酒红长发 + 双侧长刘海 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
+| `kafka` | 卡芙卡（崩铁） | 23,314 | 93,256 | **90** | `5×5 Cloak`（25 关节、16 气动面片）披肩大衣内外层统一布片 + 左右各 7 节独立垂袖 + 4 束分层酒红长发 + 双侧长刘海 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
 | `acheron` | 黄泉（崩铁） | 40,318 | 161,272 | **159** | `16×4 Panel` 不对称腰裙 + 左臂 `2×6 Sleeve` + 独立双侧 `2×6 TailCoatL/R` 长衣摆（内外层同步）+ 4 束分层长紫发 + 8 指握把 + 3D 校准 Face SDF | `official_toon.gdshader` + `keqing_outline.gdshader` |
 
 黄泉、雷电将军、芙宁娜、胡桃、流萤、卡芙卡的 `_play.res` 与 `_detail.res` 需成对维护。修正腰部与远离手臂的衣料误绑时，保留真实袖口、衣摆内外层共用的权重及 `CUSTOM1` 接触参数。胡桃的硬帽沿计入 `head_support`，两侧垂带用 `HatRibbonL/R` 各 4 个 XPBD 控制点绑定头部，沿长度从刚性帽沿过渡到软带。8 个带骨位于手指骨之前，垂带末端不参与抬升整个人物。黄泉的燕尾控制点覆盖至两侧下摆。黄泉、雷电将军的 `Sleeve` 布片分别挂在前臂 7、13，按静止姿态的纵深投影到两列六行。12 个袖骨放在最后 8 个手指骨之前，更新模型时必须同步手指索引和骨骼包围盒。`fabric_motion.gd` 在 240 Hz 子步插值挂点，布片使用独立分组 7，保留手臂、躯干、裙摆及地面碰撞，允许手臂从胸前经过。
+
+卡芙卡的 `CoatSleeveL/R` 使用独立的 7 节 XPBD 链，分组为 8、9，最后 8 个手指骨索引为 82–89。重烘焙时要同时更新 `Coat0`、`CoatIn0`、`Outfit0` 袖饰的权重和 `CUSTOM1`。大衣内外层同向重合，`lining_mode=1` 仅显示背面的内衬。黄泉的 `OutfitIn0` 使用 `lining_mode=2`，需要保留顶点色标记。与外层反向重合的三角形标红，同向标绿，其余标黑并保留双面。两档资源须同步检查翻折时的内衬和手指握把。
 
 ### 4.2 武器系统（15 把重做武器：12 主武器 + 3 副武器，定义于 `weapon_specs.gd` 与 `weapons/definitions/`）
 
@@ -278,9 +282,9 @@ wargame/
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
-- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `429 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
+- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `435 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
 - `project/import/weapon_textures.gd` 是 7 款武器 GLB 的编辑器导入脚本。按材质去重，转为无损 `PortableCompressedTexture2D` 前后比较格式、尺寸、mipmap 和全部字节，有任意差异就保留原始贴图。更新时同步提交 GLB 的 `.import` 和 `.godot/imported` 下匹配的 `.scn`、`.md5`。构建时排除编辑器脚本与未引用的 `assets/textures/background.png`。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、31 个 `.gdshader` + 11 个 `.gdshaderinc`、208 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、31 个 `.gdshader` + 12 个 `.gdshaderinc`、209 个运行时 GDScript。
 
 ---
 
@@ -297,7 +301,7 @@ wargame/
    - **240 Hz 动量守恒 XPBD**：所有长发、飘带、披风与二维开放布片走统一 SoA 粒子池 + 真实拉格朗日乘子累加（`edge_lambda`），保证不同迭代数下柔度一致。
    - **零 180° 翻转铁律**：发链与飘带采用最短弧时序平行传输 + 南极地面切向正则化；二维布片采用连续时序投影切向帧 + 子步无关四元数角速度平滑（`sheet_slew`），防止 153°–179° 扭转爆跳与急弯褶皱闪烁。
    - **发丝与织物次世代着色链**：`npr_lighting.gdshaderinc` 通过 `live_hair_up()` 依据 `rest_y` 屏幕空间梯度重建实时形变后的发束切向，使双叶 Kajiya-Kay 天使环高光随奔跑/子弹跳中飘扬的发丝无缝弯曲，并叠加 `hair_backlit_rim()` 逆光发丝透光轮廓；`cloth_shading.gdshaderinc` 提供双叶掠角丝绒/缎面高光 `velvet_sheen()`、深褶皱 AO 阴影与受 `v_contact_shift` 驱动的 GPU 微颤法线偏折（`fold_cloth_normal()`），全面覆盖 `official_toon.gdshader`、`hsr_aha_toon.gdshader`、`keqing_toon.gdshader` 与 `toon_common.gdshaderinc`（注意 Godot 4.4 规则：`fragment()` 写入的 `v_live_hair_up` 必须由 `light()` 显式传参进入辅助函数，不得在辅助函数体内直接作为 `in` 实参读取）。
-   - 刻晴原版的 `keqing_play.res` 与 `keqing_detail.res` 使用相同的 18 个表面。重新烘焙时，在细分结束、蒙皮变形前将表面 0–9 的 `ARRAY_TEX_UV2` 写成局部顶点的 `(x, y)`（米）。归档脚本对原版会回退到主 UV，需要补上这一步。表面 0–7 的面部主材质、描边、眉睫透发与边缘光由 `AvatarMaterialLibrary` 逐实例收集，统一接收 `expression`。刘海使用头部朝向，双马尾按静止高度向发梢渐进混合实时切向。`keqing_detail.gdshaderinc` 仅在纹素放大时重建颜色，保留硬件采样的透明度。
+   - 刻晴原版的 `keqing_play.res` 与 `keqing_detail.res` 使用相同的 18 个表面。重新烘焙时，在细分结束、蒙皮变形前将表面 0–9 的 `ARRAY_TEX_UV2` 写成局部顶点的 `(x, y)`（米）。归档脚本对原版会回退到主 UV，需要补上这一步。表面 0–7 的面部主材质、描边、眉睫透发与边缘光由 `AvatarMaterialLibrary` 逐实例收集，统一接收 `expression`。刘海使用头部朝向，双马尾按静止高度向发梢渐进混合实时切向。共用的 `avatar_detail.gdshaderinc` 仅在纹素放大时重建颜色，保留硬件采样的透明度。
    - **防撕裂与层间隔离**：二维布片包含多列水平拱弯约束（`c ↔ c+2`）与根部对称宽幅稳定；外层披风/飘带与内层实时 `16×4 Panel` 裙摆做逐子步层间推离；`OuterSheet` 启用冠状面后背保护，防止 360° 空中转体时披风甩穿胸口或步枪。
    - **跑动发束与背部布面**：`fabric_motion.gd` 向 XPBD 分开传入角色速度与世界风。空气动力使用相对风速，发束接触按平滑水平速度（1.5–3.5 m/s）或转身角速度（1.5–3.5 rad/s）渐入。保留原粒子间排斥，`cloth_collision.gd` 额外按布格包围盒筛选，将发束线段投影裁剪到两个三角面上，沿朝外法线留出 34 mm 间距，单次接触每端最多修正 8 mm。新增背部布片须保持运行时列向量叉乘行向量朝外。
    - **跨步时的裙摆支撑**：`panel_solver.gd` 用两侧大腿夹角驱动快起慢收的支撑量，髋部离地低于 72 cm 或双膝抬高时减弱，给滑铲和翻滚留出空间。约束求解前，仅将腰带以下的目标点向外偏移最多 25 mm，保持腰线、骨骼缩放与现有布料约束。
@@ -310,7 +314,7 @@ wargame/
    - **GLSL 严格防 UB**：`smoothstep(edge0, edge1, x)` 必须保证 `edge0 < edge1`；`dFdx`/`dFdy` 仅可在 `fragment()` 的非发散控制流中使用（用于有符号一阶曲率褶皱阴影与缎面织纹高光）。
    - `npr_math`、`npr_lighting`、`cloth_shading` 共用基础数学、角色灯光和织物响应。主光按视空间方向与 `main_light_direction` 匹配，主光乘底色后和高光一并写入 `SPECULAR_LIGHT`，`DIFFUSE_LIGHT` 只累计受限补光。展示棚与竞技场切换时同步更新全局方向。
    - `keqing_pose` 统一姿态变换，`outline_common` 按投影和视口高度限制描边像素宽度，`rim_common` 还原 Reverse-Z 深度。`hard_surface` 只接收原始高度的一阶梯度，滤波权重不得进入求导输入。战甲和枪械使用独立材质，只有远景战甲启用 `far_suit`。
-   - `garment_fit.gdshaderinc` 必须独立保留实例槽 0–15、`wall_limits[8]`、`global uniform vec4 cloth_flutter` 及逐行声明格式，供历史 GPU 接触探针直接解析；`cloth_flutter` 在 `fit_costume()` 碰撞钳位前执行，且 `mask.x` 混合须以微颤后的 `base_q` 为基准。
+   - `garment_fit.gdshaderinc` 必须独立保留实例槽 0–15、`wall_limits[8]`、`global uniform vec4 cloth_flutter` 及逐行声明格式，供历史 GPU 接触探针直接解析；`actor_flutter.z < 0` 时才回退到全局 `cloth_flutter`。角色微颤在 `fit_costume()` 碰撞钳位前执行，且 `mask.x` 混合须以微颤后的 `base_q` 为基准。
 
 ---
 
@@ -323,7 +327,7 @@ wargame/
 - **使用 Vulkan 图形设备的检查（可直接运行，完成后关闭并清理）**
   `verify_walls.gd`、`verify_motion.gd -- --gpu-contacts`、`gpu_contacts.gd`、`bench.gd`、`inspect_runner.gd`、`inspect_wardrobe.gd`、`inspect_grip.gd`、`bake_avatars.gd`（Godot 4.4 无头后端无法读取 FBX 眼部 BlendShape）。
 
-归档 `gpu_contacts.gd` 早于 `cloth_flutter`。临时副本生成 Vulkan 计算着色器时，将 `global uniform vec4 cloth_flutter` 和实例参数一起写入每帧数据，参数名用 `strip_edges().trim_suffix(";")` 清理。该项用 `actor._shader_driver` 当帧的 `_flutter_dir.x`、`_flutter_dir.y`、`_flutter_amp`、`_flutter_phase` 组成 `Vector4`。运行时不能用编辑器专用的 `global_shader_parameter_get()`。其余参数仍从模型读取，保持原始接触阈值。
+归档 `gpu_contacts.gd` 早于 `cloth_flutter`。临时副本生成 Vulkan 计算着色器时，将 `global uniform vec4 cloth_flutter` 和实例参数一起写入每帧数据，并将 `uniform vec4 actor_flutter = ...` 声明替换为 `const vec4 actor_flutter = vec4(0.0, 0.0, -1.0, 0.0)` 以启用兼容分支。参数名用 `strip_edges().trim_suffix(";")` 清理。`cloth_flutter` 用 `actor._shader_driver` 当帧的 `_flutter_dir.x`、`_flutter_dir.y`、`_flutter_amp`、`_flutter_phase` 组成 `Vector4`。运行时不能用编辑器专用的 `global_shader_parameter_get()`。其余参数仍从模型读取，保持原始接触阈值。
 
 归档的 `verify_avatars.gd` 仍依赖旧版 `game.fitting` 和四档画质，不能直接用于当前展示棚。验收角色时可用 `RunnerRig.choose()`、`set_detail()` 和 `ViewmodelRig.set_avatar()` 覆盖 9 人、两档、双视角及切换武器，另用 `verify_topology.gd` 核对网格。仅在系统临时副本内把 `check_quality()` 改为两档循环，上界和缺失继承期望均为 1。生产配置写入 `graphics_schema=2`，旧值 0/1 保留，2/3 映射为 1。
 

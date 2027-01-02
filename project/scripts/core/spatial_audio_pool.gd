@@ -16,7 +16,7 @@ func stop_all() -> void:
 	for voice in _voices: voice.stop()
 
 func emit_at(stream: AudioStream, point: Vector3, db: float, pitch: float, priority: int,
-		bus := &"Master", range_m := 68.0, unit_m := 6.0) -> void:
+		bus := &"Master", range_m := 68.0, unit_m := 6.0, cutoff_hz := 5000.0) -> void:
 	var chosen := -1
 	var weakest := priority+1
 	for offset in SIZE:
@@ -36,6 +36,7 @@ func emit_at(stream: AudioStream, point: Vector3, db: float, pitch: float, prior
 	voice.bus = bus
 	voice.max_distance = range_m
 	voice.unit_size = unit_m
+	voice.attenuation_filter_cutoff_hz = cutoff_hz
 	voice.max_db = minf(-4.0, db)
 	voice.global_position = point
 	voice.stream = stream

@@ -13,13 +13,17 @@ render_mode cull_disabled, ambient_light_disabled;
 //  4 = EyeHighlight                  7 = Mouth       8 = Hair
 //  9 = Skin       10 = Outfit / Coat / Accessories
 uniform int surface_kind = 10;
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D face_sdf_tex : filter_linear, repeat_disable;
 uniform bool use_face_sdf = false;
 uniform sampler2D metal_map : source_color, filter_linear, repeat_enable;
 
 uniform bool use_alpha_scissor = false;
 uniform float alpha_cutoff = 0.42;
+uniform int lining_mode = 0;
+uniform bool tailored_coat = false;
+uniform bool rose_iris = false;
+uniform vec4 iris_bounds = vec4(0.037, 1.55, 0.011, 0.010); // rest center xy and radii
 
 uniform float albedo_exposure = 0.74;
 uniform float chroma_boost = 1.15;
@@ -57,6 +61,7 @@ uniform vec3 flash_color = vec3(1.38, 0.86, 0.36);
 global uniform vec3 main_light_direction;
 
 varying vec2 v_uv;
+varying vec2 v_fabric; // cloth response, signed side of a paired lining
 varying vec2 v_rest_xy;
 varying vec3 v_contact_shift;
 varying vec3 v_world_normal;
@@ -70,6 +75,7 @@ varying vec3 v_main_l_vs;
 #include "npr_math.gdshaderinc"
 #include "cloth_shading.gdshaderinc"
 #include "npr_lighting.gdshaderinc"
+#include "avatar_detail.gdshaderinc"
 varying vec2 v_response;
 varying vec4 v_material;
 varying vec3 v_live_hair_up;
@@ -81,6 +87,14 @@ void vertex() {
 	vec3 fitted = fit_costume(VERTEX, CUSTOM1);
 	v_contact_shift = mat3(MODELVIEW_MATRIX) * (fitted - VERTEX);
 	VERTEX = fitted;
+	float side = lining_mode == 1 ? -1.0 : (lining_mode == 2 ? COLOR.r - COLOR.g : 0.0);
+	v_fabric = vec2(clamp(CUSTOM1.z, 0.0, 1.0), side);
+	if (side != 0.0) {
+		// Coplanar lining uses the exact same skin and collision projection.
+		// Give the interior a sub-millimeter depth lead along its viewing ray.
+		vec3 to_eye = safe_normalize(-(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+		VERTEX += (transpose(mat3(MODELVIEW_MATRIX)) * to_eye) * 0.00035;
+	}
 	v_uv = UV;
 	v_rest_xy = UV2;
 	v_world_normal = safe_normalize(MODEL_NORMAL_MATRIX * NORMAL);
@@ -148,8 +162,8 @@ void eval_official_light_vs(
 	} else if (surface_kind == 3) {
 		vec3 h = safe_normalize(l_vs + view_vs);
 		float ndoth = max(dot(normal_vs, h), 0.0);
-		float eye_glint = smoothstep(0.84, 0.96, ndoth) * real_shadow * 0.34;
-		float cornea_sheen = pow(ndoth, 18.0) * real_shadow * 0.14;
+		float eye_glint = smoothstep(0.976, 0.998, ndoth) * real_shadow * 0.095;
+		float cornea_sheen = pow(ndoth, 38.0) * real_shadow * 0.038;
 		out_diff_factor = vec3(0.18) * mix(0.62, 1.0, real_shadow);
 		out_spec_add = vec3(1.0, 0.97, 1.0) * eye_glint + mix(vec3(1.0), eye_glow_tint, 0.45) * cornea_sheen;
 	} else if (surface_kind == 1 || surface_kind == 2 || surface_kind == 7) {
@@ -206,7 +220,7 @@ void eval_official_light_vs(
 
 		if (surface_kind == 8) {
 			// Next-gen strand-following Kajiya-Kay dual Angel-Ring + chromatic scatter + sunlit backlit silk halo!
-			float strand_wave = 0.036 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.020 * sin(uv.x * 168.0 - uv.y * 22.0) + 0.010 * sin(uv.x * 310.0);
+			float strand_wave = 0.024 * material_sample.a + 0.036 * sin(uv.x * 84.0 + uv.y * 12.0) + 0.020 * sin(uv.x * 168.0 - uv.y * 22.0) + 0.010 * sin(uv.x * 310.0);
 			vec3 hair_flow = safe_normalize(hair_up_vs);
 			float band = hair_band(normal_vs, hair_flow, l_flat_vs, view_vs, strand_wave, 0.21, response.y);
 			float ring_vis = smoothstep(-0.22, 0.45, dot(normal_vs, l_flat_vs)) * smoothstep(0.12, 0.48, ndotv);
@@ -249,12 +263,20 @@ void fragment() {
 	float curve = cloth_curve(dp_dx, dp_dy, dFdx(v_smooth_n_vs), dFdy(v_smooth_n_vs), 0.052);
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.35, v_uv.y - v_uv.x * 0.35) * 820.0;
 	vec2 widths = fwidth(phases);
+	vec2 warp_dx = dFdx(phases);
+	vec2 warp_dy = dFdy(phases);
+	vec2 uv_width = fwidth(v_uv);
 	float detail = inv_smoothstep(0.55, 2.8, length(fwidth(v_uv)) * 168.0);
 	v_response = vec2(curve, detail);
-	v_live_hair_up = (surface_kind == 8) ? live_hair_up(dp_dx, dp_dy, v_rest_xy.y, safe_normalize(v_hair_up)) : safe_normalize(v_hair_up);
+	vec3 head_up = safe_normalize(v_hair_up);
+	vec3 flow = live_hair_up(dp_dx * 1000.0, dp_dy * 1000.0, v_rest_xy.y * 1000.0, head_up);
+	float loose = 1.0 - smoothstep(hair_grad_range.x, hair_grad_range.y, v_rest_xy.y);
+	v_live_hair_up = safe_normalize(mix(head_up, flow, loose * v_fabric.x * 0.55));
 
 	vec4 tex = texture(albedo_tex, v_uv);
+	tex.rgb = portrait_color(albedo_tex, v_uv, tex.rgb);
 	v_material = tex;
+	if (v_fabric.y * (FRONT_FACING ? 1.0 : -1.0) < 0.0) discard;
 	if (use_alpha_scissor && tex.a < alpha_cutoff) {
 		discard;
 	}
@@ -297,23 +319,45 @@ void fragment() {
 		col *= mix(vec3(1.0), vec3(0.68, 0.63, 0.79), lid_ao * 0.84);
 	} else if (surface_kind == 3) {
 		// Jewel iris depth: darken upper-lid crescent, brighten lower caustic ring
-		float lid_top = smoothstep(-0.001, 0.011, v_rest_xy.y - eye_y);
-		col *= mix(vec3(1.08, 1.04, 1.08), vec3(0.50, 0.42, 0.64), lid_top * 0.72);
+		vec2 iris = (vec2(abs(v_rest_xy.x), v_rest_xy.y) - iris_bounds.xy) / iris_bounds.zw;
+		float r = length(iris);
+		float limbal = smoothstep(0.67, 1.03, r);
+		float lid_top = smoothstep(-0.45, 0.84, iris.y);
+		float pigment = 1.0 - 0.49 * limbal - 0.20 * (1.0 - smoothstep(0.10, 0.44, r));
+		col *= mix(vec3(1.03, 1.00, 1.04), vec3(0.38, 0.31, 0.49), lid_top) * pigment;
+		// Kafka's base atlas is a flat rose gradient. Retain the separate
+		// painted catchlight UV island while deepening the iris and rim.
+		if (rose_iris && v_uv.y > 0.72) {
+			float pupil = 1.0 - smoothstep(0.20, 0.36, length(iris * vec2(1.10, 0.92)));
+			float ring = exp(-npr_sq((r - 0.42) * 11.0));
+			vec3 rose = col * mix(vec3(0.62, 0.36, 0.59), vec3(0.19, 0.09, 0.24), lid_top);
+			col = mix(rose * (1.0 - 0.54 * limbal), vec3(0.058, 0.008, 0.044), pupil);
+			emis += ring * vec3(0.055, 0.010, 0.035);
+		}
+		float lower_arc = exp(-npr_sq((r - 0.63) * 8.0)) * inv_smoothstep(-0.35, 0.12, iris.y);
+		emis += eye_glow_tint * lower_arc * 0.080 * detail;
 	} else if (surface_kind == 8) {
-		// Crown-to-tip gentle hair grading (adds subtle anime silk depth along long tresses & braids)
+		float fibre = strand_fibres(v_uv, uv_width);
+		v_material.a = fibre;
+		col *= 1.0 + fibre * (0.048 + loose * 0.025);
 		float tip_grad = 1.0 - smoothstep(hair_grad_range.x, hair_grad_range.y, v_rest_xy.y);
 		col *= mix(vec3(1.0), hair_tip_tint, tip_grad * 0.72);
 	} else if (surface_kind == 10) {
 		// Cool pearl tone protection on white silk + band-limited orthogonal weave & live cloth fold shading
 		float white_silk = smoothstep(0.66, 0.88, min(tex.r, min(tex.g, tex.b)));
 		col *= mix(vec3(1.0), vec3(0.958, 0.964, 1.0), white_silk);
-		float warp_w = thread_wave(phases.x, widths.x);
-		float weft_w = thread_wave(phases.y, widths.y);
-		float silk_mask = 1.0 - smoothstep(1.38, 1.54, v_rest_xy.y);
-		col *= 1.0 + (0.016 * warp_w + 0.013 * weft_w) * silk_mask;
+		float silk_mask = (1.0 - smoothstep(1.38, 1.54, v_rest_xy.y)) * (1.0 - eval_metal_mask(tex.rgb));
+		float drape = max(v_fabric.x, tailored_coat || lining_mode != 0 ? 1.0 : 0.0);
+		vec2 yarn = vec2(thread_wave(phases.x, widths.x), thread_wave(phases.y, widths.y));
+		vec2 fine = vec2(thread_wave(phases.x * 2.6, widths.x * 2.6), thread_wave(phases.y * 2.6, widths.y * 2.6));
+		float nap = tailored_coat ? 1.0 : (lining_mode != 0 ? 0.45 : 0.72);
+		vec2 weave = yarn + fine * nap * 0.63;
+		col *= 1.0 + dot(weave, vec2(0.025, 0.018)) * silk_mask * mix(0.65, 1.0, drape);
 		NORMAL = fold_cloth_normal(safe_normalize(NORMAL), dp_dx, dp_dy, shift_dx, shift_dy);
+		NORMAL = woven_normal(NORMAL, dp_dx, dp_dy, warp_dx, warp_dy, weave, 0.061 * silk_mask * nap * drape);
 		float drape_zone = smoothstep(0.12, 0.28, v_rest_xy.y) * (1.0 - smoothstep(1.22, 1.38, v_rest_xy.y));
-		vec2 folds = fold_weights(curve) * drape_zone;
+		vec2 folds = fold_weights(FRONT_FACING ? curve : -curve) * drape_zone;
+		folds *= mix(1.0, 1.48, drape);
 		col *= mix(vec3(1.0), vec3(0.78, 0.73, 0.86), folds.x * 0.44);
 		col *= 1.0 + 0.072 * folds.y;
 		// Selective elemental gem / luminous trim shimmer (strictly gated to high-chroma accent pixels)
@@ -337,7 +381,7 @@ void fragment() {
 	vec3 shadow_floor = base_exp * (shadow_tint + bounce * floor_bounce);
 
 	if (surface_kind == 3) {
-		float lower_jewel = 1.0 - smoothstep(-0.011, 0.003, v_rest_xy.y - eye_y);
+		float lower_jewel = 1.0 - smoothstep(-0.011, 0.003, v_rest_xy.y - iris_bounds.y);
 		float jewel_sat = smoothstep(0.14, 0.55, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)));
 		shadow_floor = col * albedo_exposure * 0.92;
 		emis += (col * 0.16 + col * eye_glow_tint * eye_glow_strength * (0.28 + 0.72 * lower_jewel) * (0.45 + 0.55 * jewel_sat)) * albedo_exposure;

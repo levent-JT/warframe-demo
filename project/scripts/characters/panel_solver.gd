@@ -3,6 +3,7 @@ extends RefCounted
 # Position-based cloth on a periodic grid. Only the bone palette is updated
 # during play. Both visible layers use bilinear weights on the same cells.
 const Layout = preload("res://scripts/characters/avatar_layout.gd")
+const Frames = preload("res://scripts/characters/cloth/cloth_frame_transport.gd")
 const N := Layout.COLUMNS
 const SIZE := Layout.COLUMNS*Layout.ROWS
 var profile: Layout
@@ -478,10 +479,7 @@ func solve(dt: float,body: Array[Transform3D],bones: Array[Transform3D],up: Vect
 			if not u_orth.is_zero_approx():
 				rot = (Basis(u_orth,v,n)*rest_inv[i]).orthonormalized()
 		if has_prev_rot:
-			var q_ref := ref_rot.get_rotation_quaternion()
-			var q_live := rot.get_rotation_quaternion()
-			if q_ref.dot(q_live)<0.0: q_live = -q_live
-			rot = Basis(q_ref.slerp(q_live,rot_slew)).orthonormalized()
+			rot = Frames.fold_frame(ref_rot,rot,rot_slew,dt,profile.wide_drape)
 		prev_rot[i] = rot
 		var m_basis := (rot*Layout.TURN).scaled(Vector3.ONE*profile.scale)
 		bones[base+i] = Transform3D(m_basis,point[i]-m_basis*profile.pivots[base+i])

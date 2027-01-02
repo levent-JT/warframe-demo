@@ -3,7 +3,7 @@
 // and brow_showthrough.gdshader (unshaded overlay pass — full signature compatibility preserved!)
 
 // ---- General ----
-uniform sampler2D base_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 base_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform bool is_day = true;
 uniform bool double_sided = false;
@@ -32,7 +32,7 @@ uniform vec3 emission_tint : source_color = vec3(0.74, 1.0, 0.46);
 
 // ---- Normal ----
 uniform bool use_normal_map = false;
-uniform sampler2D normal_map : filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_map : filter_linear_mipmap_anisotropic, repeat_enable;
 
 // ---- Face ----
 uniform bool is_face = false;
@@ -82,12 +82,16 @@ varying float v_cloth_mask;
 #include "npr_math.gdshaderinc"
 #include "cloth_shading.gdshaderinc"
 #include "npr_lighting.gdshaderinc"
+#include "avatar_detail.gdshaderinc"
+varying vec3 contact_delta_ws;
 varying vec3 v_hair_up;
 #include "garment_fit.gdshaderinc"
 
 void vertex() {
 	v_hair_up = safe_normalize(mat3(MODELVIEW_MATRIX) * head_axis(outfit_lids, vec3(0.0, 1.0, 0.0)));
-	VERTEX = fit_costume(VERTEX, CUSTOM1);
+	vec3 fitted = fit_costume(VERTEX, CUSTOM1);
+	contact_delta_ws = mat3(MODEL_MATRIX) * (fitted - VERTEX);
+	VERTEX = fitted;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = safe_normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	world_tangent = safe_normalize(MODEL_NORMAL_MATRIX * TANGENT);
@@ -244,7 +248,17 @@ void eval_nahida_fragment(
 	out vec3 out_normal_ws
 ) {
 	vec4 base_map_col = texture(base_map, uv);
-	vec3 albedo = base_map_col.rgb * base_color.rgb;
+	vec3 albedo = portrait_color(base_map, uv, base_map_col.rgb) * base_color.rgb;
+	vec2 phase = vec2(uv.x + uv.y * 0.25, uv.y - uv.x * 0.25) * 730.0;
+	vec2 warp_dx = dFdx(phase);
+	vec2 warp_dy = dFdy(phase);
+	vec2 widths = abs(warp_dx) + abs(warp_dy);
+	vec3 dp_dx = dFdx(world_pos);
+	vec3 dp_dy = dFdy(world_pos);
+	vec3 shift_dx = dFdx(contact_delta_ws);
+	vec3 shift_dy = dFdy(contact_delta_ws);
+	vec2 footprint = fwidth(uv);
+	if (is_hair) albedo *= 1.0 + 0.046 * strand_fibres(uv, footprint);
 	float alpha = base_map_col.a;
 	vec3 portrait_emis = vec3(0.0);
 
@@ -290,6 +304,10 @@ void eval_nahida_fragment(
 	float face_sign = (dot(raw_normal_ws, world_normal) >= 0.0) ? 1.0 : -1.0;
 	float cloth_w = (!is_face && !is_hair) ? v_cloth_mask : 0.0;
 	if (cloth_w > 0.01) {
+		vec2 yarn = vec2(thread_wave(phase.x, widths.x), thread_wave(phase.y, widths.y));
+		albedo *= 1.0 + dot(yarn, vec2(0.020, 0.014)) * cloth_w;
+		out_normal_ws = fold_cloth_normal(out_normal_ws, dp_dx, dp_dy, shift_dx, shift_dy);
+		out_normal_ws = woven_normal(out_normal_ws, dp_dx, dp_dy, warp_dx, warp_dy, yarn, 0.042 * cloth_w);
 		vec2 folds = fold_weights(curve * face_sign) * cloth_w;
 		albedo *= mix(vec3(1.0), vec3(0.80, 0.90, 0.83), folds.x * 0.42);
 		albedo *= 1.0 + 0.066 * folds.y;

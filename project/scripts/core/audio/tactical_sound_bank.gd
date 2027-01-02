@@ -1,7 +1,9 @@
 extends "res://scripts/core/audio/audio_synth.gd"
 
+const Reports = preload("res://scripts/core/audio/report_synth.gd")
+
 # Independent of the scene tree and the selected audio driver.
-func build() -> Dictionary:
+func build(takes := {}) -> Dictionary:
 	_rng.seed = SYNTH_SEED
 	var sounds := {}
 	# 1. Bullet Jump
@@ -46,13 +48,12 @@ func build() -> Dictionary:
 	sounds["melee_spin"] = _synth_blade(0.26, 2150.0, 380.0, 0.70)
 	sounds["slam_impact"] = make_wav(_add_arena_reverb(_synth_impact_raw(0.36, 150.0, 22.0, 0.98), 0.30, 0.42))
 
-	# ==========================================================================
-	# LAYERED AAA GUNSHOTS (Supersonic Crack + Sub Body + Bolt Clack + Concrete Echo!)
-	# ==========================================================================
-
-	sounds["rifle_shot"] = _report(64.0, 206.0, 25.0, 1.15, 0.021, 0.26)
-	sounds["shotgun_shot"] = _report(42.0, 126.0, 13.0, 1.28, 0.040, 0.36)
-	sounds["smg_shot"] = _report(88.0, 226.0, 43.0, 0.86, 0.014, 0.14)
+	# Firearm transients use one random sample per frame here to keep the
+	# downstream foley sequence independent of new weapon profiles.
+	var reports := Reports.new()
+	sounds["rifle_shot"] = reports.render("rifle_shot", _rng)
+	sounds["shotgun_shot"] = reports.render("shotgun_shot", _rng)
+	sounds["smg_shot"] = reports.render("smg_shot", _rng)
 	sounds["brass"] = _resonance(2430.0, 37.0, 0.38, 0.066)
 	# Mechanical Foley
 	sounds["pump_rack"] = _synth_mechanical_double(0.32, 690.0, 1240.0)
@@ -102,8 +103,8 @@ func build() -> Dictionary:
 	sounds["smart_lock"] = _synth_chirp(0.055, 1320.0, 1860.0, 0.26, 0.0)
 
 	# Append new reports here to preserve the seed sequence for existing effects.
-	sounds["pistol_shot"] = _report(100.0, 185.0, 38.0, 0.79, 0.015, 0.12)
-	sounds["heavy_pistol_shot"] = _report(61.0, 152.0, 22.0, 1.02, 0.028, 0.22)
+	sounds["pistol_shot"] = reports.render("pistol_shot", _rng)
+	sounds["heavy_pistol_shot"] = reports.render("heavy_pistol_shot", _rng)
 	# A short, filtered sole scrape follows the heel. Keep the rest of the bank deterministic.
 	var sole := _synth_impact_raw(0.075, 175.0, 80.0, 0.14)
 	var offset := int(0.028 * SAMPLE_RATE)
@@ -111,32 +112,12 @@ func build() -> Dictionary:
 	for i in sole.size():
 		heel[offset + i] += sole[i] * smoothstep(0.0, 0.004, float(i) / SAMPLE_RATE)
 	sounds["footstep"] = make_wav(heel)
-	sounds["double_shot"] = _report(48.0, 162.0, 16.0, 1.14, 0.045, 0.29)
-	sounds["auto_shot"] = _report(60.0, 188.0, 25.0, 1.01, 0.031, 0.21)
+	sounds["double_shot"] = reports.render("double_shot", _rng)
+	sounds["auto_shot"] = reports.render("auto_shot", _rng)
 	sounds["beam_rise"] = _charge_rise()
-	sounds["flux_pulse"] = _report(54.0, 490.0, 18.0, 0.66, 0.026, 0.28)
-	sounds["lever_shot"] = _lever_mix(sounds.rifle_shot, sounds.shotgun_shot, sounds.brass)
+	sounds["flux_pulse"] = reports.render("flux_pulse", _rng)
+	reports.complete(sounds, takes)
 	return sounds
-
-# Mix existing bank recordings once. Each discharge plays only its own report,
-# so cancelling a pair also cancels the second sound.
-func _lever_mix(rifle: AudioStreamWAV, heavy: AudioStreamWAV, brass: AudioStreamWAV) -> AudioStreamWAV:
-	var body := heavy.data
-	var attack := rifle.data
-	var ring := brass.data
-	var frames := PackedFloat32Array()
-	frames.resize(body.size() / 2)
-	var delay := int(0.018 * SAMPLE_RATE)
-	for i in frames.size():
-		var sample := 0.64 * body.decode_s16(i * 2)
-		var snap := int(i * 1.25) * 2
-		if snap < attack.size():
-			sample += 0.56 * attack.decode_s16(snap)
-		var tail := int((i - delay) * 0.65) * 2
-		if tail >= 0 and tail < ring.size():
-			sample += 0.28 * ring.decode_s16(tail)
-		frames[i] = sample / 32768.0
-	return make_wav(frames)
 
 func _charge_rise() -> AudioStreamWAV:
 	var samples := PackedFloat32Array()

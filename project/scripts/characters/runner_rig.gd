@@ -373,6 +373,9 @@ func update_player(p: PlayerController, dt: float) -> void:
 			costume.cloth.world_wind = Vector3(0.65 * st_gust, 0.0, 0.85 * st_gust)
 		else:
 			var w := MondstadtAmbient.ambient_wind
+			var storm := p.movement.wind
+			if storm and storm.pulling and not costume.profile.wide_drape:
+				w += Wardrobe.Fabric.vortex_flow(storm.center-global_position, storm.age-storm.WARNING, storm.DURATION)
 			if p.locomotion == "AIM_GLIDE":
 				w += Vector3(0.0, 2.6, 0.0)
 			costume.cloth.world_wind = w

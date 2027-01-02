@@ -7,15 +7,20 @@ var _rng := RandomNumberGenerator.new()
 const SHOT_BUS := &"Gunshots"
 const SHOT_UNIT_M := 8.0
 const SHOT_MIX := {
-	"flux_pulse":        {"db": -11.5, "range_m": 80.0},
-	"double_shot":       {"db": -11.5, "range_m": 60.0},
-	"auto_shot":         {"db": -12.0, "range_m": 55.0},
-	"pistol_shot":       {"db": -11.0, "range_m": 45.0},
-	"heavy_pistol_shot": {"db": -10.5, "range_m": 55.0},
-	"smg_shot":          {"db": -11.5, "range_m": 50.0},
-	"rifle_shot":        {"db": -10.0, "range_m": 68.0},
-	"lever_shot":        {"db": -12.0, "range_m": 68.0},
-	"shotgun_shot":      {"db": -11.5, "range_m": 80.0}, # Heavy sniper report
+	"flux_pulse":        {"db": -12.8, "range_m": 80.0},
+	"double_shot":       {"db": -14.8, "range_m": 60.0}, # Two barrels can fire one physics step apart.
+	"auto_shot":         {"db": -13.6, "range_m": 55.0},
+	"pistol_shot":       {"db": -11.2, "range_m": 45.0},
+	"smart_shot":        {"db": -11.0, "range_m": 45.0},
+	"burst_pistol_shot": {"db": -11.6, "range_m": 45.0},
+	"heavy_pistol_shot": {"db": -12.0, "range_m": 55.0},
+	"smg_shot":          {"db": -12.2, "range_m": 50.0},
+	"rifle_shot":        {"db": -11.6, "range_m": 68.0},
+	"ak_shot":           {"db": -12.5, "range_m": 68.0},
+	"marksman_shot":     {"db": -11.8, "range_m": 68.0},
+	"lever_shot":        {"db": -14.5, "range_m": 68.0},
+	"shotgun_shot":      {"db": -14.5, "range_m": 80.0}, # Heavy sniper report
+	"anti_materiel":     {"db": -14.9, "range_m": 80.0},
 }
 
 const SoundBank = preload("res://scripts/core/audio/tactical_sound_bank.gd")
@@ -27,6 +32,9 @@ var _spatial: SpatialPool
 var _priority := PackedInt32Array()
 var _silent := false
 var _sounds: Dictionary = {}
+var _takes := {}
+var _last_local := {}
+var _last_spatial := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 
@@ -89,7 +97,7 @@ func _initialize_playback() -> void:
 		add_child(p)
 		_players.append(p)
 
-	_sounds = SoundBank.new().build()
+	_sounds = SoundBank.new().build(_takes)
 	_beam = AudioStreamPlayer.new()
 	_beam.stream = _sounds["beam_rise"]
 	_beam.bus = SHOT_BUS
@@ -116,14 +124,25 @@ func stop_beam() -> void:
 
 func stop_world() -> void:
 	stop_beam()
+	for p in _players:
+		if p.bus == SHOT_BUS: p.stop()
 	if _spatial: _spatial.stop_all()
 	if _movement: _movement.stop_all()
+
+func _stream(key: String, last: Dictionary) -> AudioStreamWAV:
+	if not _takes.has(key): return _sounds[key]
+	var options: Array = _takes[key]
+	var prev := int(last.get(key, -1))
+	var index := _rng.randi_range(0, options.size() - 1 - int(prev >= 0))
+	if prev >= 0 and index >= prev: index += 1
+	last[key] = index
+	return options[index]
 
 func play_report(sound_name: String, pitch: float) -> void:
 	if not SHOT_MIX.has(sound_name):
 		play(sound_name, -3.8, pitch) # Bow release retains its charge-dependent pitch.
 		return
-	_play_voice(sound_name, SHOT_MIX[sound_name].db, pitch, 0.022, SHOT_BUS)
+	_play_voice(sound_name, SHOT_MIX[sound_name].db, pitch, 0.014, SHOT_BUS)
 
 func play_report_at(sound_name: String, point: Vector3, pitch: float) -> void:
 	if not SHOT_MIX.has(sound_name):
@@ -131,7 +150,14 @@ func play_report_at(sound_name: String, point: Vector3, pitch: float) -> void:
 		return
 	if _silent or _muted or _sfx_gain_db <= -75.0 or not _spatial or not _sounds.has(sound_name): return
 	var mix: Dictionary = SHOT_MIX[sound_name]
-	_spatial.emit_at(_sounds[sound_name], point, mix.db - 4.0, pitch, 2, SHOT_BUS, mix.range_m, SHOT_UNIT_M)
+	var camera := get_viewport().get_camera_3d()
+	var distance := camera.global_position.distance_to(point) if camera else 0.0
+	if distance >= mix.range_m: return
+	# Lose the lockwork before the lower report as the shooter recedes.
+	var far := smoothstep(SHOT_UNIT_M, mix.range_m * 0.85, distance)
+	var cutoff := lerpf(5500.0, 1850.0, far)
+	_spatial.emit_at(_stream(sound_name, _last_spatial), point, mix.db - 4.0, pitch,
+		2, SHOT_BUS, mix.range_m, SHOT_UNIT_M, cutoff)
 
 func play_at(sound_name: String, point: Vector3, db: float, pitch := 1.0, priority := 1) -> void:
 	if _silent or _muted or _sfx_gain_db <= -75.0 or not _spatial or not _sounds.has(sound_name): return
@@ -164,7 +190,7 @@ func _play_voice(sound_name: String, volume_db: float, pitch: float, jitter: flo
 	var p := _players[chosen]
 	p.stop()
 	p.bus = bus
-	p.stream = _sounds[sound_name]
+	p.stream = _stream(sound_name, _last_local)
 	p.volume_db = volume_db
 	p.pitch_scale = pitch + _rng.randf_range(-jitter, jitter)
 	p.play()

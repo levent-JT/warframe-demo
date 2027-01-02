@@ -77,6 +77,19 @@ static func _clamp_segment_floor(a: Vector3,p: Vector3,rest_len: float,up: Vecto
 	var dir := lat/lat_l if lat_l>0.0001 else (up.cross(Vector3.RIGHT) if absf(up.x)<0.8 else up.cross(Vector3.BACK)).normalized()
 	return a+up*dy+dir*horiz_r
 
+# A fold can briefly flatten to a line during a roll. Bound the change of
+# its shading frame, never the solved position or the follow rate of a
+# normal swing. Aha retains its original response.
+static func fold_frame(previous: Basis, live: Basis, slew: float, dt: float, wide_drape: bool) -> Basis:
+	var from := previous.get_rotation_quaternion()
+	var to := live.get_rotation_quaternion()
+	var cosine := from.dot(to)
+	if cosine < 0.0: to = -to
+	if not wide_drape and absf(cosine) < 0.95:
+		var angle := 2.0 * acos(clampf(absf(cosine), 0.0, 1.0))
+		slew = minf(slew, 42.0 * dt / angle)
+	return Basis(from.slerp(to,slew)).orthonormalized()
+
 static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dist: float, _out_angles: PackedVector3Array) -> void:
 	var layout: Layout = state.layout
 	var pos: PackedVector3Array = state.pos
@@ -105,7 +118,17 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 		_wp[0] = pos[fp]
 		for j in range(1,cnt):
 			var plane := floor_dist+floor_clear[fp+j]
-			var point := _clamp_segment_floor(_wp[j-1],pos[fp+j],slens[j-1]*sf,floor_up,plane)
+			var target := pos[fp+j]
+			if tags[fp] >= 8 and _has_prev_frames:
+				# An elbow can change sides of the sleeve in one step. Ease
+				# only sudden swings, then refit the segment at its exact length.
+				var old: Vector3 = strand_prev_rot[fp+j-1] * rdirs[j-1]
+				var aim := (target-_wp[j-1]).normalized()
+				var cosine := old.dot(aim)
+				if cosine < 0.98 and not aim.is_zero_approx():
+					var swing := _shortest_arc_basis(old,aim,strand_prev_rot[fp+j-1] * rsides[j-1])
+					target = _wp[j-1] + Basis.IDENTITY.slerp(swing,0.2/acos(maxf(cosine,-1.0))) * old
+			var point := _clamp_segment_floor(_wp[j-1],target,slens[j-1]*sf,floor_up,plane)
 			_wp[j] = state.fit_strand_arm(fp+j,_wp[j-1],point,floor_up,plane)
 		var base_rot: Basis = _rotations[base_b]
 		var prev_rot := base_rot
@@ -217,10 +240,7 @@ static func write(state, bones: Array[Transform3D], floor_up: Vector3, floor_dis
 					if not u_orth.is_zero_approx():
 						bone_rot = (Basis(u_orth,v,n)*ri_val).orthonormalized()
 				if _has_prev_frames:
-					var q_ref := ref_rot.get_rotation_quaternion()
-					var q_live := bone_rot.get_rotation_quaternion()
-					if q_ref.dot(q_live)<0.0: q_live = -q_live
-					bone_rot = Basis(q_ref.slerp(q_live,sheet_slew)).orthonormalized()
+					bone_rot = fold_frame(ref_rot,bone_rot,sheet_slew,state.STEP,layout.wide_drape)
 				sheet_prev_rot[pi] = bone_rot
 				var axis := bone_rot.scaled(Vector3.ONE*sf)
 				var pin := layout.pivots[bi]

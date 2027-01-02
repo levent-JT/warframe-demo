@@ -25,6 +25,8 @@ uniform vec4 wall_limits[8];
 // High-frequency GPU silk & hair-tip aerodynamic micro-flutter (xy=local flow XZ, z=amp, w=phase).
 // Evaluated identically across Main, Outline & Rim passes BEFORE collision fit (zero outline gap or clipping!).
 global uniform vec4 cloth_flutter;
+// Negative amplitude reserves the global input for standalone contact probes.
+uniform vec4 actor_flutter = vec4(0.0, 0.0, -1.0, 0.0);
 
 vec3 fit_walls(vec3 q) {
 	for (int i=0; i<8; i+=2) {
@@ -96,14 +98,15 @@ vec3 fit_costume(vec3 p, vec4 mask) {
 	}
 	if (mask.z < 0.001) { return p; }
 	vec3 q = p;
-	if (cloth_flutter.z > 0.001) {
+	vec4 flutter = actor_flutter.z >= 0.0 ? actor_flutter : cloth_flutter;
+	if (flutter.z > 0.001) {
 		float tip = mask.z * mask.z;
-		float wave_pos = dot(p.xz, cloth_flutter.xy) * 14.0 - p.y * 12.0;
-		float w1 = sin(cloth_flutter.w * 2.3 - wave_pos + p.x * 8.5);
-		float w2 = cos(cloth_flutter.w * 3.9 - wave_pos * 1.45 - p.z * 10.5);
-		float amp = (mask.x > 0.001 ? 0.0095 : 0.0075) * cloth_flutter.z * tip;
-		vec3 side_ax = vec3(-cloth_flutter.y, 0.0, cloth_flutter.x);
-		q += (side_ax * (w1 * 0.72 + w2 * 0.34) + vec3(0.0, w2 * 0.40, 0.0) + vec3(cloth_flutter.x, 0.0, cloth_flutter.y) * (w1 * 0.26)) * amp;
+		float wave_pos = dot(p.xz, flutter.xy) * 14.0 - p.y * 12.0;
+		float w1 = sin(flutter.w * 2.3 - wave_pos + p.x * 8.5);
+		float w2 = cos(flutter.w * 3.9 - wave_pos * 1.45 - p.z * 10.5);
+		float amp = (mask.x > 0.001 ? 0.0095 : 0.0075) * flutter.z * tip;
+		vec3 side_ax = vec3(-flutter.y, 0.0, flutter.x);
+		q += (side_ax * (w1 * 0.72 + w2 * 0.34) + vec3(0.0, w2 * 0.40, 0.0) + vec3(flutter.x, 0.0, flutter.y) * (w1 * 0.26)) * amp;
 	}
 	vec3 base_q = q;
 	if (mask.x > 0.001) {

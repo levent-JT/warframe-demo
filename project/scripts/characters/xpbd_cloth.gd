@@ -106,13 +106,14 @@ func solve_substep(velocity: Vector3,yaw: float,body: Array[Transform3D],bones: 
 	var hip := (body[3].origin+body[9].origin)*0.5
 	var neck := body[2].origin
 	var chest_pos := body[1].origin
+	_chest_right = body[1].basis.x.normalized()
 	var chest_fwd := -body[1].basis.z.normalized()
 	var has_body := hip.distance_squared_to(neck)>0.01
 	var head_c := body[2]*(Vector3(0.0,0.085,-0.01)*layout.head_scale)
 	var head_r := 0.092*layout.head_scale
 	if has_body:
 		var spine_r := 0.118 if layout.small else (0.122 if layout.wide_drape else 0.139)
-		var pad := 0.024
+		var pad := _capsule_pad
 		_build_capsule(0,hip,neck,spine_r,spine_r*0.86,pad)
 		_build_capsule(1,body[6].origin,body[7].origin,0.075,0.063,pad)
 		_build_capsule(2,body[12].origin,body[13].origin,0.075,0.063,pad)

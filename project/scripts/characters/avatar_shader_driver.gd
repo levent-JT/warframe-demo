@@ -28,18 +28,18 @@ func reset() -> void:
 	_next_blink = 2.7
 
 
-func update_flutter(dt: float, velocity: Vector3, yaw: float, cloth: Fabric) -> void:
+func update_flutter(dt: float, velocity: Vector3, yaw: float, cloth: Fabric) -> Vector4:
 	var local_air: Vector3 = Basis(Vector3.UP, -yaw) * (cloth.world_wind - velocity)
 	if cloth.xpbd and cloth.xpbd.has_active_gust():
 		local_air += cloth.xpbd.gust_vel * 0.55
 	var air_spd := local_air.length()
 	var target_amp := smoothstep(1.2, 14.5, air_spd)
 	_flutter_amp = lerpf(_flutter_amp, target_amp, 1.0 - exp(-10.0 * dt))
-	_flutter_phase = fposmod(_flutter_phase + dt * (5.2 + _flutter_amp * 14.5), TAU * 64.0)
+	_flutter_phase = fposmod(_flutter_phase + dt * (5.2 + _flutter_amp * 14.5), TAU * 60.0)
 	var xz := Vector2(local_air.x, local_air.z)
 	if xz.length_squared() > 0.04:
 		_flutter_dir = _flutter_dir.lerp(xz.normalized(), 1.0 - exp(-12.0 * dt)).normalized()
-	RenderingServer.global_shader_parameter_set(&"cloth_flutter", Vector4(_flutter_dir.x, _flutter_dir.y, _flutter_amp, _flutter_phase))
+	return Vector4(_flutter_dir.x, _flutter_dir.y, _flutter_amp, _flutter_phase)
 
 
 func push_surface_state(

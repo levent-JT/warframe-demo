@@ -56,6 +56,7 @@ varying vec3 v_contact_shift;
 #include "keqing_pose.gdshaderinc"
 #include "garment_fit.gdshaderinc"
 #include "face_acting.gdshaderinc"
+#include "avatar_detail.gdshaderinc"
 #include "keqing_detail.gdshaderinc"
 
 void vertex() {
@@ -214,6 +215,8 @@ void fragment() {
 	float knit_aa = 31.0 * piping_aa + 18.0 * fwidth(UV2.y);
 	vec2 phases = vec2(v_uv.x + v_uv.y * 0.42, v_uv.y - v_uv.x * 0.42) * 760.0;
 	vec2 widths = fwidth(phases);
+	vec2 warp_dx = dFdx(phases);
+	vec2 warp_dy = dFdy(phases);
 	v_response = vec2(curve, detail);
 	bool original = player_skin && wardrobe < 0;
 	vec2 width_uv = fwidth(UV);
@@ -447,6 +450,7 @@ void fragment() {
 		albedo *= 1.0 + 0.068 * folds.y;
 		float weave_a = thread_wave(phases.x, widths.x);
 		float weave_b = thread_wave(phases.y, widths.y);
+		NORMAL = woven_normal(NORMAL, dp_dx, dp_dy, warp_dx, warp_dy, vec2(weave_a, weave_b), 0.047 * cloth_w);
 		albedo *= 1.0 + (0.024 * weave_a + 0.019 * weave_b) * cloth_w;
 		albedo = silk_pattern(albedo, phases, widths, cloth_w);
 	}

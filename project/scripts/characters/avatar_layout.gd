@@ -115,9 +115,9 @@ func _chain(id: String, kind: int, parent: int, side: float, points: Array, sour
 		names.append(id+str(j))
 		pivots.append(points[j]*Vector3(-side if side!=0 else 1.0,1,1))
 
-func _xpbd_strand(id: String, kind: int, parent: int, pin_bone: int, side: float, points: Array, drag_mul:=1.0) -> void:
+func _xpbd_strand(id: String, kind: int, parent: int, pin_bone: int, side: float, points: Array, drag_mul:=1.0, hang_angle:=0.0) -> void:
 	slots[id] = names.size()
-	xpbd_strands.append({"first":names.size(),"count":points.size(),"kind":kind,"base":parent,"pin_bone":pin_bone,"side":side,"drag_mul":drag_mul})
+	xpbd_strands.append({"first":names.size(),"count":points.size(),"kind":kind,"base":parent,"pin_bone":pin_bone,"side":side,"drag_mul":drag_mul,"hang_angle":hang_angle})
 	for j in points.size():
 		names.append(id+str(j))
 		pivots.append(points[j])
@@ -195,6 +195,19 @@ func project_sheet_uv(slot_name: String,p: Vector3,use_z:=false) -> Vector2:
 
 func project_strand_t(slot_name: String,count: int,p: Vector3) -> float:
 	var base: int = slots[slot_name]
+	if slot_name.begins_with("CoatSleeve"):
+		# A cut normal to the sleeve keeps both edges of the cuff together.
+		var nearest := INF
+		var u := 0.0
+		for j in count-1:
+			var start := pivots[base+j]
+			var axis := pivots[base+j+1] - start
+			var t := clampf((p-start).dot(axis) / axis.length_squared(), 0.0, 1.0)
+			var d := p.distance_squared_to(start+axis*t)
+			if d < nearest:
+				nearest = d
+				u = j + t
+		return u
 	var y_top := pivots[base].y
 	if p.y>=y_top:
 		return -(p.y-y_top)/0.055

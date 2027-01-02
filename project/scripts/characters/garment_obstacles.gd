@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Only the local wardrobe has moving cloth. Query static arena boxes once per
+# Each wardrobe has its own material passes. Query static arena boxes once per
 # physics step, then build the constraints in the interpolated model frame.
 # A finite face, rather than an infinite plane, lets hair pass over a crate.
 const LIMIT := 4
@@ -15,6 +15,7 @@ var _snapshots: Array[Array] = []
 var _bank := 0
 var _next_limits := PackedVector4Array()
 var _passes: Array[ShaderMaterial] = []
+var _flutter := Vector4.ZERO
 var limits := PackedVector4Array()
 # The physics parent can already have moved when a replay reads the last
 # visible pose. Keep world boxes and render transform paired with its limits.
@@ -48,6 +49,17 @@ func bind(model: MeshInstance3D) -> void:
 						break
 			mat = mat.next_pass as ShaderMaterial
 
+	_flutter = Vector4(0, 0, -1, 0)
+	set_flutter(Vector4.ZERO)
+
+func set_flutter(flow: Vector4) -> void:
+	# Idle avatars should not publish phase changes every render frame.
+	if flow.z <= 0.001: flow = Vector4.ZERO
+	if flow == _flutter: return
+	_flutter = flow
+	for mat in _passes:
+		mat.set_shader_parameter(&"actor_flutter", flow)
+
 func sample(player: Node3D) -> void:
 	_pending_count = 0
 	_query.transform.origin = player.global_position+Vector3.UP*1.12
@@ -68,6 +80,7 @@ func sample(player: Node3D) -> void:
 			_pending_count += 1
 
 func reset() -> void:
+	set_flutter(Vector4.ZERO)
 	_pending_count = 0
 	sync(Transform3D.IDENTITY)
 
