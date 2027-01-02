@@ -16,7 +16,7 @@ func setup() -> void:
 	add_theme_constant_override("separation", 14)
 	add_child(HudStyles.make_label("在线模式     /     蒙德城", 24, HudStyles.MENU_ICE))
 	add_child(HudStyles.make_label("自由跑酷    ·    最多 12 人    ·    32 tick", 16, HudStyles.MENU_PALE))
-	add_child(HudStyles.make_label("使用当前配装加入。本轮仅同步移动，暂未开放对战。", 14, HudStyles.MENU_MUTED))
+	add_child(HudStyles.make_label("移动安全区 · 圈外每秒扣 10 生命。暂未开放交火。", 14, HudStyles.MENU_MUTED))
 	var labels := HBoxContainer.new()
 	var ip_label := HudStyles.make_label("服务器 IP", 15, HudStyles.MENU_PALE)
 	ip_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

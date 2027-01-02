@@ -2,6 +2,7 @@ extends RefCounted
 
 # A round owns one clock. Only an authority schedules or chooses a position.
 const Navigation = preload("res://scripts/world/maps/city_navigation.gd")
+const Zone = preload("res://scripts/world/safe_zone.gd")
 const MIN_INTERVAL := 300.0
 const MAX_INTERVAL := 600.0
 const WARNING := 2.0
@@ -26,11 +27,11 @@ func _init() -> void:
 func _schedule() -> void:
 	until_next = _rng.randf_range(MIN_INTERVAL, MAX_INTERVAL)
 
-func advance(dt: float, space: PhysicsDirectSpaceState3D) -> void:
+func advance(dt: float, space: PhysicsDirectSpaceState3D, zone: Zone = null) -> void:
 	if active: advance_effect(dt)
 	until_next -= dt
 	if until_next > 0.0: return
-	var point := Navigation.new().sample_open(_rng, space)
+	var point := zone.storm_site(space, TOTAL * 0.5) if zone else Navigation.new().sample_open(_rng, space)
 	serial = serial % 65535 + 1
 	age = 0.0
 	center = point

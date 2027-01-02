@@ -18,11 +18,11 @@ Godot 4.4.1 · Windows x64（9800X3D + RTX 5080 高帧率基准）· Vulkan 1.4 
   - **主武器与开放式武器皮肤**：12 把主武器任选，支持 Drop-In 武器皮肤切换（内置 `AWP · CF M200-幻影`、`M4 · 曜金战术` 与 `长匕首 · 绯莲` 示例，**任何协作者都可按 [武器皮肤开发指南](project/skins/weapons/README.md) 独立新建皮肤目录零冲突提 MR**）与 4 款三角洲行动一倍镜；
   - **副武器（手枪 / 近战二选一）**：3 把手枪（沙漠之鹰 / 弗里斯 / 格洛克）与5 把近战武器（长匕首、武士刀、重剑、长枪和鞭子）共享副武器槽位——选近战时按 `E` 出招，竞技场可用 `2` 或滚轮切出，选枪械副武器时按 `E` 自动使用手持枪械 **枪托近战**（固定 50 伤、半范围、双倍僵直、更短空中突进）；支持展示棚「主武器 / 副武器（或副·近战）」实时 3D 预览与完整皮肤切换。
 - **配置**：统一收纳全部 **画面**（性能/满配画质、65°–120° 视野、一倍镜）、**灵敏度**（CS2 鼠标灵敏度、开镜倍率、自动冲刺）、**声音**（主音量、音效音量、静音与试听）与 **按键**（全键盘/鼠标侧键改键与清空）。
-- **在线模式**支持蒙德城自由跑酷，最多 12 人。使用当前出战角色、主武器和机动属性，无需账号。客户端每 4.17 ms 模拟一步，每秒发送 32 个输入包。渲染帧率随硬件和垂直同步变化。可以看到队友跑跳、滑铲、翻滚、蹬墙和攀爬。此阶段关闭开火、换枪和近战，伤害、复活与计分仍限离线模式。
+- **在线模式**支持蒙德城自由跑酷，最多 12 人。使用当前出战角色、主武器和机动属性，无需账号。客户端每 4.17 ms 模拟一步，每秒发送 32 个输入包。渲染帧率随硬件和垂直同步变化。可以看到队友跑跳、滑铲、翻滚、蹬墙和攀爬。服务器同步移动安全区和风暴，负责毒圈伤害与重生。在线模式暂未开放开火、换枪、近战与计分。
 
 ### 和朋友一起跑酷
 
-蒙德城已启用「风神的吟唱」。本次网络协议升级到第 2 版，服务器和客户端请一起更新。
+蒙德城已启用移动毒圈和「风神的吟唱」。网络协议升级到第 3 版，服务器和客户端需要一起更新。
 
 1. 在同一台 Windows 电脑测试时，双击 [启动本地服务器.bat](启动本地服务器.bat)。看到 `WARGAME ready` 后保留窗口。这个启动器只监听本机。
 2. 打开 [启动试玩.bat](启动试玩.bat)，选择「在线模式」，用默认的 `127.0.0.1` 和 UDP 端口 `24570` 加入。可再开一个游戏窗口加入同一房间。按 `Esc` 离开，关闭服务器窗口即可停服。
@@ -78,11 +78,19 @@ godot --headless --audio-driver Dummy --path project --script res://scripts/netw
 
 默认使用第三人称肩后视角。离线混战有 1 名玩家和 5 名电脑对手，六方各自计分。每次淘汰得 1 分，先拿到 15 分获胜。采用 **100 生命 + 100 护盾** 战斗模型（标准 200 EHP，护盾优先承伤，脱战 5 秒后按 30/秒 匀速恢复；击杀目标立即将生命回满，护盾保持独立恢复节奏）。竞技对局中按 `1` / `2` 或滚轮在出战配装的**主武器 / 副武器**间切换；**阵亡后弹出自定义配装复活界面**，冷却 3 秒期间可随时挑选任意 10 套已保存配装，冷却结束点击按钮或按 `Space` 即刻以所选配装满状态复活（附 1.6 秒出生保护）。电脑对手会寻找目标、沿地面寻路、横移和射击。这些战斗规则目前只在离线模式生效。
 
+### 蒙德城 · 移动毒圈
+
+安全区从喷泉广场附近出发，沿城内可通行的街道随机移动。**直径固定 68 米，移动速度约 1.5 米/秒**。青绿色亮线是边界，外侧有警戒虚线。左上角箭头指向圈心，距边界不足 6 米时变黄，出圈后显示回圈距离。
+
+- 圈外**每秒扣 10 点生命**，按实际停留时间连续结算。护盾与回盾计时不受影响，翻滚不能减免毒伤。回到圈内或站在边线上立即停止扣血。只看水平距离，屋顶和空中同样适用。
+- 离线混战里，电脑对手也会受到毒伤并主动回圈。毒圈击杀不计分，也不触发击杀回血。阵亡 3 秒后可以选择配装，在圈内重新部署。联机跑酷中毒死会自动在圈内重生。
+- 离线暂停时安全区停留在原地。训练场没有毒圈。
+
 ### 蒙德城大事件 · 风神的吟唱
 
 蒙德城每隔 **5–10 分钟**随机触发一次。开局也要等满首个随机间隔，短局可能提前结束。离线暂停会停表，联机房间从第一名玩家入场开始计时，最后一人离开后重置。训练场没有风暴。
 
-- 收到语音和字幕预警 **2 秒**后，随机地点生成龙卷风，持续 **20 秒**。屏幕上方显示风眼方位、水平距离和倒计时。
+- 收到语音和字幕预警 **2 秒**后，龙卷风在移动安全区接下来经过的路段附近随机生成，持续 **20 秒**。屏幕上方显示风眼方位、水平距离和倒计时。
 - 全图玩家和电脑对手都受到指向风眼的 **15 m/s 水平拉力**，空中同样生效。逆风跑可以抵消一部分拉力，墙体仍会阻挡移动。到达风眼后停止继续牵引，风停时不保留额外速度。
 - 默认用本机中文语音朗读原创提示「听，风在呼唤！」。没有中文语音时仍有字幕和风声。可将自己的 Ogg Vorbis 录音放到 `user://wind_chant.ogg`，下次加载蒙德城时优先播放。
 
@@ -271,7 +279,7 @@ project/
    └─ ui/                     settings/ 配置分项、scopes/ 瞄具、telemetry/ 武器与机动读数
 ```
 
-运行时共 209 个 GDScript、31 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
+运行时共 212 个 GDScript、32 个独立 `.gdshader` 和 12 个 `.gdshaderinc` 头文件（核心模块围绕 **Linux 云端 32-tick 权威服务器 / 最多 12 人联机** 解耦拆分，详见 [AGENTS.md](AGENTS.md)）。[combat_feedback.gd](project/scripts/player/combat_feedback.gd) 按目标区分命中、重击、爆头与击杀。[spatial_audio_pool.gd](project/scripts/core/spatial_audio_pool.gd) 管理有距离衰减的三维声源。
 - 客户端和独立服务器均使用引擎内置的 Jolt Physics，前者每秒模拟 240 步，后者每秒 32 步。[wind_chant.gd](project/scripts/world/wind_chant.gd) 负责风暴计时和移速，只有离线对局或服务器决定触发时间和位置。
 - [武器贴图导入脚本](project/import/weapon_textures.gd) 在编辑器导入时无损压缩 7 款模型内嵌的贴图，逐层核对像素后再写入缓存。原始 GLB、分辨率、角色和布料精度保持不变。
 
@@ -284,6 +292,7 @@ project/
 - [ground_slide_solver.gd](project/scripts/player/ground_slide_solver.gd) / [air_control_solver.gd](project/scripts/player/air_control_solver.gd) / [parkour_maneuvers.gd](project/scripts/player/parkour_maneuvers.gd) / [wall_parkour_solver.gd](project/scripts/player/wall_parkour_solver.gd) / [ledge_mantle_solver.gd](project/scripts/player/ledge_mantle_solver.gd) / [action_cancel_policy.gd](project/scripts/player/action_cancel_policy.gd) — 地面滑铲、空中滑翔、子弹跳、翻滚、贴墙蹬墙、非锁定自动翻越与统一动作打断策略。
 - [weapon_trigger.gd](project/scripts/player/weapon_trigger.gd) 和 [weapon_reload.gd](project/scripts/player/weapon_reload.gd) 分别管理射击节奏和换弹。[maneuver_priority.gd](project/scripts/player/maneuver_priority.gd) 处理机动动作优先级，[camera_boom.gd](project/scripts/player/camera_boom.gd) 处理相机避障与回弹。
 - [circuit_maps.gd](project/scripts/world/circuit_maps.gd) / [offline_round.gd](project/scripts/world/offline_round.gd) — `MapSpec` 注册表（靶场 + 高清蒙德城）与离线 1v5 电脑对战。
+- [safe_zone.gd](project/scripts/world/safe_zone.gd) 共用安全区路径、毒伤和出生点规则，客户端用 [zone_boundary.gd](project/scripts/world/vfx/zone_boundary.gd) 绘制边界，用 [zone_indicator.gd](project/scripts/ui/zone_indicator.gd) 提示方位。
 - [avatar_layout.gd](project/scripts/characters/avatar_layout.gd) / [playable_avatar.gd](project/scripts/characters/playable_avatar.gd) / [avatar_shader_driver.gd](project/scripts/characters/avatar_shader_driver.gd) — 角色骨骼拓扑、单真源投影、动作重定向与 GPU 着色参数驱动。
 - [fabric_motion.gd](project/scripts/characters/fabric_motion.gd) / [panel_solver.gd](project/scripts/characters/panel_solver.gd) / [xpbd_cloth.gd](project/scripts/characters/xpbd_cloth.gd) — 裙摆独立按 120 Hz 基准分片，240 Hz XPBD 子步插值采样全身与裙摆碰撞包络。
 - [body_plan.gd](project/scripts/characters/body_plan.gd) / [parkour_pose.gd](project/scripts/characters/parkour_pose.gd) / [ground_stride.gd](project/scripts/characters/ground_stride.gd) / [runner_rig.gd](project/scripts/characters/runner_rig.gd) — 15 关节程序化步态、腾空转体与持枪姿势。
@@ -295,7 +304,7 @@ project/
 - **便携引擎与启动器**：[启动试玩.bat](启动试玩.bat)、[打开Godot编辑器.bat](打开Godot编辑器.bat) 与 `tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（含 GUI 与无头控制台双可执行文件，首次双击自动解压到工作区内）。
 - **角色资产**：9 名全官方出战角色完整模型（18 个烘焙 `_play.res`/`_detail.res` + 纳西妲 FBX + 阿哈/刻晴 GLB + 9 名角色全套高清贴图与校准 Face SDF），以及电脑对手战甲（`runner.res` / `runner_far.res`）。
 - **武器与第一人称装备**：15 把远程武器与近战刀，含 9 个基础 GLB、15 张武器与手部 PBR 贴图、8 套可选 GLB 外观和 AWP M200-幻影专属模型与着色器。
-- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、31 个 Forward+ 着色器与 12 个公共着色器头文件。
+- **地图与渲染**：自由训练场（靶场）+ **165 万三角面高清蒙德城**（8 分区实心块 + 4 植被/水体带 + 7 官方风车 + 49 张官方 2K/1K VRAM 贴图 + 天空岛与提瓦特远景）、31 张 2K/512 靶场 PBR 贴图（已预导入 22 BC7 + 9 BC5）、32 个 Forward+ 着色器与 12 个公共着色器头文件。
 
 ### 近期演进
 

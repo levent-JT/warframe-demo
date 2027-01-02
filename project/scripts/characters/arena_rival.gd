@@ -3,6 +3,8 @@ extends TargetBot
 signal eliminated(victim_slot: int, killer_slot: int, death_pos: Vector3, scatter_dir: Vector3)
 
 const Runner = preload("res://scripts/characters/runner_rig.gd")
+const Zone = preload("res://scripts/world/safe_zone.gd")
+const ZONE_SOURCE := -1
 const RIVAL_WEAPONS: Array[String] = ["m4", "wsp", "latron", "ak", "barrett"]
 const HitRig = preload("res://scripts/characters/combat_hit_rig.gd")
 var _hits := HitRig.new()
@@ -19,6 +21,9 @@ var facing := 0.0
 var pitch := 0.0
 var route: Array[Vector2i] = []
 var path_time := 0.0
+var returning := false
+var hop: TerraceHop
+var hop_retry := 0.0
 var corpse_time := 0.0
 var _fade := 0.0
 var _scatter := Vector3.ZERO
@@ -29,6 +34,31 @@ var badge: Label3D
 var tag: String
 var _badge_shield: int = -1
 var _badge_hp: int = -1
+
+# The street grid connects separate terraces. Clear the higher lip before
+# crossing it horizontally, then land on the ray-tested destination.
+class TerraceHop:
+	const HALF_G := 14.0
+	var start: Vector3
+	var end: Vector3
+	var apex: float
+	var crossing: float
+	var clock: float
+	var landing: float
+
+	func _init(from: Vector3, to: Vector3, span: float) -> void:
+		start = from
+		end = to
+		var lift := maxf(1.0, span * 0.48)
+		apex = maxf(start.y, end.y) + lift
+		crossing = sqrt((lift - 0.12) / HALF_G)
+		clock = -sqrt((apex - start.y) / HALF_G)
+		landing = sqrt((apex - end.y) / HALF_G)
+
+	func point(time: float) -> Vector3:
+		var pos := start.lerp(end, smoothstep(-crossing, crossing, time))
+		pos.y = apex - HALF_G * time * time
+		return pos
 
 func deploy(number: int, title: String, font: Font, spawn: Vector3) -> void:
 	slot = number
@@ -61,6 +91,10 @@ func return_to(at: Vector3) -> void:
 	facing = atan2(at.x, at.z)
 	target = -1
 	route.clear()
+	returning = false
+	hop = null
+	hop_retry = 0.0
+	rig.air = 0.0
 	decision = 0.1*slot
 	path_time = 0.09 * slot
 	motion = Vector3.ZERO
@@ -89,6 +123,7 @@ func _set_collision_enabled(enabled: bool) -> void:
 	_hits.set_enabled(enabled)
 
 func sample_pose(dt: float) -> void:
+	rig.air = move_toward(rig.air, 1.0 if hop else 0.0, dt * 10.0)
 	rig.pose(dt, facing, pitch, motion, weapon_id, recoil)
 	rig.sync_hits(_hits)
 
@@ -107,8 +142,12 @@ func _refresh_badge() -> void:
 	else:
 		badge.text = "%s  %d|%d" % [tag, s_int, h_int]
 
-func tick_shield(dt: float) -> void:
-	if vitals.tick_regen(dt):
+func tick_vitals(dt: float, zone: Zone) -> void:
+	var changed := vitals.tick_regen(dt)
+	var before := vitals.hp
+	if zone and zone.damage(vitals, position, dt):
+		_eliminate(Vector3.ZERO, ZONE_SOURCE)
+	elif changed or vitals.hp != before:
 		_refresh_badge()
 
 func on_kill_heal() -> void:
@@ -125,14 +164,17 @@ func take_damage(amount: float, _dir: Vector3, _force: float = 5.0, _crit: bool 
 	_refresh_badge()
 	if not bool(res.killed):
 		return false
-	_scatter = (_dir + Vector3.UP * 0.32).normalized()
+	_eliminate(_dir, source)
+	return true
+
+func _eliminate(direction: Vector3, source: int) -> void:
+	_scatter = (direction + Vector3.UP * 0.32).normalized()
 	_fade = DISSOLVE
 	rig.weapon.visible = false
 	badge.visible = false
 	_set_collision_enabled(false)
 	corpse_time = 3.0
 	eliminated.emit(slot, source, global_position + Vector3.UP * 1.08, _scatter)
-	return true
 
 # The round runs one simulation clock for all combatants.
 func _process(dt: float) -> void:

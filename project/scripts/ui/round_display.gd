@@ -1,7 +1,11 @@
 extends Control
 
 const WindIndicator = preload("res://scripts/ui/wind_indicator.gd")
+const ZoneIndicator = preload("res://scripts/ui/zone_indicator.gd")
+const OnlineRoom = preload("res://scripts/network/online_room.gd")
+const HealthShield = preload("res://scripts/core/health_shield_component.gd")
 
+var room: OnlineRoom
 var session
 var player: PlayerController
 var font: Font
@@ -59,12 +63,20 @@ func _draw() -> void:
 	if is_instance_valid(player):
 		WindIndicator.draw(self, font, player, 102.0 if has_session else 18.0)
 
+	var online := is_instance_valid(room) and room.active
+	var zone: ZoneIndicator.Zone = room.zone if online else (session.zone if has_session else null)
+	var vitals: HealthShield = room.vitals if online else (session.player_vitals if has_session else null)
+	var exposed := false
+	if zone and vitals.alive and not hide_respawn_banner:
+		exposed = zone.outside(player.global_position)
+		ZoneIndicator.draw(self, font, player, zone, room.respawn_flash if online else 0.0)
+
 	# Unified Warframe-style Dual Shield (100) + Mobility-Scaled Health (25..175) Vitals Panel
-	var cur_max_hp: float = session.max_hp if has_session else (player.config.get_max_health() if player and player.config else 100.0)
-	var cur_hp: float = session.hp if has_session else cur_max_hp
-	var cur_max_sh: float = session.max_shield if has_session else ParkourConfig.BASE_SHIELD
-	var cur_sh: float = session.shield if has_session else cur_max_sh
-	var sh_delay: float = session.shield_delay if has_session else 0.0
+	var cur_max_hp: float = vitals.max_hp if vitals else (player.config.get_max_health() if player and player.config else ParkourConfig.BASE_HEALTH)
+	var cur_hp: float = vitals.hp if vitals else cur_max_hp
+	var cur_max_sh: float = vitals.max_shield if vitals else ParkourConfig.BASE_SHIELD
+	var cur_sh: float = vitals.shield if vitals else cur_max_sh
+	var sh_delay: float = vitals.shield_delay if vitals else 0.0
 	var mob: float = player.config.mobility if (is_instance_valid(player) and player.config) else ParkourConfig.DEFAULT_MOBILITY
 
 	var hp_ratio := clampf(cur_hp / maxf(1.0, cur_max_hp), 0.0, 1.0)
@@ -101,11 +113,15 @@ func _draw() -> void:
 	# Health row
 	var hp_col := mint if (has_session and session.heal_flash > 0.05) else (Color.WHITE if hp_ratio > 0.35 else pink)
 	var hp_bar_col := mint if (has_session and session.heal_flash > 0.05) else (Color("e8f2ff") if hp_ratio > 0.35 else pink)
-	_text("生命  %03d / %03d" % [ceili(cur_hp), roundi(cur_max_hp)], px + 14.0, py + 58.0, 15, hp_col, 150.0, HORIZONTAL_ALIGNMENT_LEFT)
+	if exposed:
+		hp_col = pink
+		hp_bar_col = pink
+	var hp_display := maxi(1, ceili(cur_hp - 0.000001)) if cur_hp > 0.0 else 0
+	_text("生命  %03d / %03d" % [hp_display, roundi(cur_max_hp)], px + 14.0, py + 58.0, 15, hp_col, 150.0, HORIZONTAL_ALIGNMENT_LEFT)
 	if has_session and session.heal_flash > 0.05:
 		_text("击杀回满", px + 168.0, py + 58.0, 12, mint, 110.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
-		_text("总计 %d" % [ceili(cur_hp) + ceili(cur_sh)], px + 168.0, py + 58.0, 12, Color(0.68, 0.78, 0.86), 110.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text("总计 %d" % [hp_display + ceili(cur_sh)], px + 168.0, py + 58.0, 12, Color(0.68, 0.78, 0.86), 110.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(px + 14.0, py + 65.0, pw - 28.0, 7.0), Color("3a2530"))
 	draw_rect(Rect2(px + 14.0, py + 65.0, (pw - 28.0) * hp_ratio, 7.0), hp_bar_col)
 

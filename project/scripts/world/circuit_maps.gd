@@ -23,7 +23,7 @@ const MAP_SPECS: Array[Dictionary] = [
 		"tag": "MONDSTADT",
 		"name": "蒙德城",
 		"menu_label": "01     蒙德城     /     原神高清实景大地图 (1 人 + 5 AI)",
-		"tip": "原神高清实景大地图 · 城墙蹬墙与高空子弹跳",
+		"tip": "移动安全区 · 圈外每秒扣 10 生命，无视护盾",
 		"mode": "arena",
 		"theme": "mondstadt",
 		"has_match": true,
@@ -31,6 +31,7 @@ const MAP_SPECS: Array[Dictionary] = [
 		"default_spawn": Vector3(0.0, 0.05, 104.0),
 		"layout_key": "MONDSTADT",
 		"wind_chant": true,
+		"safe_zone": true,
 		"menu_height": 56,
 		"menu_font": 16,
 	},
@@ -40,7 +41,7 @@ const NAMES := ["训练场", "蒙德城"]
 const TAGS := ["RANGE", "MONDSTADT"]
 const TIPS := [
 	"自由跑酷 · 固定靶与移动靶 · 全武器试枪",
-	"原神高清实景大地图 · 城墙蹬墙与高空子弹跳",
+	"移动安全区 · 圈外每秒扣 10 生命，无视护盾",
 ]
 const CircuitTheme = preload("res://scripts/world/circuit_theme.gd")
 const COLORS = CircuitTheme.COLORS

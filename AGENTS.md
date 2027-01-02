@@ -71,8 +71,8 @@ wargame/
    │  ├─ hsr/ · genshin/               # 崩铁（阿哈/流萤/卡芙卡/黄泉）与原神（刻晴/芙宁娜/雷电将军/胡桃）官方贴图、SDF 与参考资产
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 9 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
-   ├─ shaders/                         # 31 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
-   └─ scripts/                         # 209 个运行时 GDScript，按职责组织为 8 个一级目录
+   ├─ shaders/                         # 32 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
+   └─ scripts/                         # 212 个运行时 GDScript，按职责组织为 8 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ network/    (server, server_runner, room_protocol, online_room, prediction, remote_runner)
       ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
@@ -102,15 +102,15 @@ wargame/
       │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
       │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle, charge_beam)
-      ├─ world/      (circuit_maps, circuit_theme, wind_chant, wind_scene, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
+      ├─ world/      (circuit_maps, circuit_theme, safe_zone, wind_chant, wind_scene, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
       │               mesh_batcher, combat_vfx_pool, combat_vfx_assets)
       │  ├─ geometry/ (arena_surface_writer, arena_ramp_builder)
-      │  ├─ maps/    (mondstadt, city_solids, mondstadt_ambient)
+      │  ├─ maps/    (mondstadt, city_navigation, city_solids, mondstadt_ambient)
       │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
-      │  └─ vfx/     (wind_vortex, impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
+      │  └─ vfx/     (wind_vortex, zone_boundary, impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
       └─ ui/         (start_overlay, online_panel, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
-                      reticle_canvas, hud_telemetry_bar, round_display, wind_indicator, tuning_panel, hud_styles)
+                      reticle_canvas, hud_telemetry_bar, round_display, zone_indicator, wind_indicator, tuning_panel, hud_styles)
          ├─ settings/ (graphics_settings_page, sensitivity_settings_page, audio_settings_page, keybinds_settings_page)
          ├─ scopes/ (classic_scope, phantom_scope, delta_optics)
          └─ telemetry/ (weapon_readout, mobility_readout)
@@ -120,11 +120,13 @@ wargame/
 
 ### 3.1 运行时资源与状态归属
 
-- **直连跑酷第一阶段**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 240 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机暂时只开放跑酷，开火、换枪、近战、伤害、计分未接入。
-- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端只使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。出生点在城门内道路，按占用情况分配。
-- `network/room_protocol.gd` 协议 v2。通道 0 可靠提交版本、角色、主武器和机动档，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每个网络步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 8 字节头部加每人 64 字节，常态满员净快照出站约 2.38 Mbps。头部人数高位标识事件，预警和拉力期间每包额外附 16 字节（编号、已过步数各 u16，世界坐标三个 f32），支持中途加入和丢包恢复。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
+- **直连跑酷第一阶段**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 240 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机开放跑酷、风暴和移动毒圈。毒伤与重生由服务器结算，开火、换枪、近战、玩家间伤害和计分尚未接入。
+- `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端只使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。加入与重生都调用 `SafeZone.spawn()`，根据其他玩家的位置在圈内分散出生。
+- `network/room_protocol.gd` 协议 v3。通道 0 可靠提交版本、角色、主武器和机动档，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每个网络步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 24 字节头部加每人 64 字节。相对 v2 增加圈心坐标（3 个 f32）和接收者自己的生命、护盾（2 个 u16，每单位 1/16 点）。常态满员净快照出站约 2.43 Mbps。输入与角色记录的动作标志高四位同步 3 位重生计数和 1 位毒伤死因，重生后丢弃旧输入、预测和远端插值历史。头部人数高位标识事件，预警和拉力期间每包额外附 16 字节（编号、已过步数各 u16，世界坐标三个 f32），支持中途加入和丢包恢复。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
 - `network/online_room.gd` 管理房间。客户端 `prediction.gd` 用整数相位从 240 Hz 采样到 32 Hz（交替间隔 8 步和 7 步，每 15 步发两包），按确认序号比较历史位置，保留未确认位移，沿碰撞平滑校正，大偏差直接对齐。尚未实现完整动作状态回滚重放。`remote_runner.gd` 缓冲约 2 步快照驱动第三人称骨架、衣料与脚步，无本地控制、镜头和战斗碰撞。回归应覆盖两个独立客户端、不同角色、乱序或丢包、退出重连、同图恢复离线以及 12 个模拟连接。
-- `world/wind_chant.gd` 由离线 `OfflineRound` 或有人的服务器推进，每隔 300–600 秒在蒙德城触发，按两次预警开始的间隔计时。`world/maps/city_navigation.gd` 复用寻路网格和向下射线选择风眼。预警 2 秒，随后持续 20 秒。`ParkourMovement.move_step()` 在碰撞解算前叠加指向风眼的 15 m/s 水平速度，结算后保留个人动量。AI 同样受风，按可通行网格沿障碍移动。风眼最后一步限幅。风暴期间 HUD 读取实际位移速度，步态和脚步声只使用自身速度。
+- 蒙德城在 `CircuitMaps.MAP_SPECS` 开启 `safe_zone`。离线 `OfflineRound` 和有人的 32 Hz 权威服务器分别推进 `world/safe_zone.gd`，客户端只用快照同步。安全区半径 34 m，圈心从喷泉广场附近出发，沿 `city_navigation.gd` 的连通 A* 网格以 1.5 m/s 在八个地标间随机移动。对局暂停和结束时停表，空房销毁。出生点通过寻路网格、地面与邻域射线、站立胶囊检测，在圈内 25 m 范围优先远离存活角色。
+- 圈外按水平距离严格大于半径判定，`HealthShieldComponent.drain_health()` 按有效物理步连续扣 10 HP/s，不受翻滚、护盾和出生保护影响，保留回盾状态。离线玩家和 AI 环境死亡用 `ArenaRival.ZONE_SOURCE` 区分，不得索引计分数组或触发击杀回血。离线玩家沿用 3 秒复活选择，联机立即自动重生。客户端 `world/vfx/zone_boundary.gd` 用场景深度合成边界和外侧虚线，`ui/zone_indicator.gd` 用水平视角画方向、距离和失血警告。训练场不挂载。
+- `world/wind_chant.gd` 由离线 `OfflineRound` 或有人的服务器推进，每隔 300–600 秒在蒙德城触发，按两次预警开始的间隔计时。毒圈开启时，`storm_site()` 在预计 11 秒后圈心附近 12 m 内随机选取可落脚点，使拉力期间风眼保持在安全区内。预警 2 秒，随后持续 20 秒。`ParkourMovement.move_step()` 在碰撞解算前叠加指向风眼的 15 m/s 水平速度，结算后保留个人动量。AI 同样受风，按可通行网格沿障碍移动。风眼最后一步限幅。风暴期间 HUD 读取实际位移速度，步态和脚步声只使用自身速度。
 - `world/wind_scene.gd` 负责客户端时钟和视听表现，`world/vfx/wind_vortex.gd` 与同名着色器按事件进度生成龙卷风。`ui/wind_indicator.gd` 画方位、距离、倒计时和字幕。`core/audio/wind_cue.gd` 优先使用 `user://wind_chant.ogg`，否则使用本机中文 TTS。`wind_ambience.gd` 合成风声，Dummy 驱动下不播放。离线暂停时冻结时钟并停声，换图或离房时解除角色引用。
 
 - **双视角瞄准**：`PlayerCameraRig.third_person` 保留 `F` 选择的基础视角（默认第三人称），`Q` 保留左右肩位。右键由 `ads_transition.gd` 推进到安全眼位并收窄视野，松开反向过渡。只在起镜时采样中心深度用于视差补偿。物理 `ads_blend` 控制散射与灵敏度，`pose_ads` 和 `render_ads` 控制动画，`viewmodel_weight` 交接手臂视口，`first_person_view` 选择枪焰。弹道和智慧手枪共用 `shot_origin()`，镜头尚有偏移时复查掩体。翻滚和子弹跳立即取消开镜精度，镜头单独平滑退回。
@@ -284,7 +286,7 @@ wargame/
 - **离线资源**：`project/.godot/imported/` 随仓分发，当前 173 份导入配置均配有缓存。更换 GLB 或贴图时同步更新对应的导入资源，并以便携引擎直接启动验证。
 - **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `435 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
 - `project/import/weapon_textures.gd` 是 7 款武器 GLB 的编辑器导入脚本。按材质去重，转为无损 `PortableCompressedTexture2D` 前后比较格式、尺寸、mipmap 和全部字节，有任意差异就保留原始贴图。更新时同步提交 GLB 的 `.import` 和 `.godot/imported` 下匹配的 `.scn`、`.md5`。构建时排除编辑器脚本与未引用的 `assets/textures/background.png`。
-- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、31 个 `.gdshader` + 12 个 `.gdshaderinc`、209 个运行时 GDScript。
+- **完整素材包**：21 个角色/战甲模型（18 个官方角色烘焙 `.res` + 2 个对手战甲 `.res` + 纳西妲 FBX）、2 个蒙德城场景模型（`mondstadt_city.res` + `mondstadt_vista.res` + 5 张官方贴图）、21 个武器/手部/瞄具资产（9 GLB + 12 PBR 贴图）、9 名官方角色全套高清贴图与 Face SDF、31 张竞技场 PBR 贴图（22 BC7 + 9 BC5）、17 个 `.tres` 材质、32 个 `.gdshader` + 12 个 `.gdshaderinc`、212 个运行时 GDScript。
 
 ---
 

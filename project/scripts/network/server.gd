@@ -5,7 +5,9 @@ const Wire = preload("res://scripts/network/room_protocol.gd")
 const Solids = preload("res://scripts/world/maps/city_solids.gd")
 const Runner = preload("res://scripts/network/server_runner.gd")
 const Wind = preload("res://scripts/world/wind_chant.gd")
+const Zone = preload("res://scripts/world/safe_zone.gd")
 var wind: Wind
+var zone: Zone
 var _host := ENetConnection.new()
 var _city := Node3D.new()
 var _silent := TacticalAudio.new()
@@ -41,27 +43,20 @@ func _initialize() -> void:
 	_listening = true
 	print("WARGAME ready UDP %s:%d | %d Hz | %d players" % [address, port, Wire.RATE, Wire.CAPACITY])
 
-func _spawn() -> Vector3:
-	# Three rows on the level road inside the gate, clear of bridge parapets.
-	var best := Vector3.ZERO
-	var clearance := -1.0
-	for i in Wire.CAPACITY:
-		var point := Vector3([-1.2, 1.2, -2.7, 2.7][i%4], 0.05, 101.0+floori(i/4.0)*2.0)
-		var nearest := INF
-		for a in _actors.values():
-			nearest = minf(nearest, a.position.distance_squared_to(point))
-		if nearest >= 1.44: return point
-		if nearest > clearance:
-			best = point
-			clearance = nearest
-	return best
+func _spawn(actor: Runner) -> Vector3:
+	var occupied: Array[Vector3] = []
+	for other in _actors.values():
+		if other != actor: occupied.append(other.position)
+	return zone.spawn(_city.get_world_3d().direct_space_state, occupied)
 
 func _drop(peer: ENetPacketPeer) -> void:
 	_seen.erase(peer)
 	if _actors.has(peer):
 		var actor: Runner = _actors[peer]
 		_actors.erase(peer)
-		if _actors.is_empty(): wind = null
+		if _actors.is_empty():
+			wind = null
+			zone = null
 		print("Left ", actor.slot, " | players ", _actors.size())
 		actor.queue_free()
 
@@ -76,8 +71,10 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 		_id = _id%65535+1
 		while _actors.values().any(func(a): return a.slot == _id):
 			_id = _id%65535+1
-		actor.setup(_id, b, _spawn(), _silent)
-		if not wind: wind = Wind.new()
+		if _actors.is_empty():
+			wind = Wind.new()
+			zone = Zone.new()
+		actor.setup(_id, b, _spawn(actor), _silent)
 		actor.motor.wind = wind
 		_actors[peer] = actor
 		_seen[peer] = _tick
@@ -102,12 +99,17 @@ func _physics_process(dt: float) -> bool:
 			_drop(peer)
 			peer.peer_disconnect_now(0)
 	if _actors.is_empty(): return false
-	wind.advance(dt, _city.get_world_3d().direct_space_state)
-	for actor in _actors.values():
-		actor.simulate(dt)
-	var packet := Wire.snapshot(_tick, _actors.values(), wind)
+	zone.advance(dt)
+	wind.advance(dt, _city.get_world_3d().direct_space_state, zone)
+	var actors := _actors.values()
+	for actor: Runner in actors:
+		var fell := actor.simulate(dt)
+		if zone.damage(actor.vitals, actor.position, dt) or fell:
+			actor.respawn(_spawn(actor))
+	var packet := Wire.snapshot(_tick, actors, wind, zone)
 	for peer in _actors:
-		packet.encode_u16(4, _actors[peer].slot)
+		var target: Runner = _actors[peer]
+		Wire.set_recipient(packet, target.slot, target.vitals)
 		peer.send(1, packet, 0)
 	_host.flush()
 	return false

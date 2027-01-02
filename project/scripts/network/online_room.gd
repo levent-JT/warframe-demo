@@ -5,7 +5,11 @@ signal closed(reason: String)
 signal population(size: int)
 
 const WindScene = preload("res://scripts/world/wind_scene.gd")
+const Zone = preload("res://scripts/world/safe_zone.gd")
 var wind := WindScene.Chant.new()
+var zone := Zone.new()
+var vitals := Zone.HealthShield.new()
+var respawn_flash := 0.0
 var _weather: WindScene
 const Wire = preload("res://scripts/network/room_protocol.gd")
 const Prediction = preload("res://scripts/network/prediction.gd")
@@ -67,9 +71,9 @@ func _accept(b: PackedByteArray) -> void:
 	var id := b.decode_u16(4)
 	var tick := b.decode_u32(0)
 	if tick <= _tick or not states.has(id) or (_slot and _slot != id): return
-	if not Wire.sync_wind(b, wind): return
-	_tick = tick
 	var local: Dictionary = states[id]
+	if not Wire.sync_world(b, zone, wind, vitals, local.mobility): return
+	_tick = tick
 	states.erase(id)
 	var changed := not active or remotes.size() != states.size()
 	if not active:
@@ -83,7 +87,10 @@ func _accept(b: PackedByteArray) -> void:
 		add_child(_weather)
 		_weather.setup(_player, wind, true)
 		_prediction = Prediction.new()
-		_prediction.start(_player)
+		_prediction.start(_player, local.life)
+	elif _prediction.life != local.life:
+		_prediction.respawn(local)
+		respawn_flash = 2.0 if local.life & Wire.POISON_RESPAWN else 0.0
 	_prediction.reconcile(local)
 	for key in remotes.keys():
 		if not states.has(key):
@@ -103,6 +110,7 @@ func _accept(b: PackedByteArray) -> void:
 
 func _physics_process(dt: float) -> void:
 	if not _open: return
+	respawn_flash = maxf(0.0, respawn_flash - dt)
 	for i in 64:
 		var event := _host.service(0)
 		match event[0]:

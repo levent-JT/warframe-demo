@@ -6,9 +6,11 @@ extends RefCounted
 # online/networked match sessions share the exact same round/HUD contract).
 
 const Wind = preload("res://scripts/world/wind_chant.gd")
+const Zone = preload("res://scripts/world/safe_zone.gd")
 const Rival = preload("res://scripts/characters/arena_rival.gd")
 
 var _grid: AStarGrid2D
+var _zone: Zone
 var _nav_origin := Vector2.ZERO
 var _nav_cell_size := 1.0
 var _nav_bounds := Rect2(-32.0, -32.0, 64.0, 64.0)
@@ -18,11 +20,18 @@ var _shot_range := 68.0
 
 var _los := PhysicsRayQueryParameters3D.new()
 var _ground_q := PhysicsRayQueryParameters3D.new()
+var _hop_q := PhysicsShapeQueryParameters3D.new()
 
-func setup(nav: AStarGrid2D, arena) -> void:
+func setup(nav: AStarGrid2D, arena, zone: Zone = null) -> void:
 	_grid = nav
+	_zone = zone
 	_los.collision_mask = 1
 	_ground_q.collision_mask = 1
+	var body := CapsuleShape3D.new()
+	body.radius = 0.23
+	body.height = 1.72
+	_hop_q.collision_mask = 1
+	_hop_q.shape = body
 	if arena != null:
 		_nav_origin = arena.nav_origin
 		_nav_cell_size = arena.nav_cell_size
@@ -89,12 +98,23 @@ func step_bot(
 ) -> void:
 	bot.decision -= dt
 	bot.path_time -= dt
+	bot.hop_retry -= dt
 	bot.cooldown -= dt
 	bot.recoil = maxf(0.0, bot.recoil - dt * 4.6)
-	if bot.decision <= 0.0 or not bool(is_alive_cb.call(bot.target)):
+	if _zone:
+		# Turn early, then commit to crossing a second margin before resuming
+		# pursuit. The upper terraces use the same planar limits as the streets.
+		var margin := 14.0 if bot.returning else 6.0
+		var offset := bot.position - _zone.center
+		var returning := Vector2(offset.x, offset.z).length() > Zone.RADIUS - margin
+		if returning != bot.returning:
+			bot.returning = returning
+			bot.path_time = 0.0
+	if bot.decision <= 0.0 or (bot.target >= 0 and not bool(is_alive_cb.call(bot.target))):
 		_choose_target(bot, fighters, player, space, is_alive_cb)
 	if bot.target < 0:
-		bot.motion = _move(bot, Vector3.ZERO, dt, space, wind)
+		var stride := _navigate(bot, _zone.center) if bot.returning else Vector3.ZERO
+		bot.motion = _move(bot, stride, dt, space, wind)
 		return
 
 	var my_chest := _chest(fighters, player, bot.slot)
@@ -107,30 +127,50 @@ func step_bot(
 
 	var engage := range_m < _engage_range and _clear(space, my_chest, tgt_chest)
 	var velocity := Vector3.ZERO
-	if engage and range_m < 15.0:
+	if bot.returning:
+		# Keep tracking and firing, but use the street grid to leave the gas.
+		velocity = _navigate(bot, _zone.center)
+	elif engage and range_m < 15.0:
 		var drift := sin(2.4 * seconds + bot.slot)
 		velocity = Vector3(-aim.z, 0.0, aim.x) * drift * 4.3 + Vector3(aim.x, 0.0, aim.z) * clampf(range_m - 8.0, -3.0, 3.0)
 		bot.path_time = 0.0
 	else:
-		if bot.path_time <= 0.0:
-			bot.route = _grid.get_id_path(_cell(bot.position), _cell(fighters[bot.target].position), true)
-			if bot.route.size() > 1:
-				bot.route.pop_front()
-			bot.path_time = 0.45
-		var wp_tol := maxf(0.24, _nav_cell_size * 0.35)
-		while not bot.route.is_empty():
-			var wp := _cell_world(bot.route[0])
-			var to_cell := Vector3(wp.x - bot.position.x, 0.0, wp.z - bot.position.z)
-			if to_cell.length() > wp_tol:
-				velocity = to_cell.normalized() * 5.8
-				break
-			bot.route.pop_front()
+		var goal := fighters[bot.target].position
+		if _zone:
+			var delta := goal - _zone.center
+			delta.y = 0.0
+			goal = _zone.center + delta.limit_length(Zone.RADIUS - 10.0)
+		velocity = _navigate(bot, goal)
 
 	bot.motion = _move(bot, velocity, dt, space, wind)
 	if engage and bot.cooldown <= 0.0 and absf(angle_difference(bot.facing, atan2(-aim.x, -aim.z))) < 0.12:
 		_fire(bot, aim, range_m, my_chest, player, world, audio_bus, space, is_alive_cb, damage_player_cb)
 
+func _navigate(bot: Rival, goal: Vector3) -> Vector3:
+	if bot.hop: return Vector3.ZERO
+	if bot.path_time <= 0.0:
+		bot.route = _grid.get_id_path(_cell(bot.position), _cell(goal), true)
+		if bot.route.size() > 1:
+			bot.route.pop_front()
+		bot.path_time = 0.45
+	var wp_tol := maxf(0.24, _nav_cell_size * 0.35)
+	while not bot.route.is_empty():
+		var wp := _cell_world(bot.route[0])
+		var to_cell := Vector3(wp.x - bot.position.x, 0.0, wp.z - bot.position.z)
+		if to_cell.length() > wp_tol:
+			return to_cell.normalized() * 5.8
+		bot.route.pop_front()
+	return Vector3.ZERO
+
 func _move(bot: Rival, stride: Vector3, dt: float, space: PhysicsDirectSpaceState3D, wind: Wind) -> Vector3:
+	if bot.hop:
+		var before := bot.position
+		bot.hop.clock = minf(bot.hop.clock + dt, bot.hop.landing)
+		bot.position = bot.hop.point(bot.hop.clock)
+		if bot.hop.clock >= bot.hop.landing:
+			bot.hop = null
+			bot.path_time = 0.0
+		return (bot.position-before)/dt
 	# The wind moves the bot, but only its own stride drives legs and footsteps.
 	var velocity := stride
 	var pulled := wind != null and wind.pulling
@@ -140,9 +180,12 @@ func _move(bot: Rival, stride: Vector3, dt: float, space: PhysicsDirectSpaceStat
 	var next := bot.position + velocity * dt
 	# The old tile clamp could trap a bot behind a corner for the entire
 	# event. Slide along the open axis but never enter a non-walkable cell.
-	if _try_step(bot, next, space):
-		return stride
-	if pulled:
+	var walked := _try_step(bot, next, space)
+	if bot.returning and _has_elevation and not pulled and bot.hop_retry <= 0.0:
+		bot.hop_retry = 0.2
+		if _try_hop(bot, space, walked): return Vector3.ZERO
+	if walked: return stride
+	if pulled or bot.returning:
 		var first := Vector3(velocity.x,0,0) if absf(velocity.x) > absf(velocity.z) else Vector3(0,0,velocity.z)
 		for axis: Vector3 in [first, velocity-first]:
 			if axis.length_squared() <= 1e-4: continue
@@ -150,6 +193,60 @@ func _move(bot: Rival, stride: Vector3, dt: float, space: PhysicsDirectSpaceStat
 			if _try_step(bot, next, space):
 				return stride.project(axis)
 	return Vector3.ZERO
+
+# A reachable tile can be on the other side of a stair rail or a high
+# terrace. Check a short section of the existing A* route, then sweep the
+# rival's body over the same arc used during the animation.
+func _try_hop(bot: Rival, space: PhysicsDirectSpaceState3D, anticipate: bool) -> bool:
+	var start := bot.position
+	var options := bot.route.slice(0, 3)
+	# Some routes run below a stone arch. Try either side of the blocked
+	# landing before waiting against the same wall again.
+	if not anticipate and not options.is_empty():
+		var forward: Vector2i = options[0] - _cell(start)
+		var side := Vector2i(forward.y, -forward.x).sign()
+		for n in [1,-1,2,-2]:
+			var candidate: Vector2i = options[0] + side*n
+			if _grid.is_in_boundsv(candidate) and not _grid.is_point_solid(candidate):
+				options.append(candidate)
+	for target: Vector2i in options:
+		var tile := _cell_world(target)
+		var span := Vector2(tile.x-start.x, tile.z-start.z).length()
+		if span < 1.2 or span > 6.5: continue
+		# The retaining wall below the statue plaza rises nearly nine metres.
+		_ground_q.from = Vector3(tile.x, start.y + 10.5, tile.z)
+		_ground_q.to = Vector3(tile.x, start.y - 11.5, tile.z)
+		var hit := space.intersect_ray(_ground_q)
+		if hit.is_empty() or hit.normal.y < 0.75: continue
+		if anticipate and absf(hit.position.y-start.y) <= 1.65: continue
+		# A lateral hop under a low arch needs a flatter apex.
+		var hop := Rival.TerraceHop.new(start, hit.position, span if target in bot.route else 2.0)
+		var clear := true
+		var at := start
+		for j in range(1, 9):
+			var next := hop.point(lerpf(hop.clock, hop.landing, j/8.0))
+			_hop_q.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.96)
+			_hop_q.motion = next - at
+			if space.cast_motion(_hop_q)[0] < 1.0:
+				clear = false
+				break
+			at = next
+		if clear:
+			bot.hop = hop
+			return true
+	# A low ceiling can block the entire arc. Walk to a neighbouring cell
+	# and recalculate from there rather than repeatedly jumping into it.
+	if not anticipate and not bot.route.is_empty():
+		var cell := _cell(start)
+		var step := bot.route[0] - cell
+		var side := Vector2i(step.y, -step.x).sign()
+		for signum in [1, -1]:
+			var detour: Vector2i = cell + side * signum
+			if detour != cell and _grid.is_in_boundsv(detour) and not _grid.is_point_solid(detour):
+				bot.route.assign([detour])
+				bot.path_time = 0.35
+				break
+	return false
 
 func _try_step(bot: Rival, next: Vector3, space: PhysicsDirectSpaceState3D) -> bool:
 	if not _nav_bounds.has_point(Vector2(next.x, next.z)) or _grid.is_point_solid(_cell(next)):

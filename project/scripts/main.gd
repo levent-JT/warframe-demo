@@ -9,6 +9,8 @@ const GunViewport = preload("res://scripts/weapons/viewmodel_viewport.gd")
 const ShowcaseCam = preload("res://scripts/presentation/showcase_camera_controller.gd")
 const Round = preload("res://scripts/world/offline_round.gd")
 const Maps = preload("res://scripts/world/circuit_maps.gd")
+const ZoneBoundary = preload("res://scripts/world/vfx/zone_boundary.gd")
+var _boundary: ZoneBoundary
 
 var config: ParkourConfig
 var keybinds: KeybindManager
@@ -133,10 +135,16 @@ func load_arena(id: int, online := false) -> void:
 		audio.stop_world()
 	if world:
 		world.free()
+	_boundary = null
 	session = null
 	world = WorldBuilder.new()
 	add_child(world)
 	world.build_all(sys_font, id)
+	if Maps.get_spec(id).get("safe_zone", false) and DisplayServer.get_name() != "headless":
+		_boundary = ZoneBoundary.new()
+		world.add_child(_boundary)
+		_boundary.configure(Round.Zone.RADIUS)
+		_boundary.hide()
 	_feedback.bind_world(world)
 	Quality.apply_world(quality, world)
 	_showcase.sync_arena_sun(world)
@@ -152,9 +160,11 @@ func load_arena(id: int, online := false) -> void:
 	player.camera.far = 1400.0 if large_map else 360.0
 	var default_sp: Vector3 = Maps.get_spec(id).get("default_spawn", Vector3(0, 0.08, 16)) as Vector3
 	player.spawn_pos = world.arena.spawns[0] if (Maps.is_arena(id) and world.arena and not world.arena.spawns.is_empty()) else default_sp
+	if session and session.zone:
+		player.spawn_pos = session.initial_spawn
 	player.reset_position()
 	if Maps.is_arena(id) and world.arena:
-		player.yaw = world.arena.spawn_yaw
+		player.yaw = session.zone.facing_from(player.position) if session and session.zone else world.arena.spawn_yaw
 	player.pitch = -0.11
 	player.snap_camera()
 	if hud:
@@ -264,9 +274,10 @@ func _deploy_online(spawn: Vector3) -> void:
 		hud.configure_menu(city, quality, null)
 	audio.stop_world()
 	_apply_loadout(loadouts.active_index, true)
+	hud.round_display.room = room
 	player.spawn_pos = spawn
 	player.reset_position()
-	player.yaw = 0.0
+	player.yaw = room.zone.facing_from(spawn)
 	player.pitch = -0.11
 	player.snap_camera()
 	_enter_play_mode()
@@ -275,6 +286,7 @@ func _leave_room(reason: String) -> void:
 	var deployed := _is_playing
 	room.queue_free()
 	room = null
+	hud.round_display.room = null
 	hud.room_size = 0
 	if deployed:
 		audio.stop_world()
@@ -346,6 +358,8 @@ func _enter_play_mode() -> void:
 
 func _enter_menu_mode(open_tuning: bool) -> void:
 	_is_playing = false
+	if _boundary:
+		_boundary.hide()
 	hud.set_respawn_overlay(false)
 	hud.show_inspection(_first_deployment)
 	world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -413,6 +427,11 @@ func _process(dt: float) -> void:
 		player, get_viewport().get_visible_rect().size.y, world
 	)
 	var dead_now := session != null and (session.respawn > 0.0 or session.awaiting_respawn_confirm)
+	if _boundary and _is_playing:
+		var zone: Round.Zone = session.zone if session else (room.zone if room and room.active else null)
+		_boundary.visible = zone != null and not dead_now
+		if _boundary.visible:
+			_boundary.present(zone.center, player.global_position, dt)
 	vm_layer.present(player, dead_now or player.avatar.preview or _capture.hide_weapon)
 	if session:
 		player.avatar.visible = player.avatar.visible and not dead_now

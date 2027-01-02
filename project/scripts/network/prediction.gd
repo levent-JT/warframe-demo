@@ -13,11 +13,33 @@ var _ack := 0
 var _remaining := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _stalled := 0
+var life := 0
 
-func start(player: PlayerController) -> void:
+func start(player: PlayerController, spawn_id := 0) -> void:
 	_player = player
+	life = spawn_id
 	_history.resize(Wire.HISTORY)
 	player.input_buf.movement_edge.connect(record)
+
+func respawn(s: Dictionary) -> void:
+	# Keep the command sequence monotonic, but don't replay any displacement
+	# or pending presses from the previous life, even if a snapshot was lost.
+	life = s.life
+	_history.fill(0)
+	_edges = 0
+	_shift = 0
+	_positions.clear()
+	_offset = Vector3.ZERO
+	_remaining = Vector3.ZERO
+	_stalled = 0
+	var yaw := _player.yaw
+	var pitch := _player.pitch
+	_player.spawn_pos = s.pos
+	_player.reset_position()
+	_player.yaw = yaw
+	_player.pitch = pitch
+	_player.velocity = s.vel
+	_player.snap_camera()
 
 func stop() -> void:
 	_player.input_buf.movement_edge.disconnect(record)
@@ -49,7 +71,7 @@ func sample() -> PackedByteArray:
 	_shift = 0
 	_positions[_frame.tick] = _player.position - _offset
 	_positions.erase(_frame.tick-96)
-	return Wire.encode(_frame, _history)
+	return Wire.encode(_frame, _history, life)
 
 func reconcile(s: Dictionary) -> void:
 	if s.ack <= _ack or not _positions.has(s.ack): return

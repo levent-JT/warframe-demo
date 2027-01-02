@@ -5,6 +5,7 @@ const Chant = preload("res://scripts/world/wind_chant.gd")
 const Vortex = preload("res://scripts/world/vfx/wind_vortex.gd")
 const Cue = preload("res://scripts/core/audio/wind_cue.gd")
 var wind: Chant
+var zone: Chant.Zone
 var running := true:
 	set(value):
 		running = value
@@ -36,7 +37,7 @@ func _physics_process(dt: float) -> void:
 	if _remote:
 		if wind.active: wind.advance_effect(dt)
 	else:
-		wind.advance(dt, get_world_3d().direct_space_state)
+		wind.advance(dt, get_world_3d().direct_space_state, zone)
 
 func _process(_dt: float) -> void:
 	if not running: return

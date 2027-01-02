@@ -55,6 +55,19 @@ func apply_damage(amount: float, damage_mult: float = 1.0) -> Dictionary:
 	return {"dealt": dealt, "shield_broken": shield_broken, "killed": killed}
 
 
+# Continuous environmental damage bypasses both roll protection and shields.
+# Preserve regen timing, and signal the lethal step exactly once.
+func drain_health(amount: float) -> bool:
+	if not alive or amount <= 0.0:
+		return false
+	hp -= amount
+	if hp > 0.000001:
+		return false
+	hp = 0.0
+	alive = false
+	return true
+
+
 func tick_regen(dt: float) -> bool:
 	if not alive or hp <= 0.0:
 		return false

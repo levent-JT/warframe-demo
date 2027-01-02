@@ -26,6 +26,11 @@ func configure(state: Dictionary, local: PlayerController) -> void:
 	set_physics_process(false)
 
 func push(tick: int, state: Dictionary) -> void:
+	if not _samples.is_empty() and _samples.back().life != state.life:
+		# Never interpolate a new spawn through buildings, even at short range.
+		_samples.clear()
+		_launch = -1
+		avatar.reset_motion()
 	state.tick = tick
 	_samples.append(state)
 	if _samples.size() > 10:
