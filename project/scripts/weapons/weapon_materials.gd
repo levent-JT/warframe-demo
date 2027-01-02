@@ -45,10 +45,13 @@ func create_holo_mat(spec: Dictionary) -> ShaderMaterial:
 	return holo_mat
 
 static func apply_optic_1x(holo_mat: ShaderMaterial, optic_id: String) -> void:
-	var idx := WeaponSpecs.optic_1x_index(optic_id)
-	holo_mat.set_shader_parameter("reticle_style", idx)
-	var col := Color(0.18, 0.98, 0.44, 1.0) if optic_id == "osight" else Color(0.98, 0.16, 0.26, 1.0)
-	holo_mat.set_shader_parameter("reticle_color", col)
+	var item := WeaponSpecs.Skins.Optics.get_optic("1x", optic_id)
+	holo_mat.set_shader_parameter("reticle_style", WeaponSpecs.Skins.Optics.SHAPES.find(item.shape))
+	holo_mat.set_shader_parameter("reticle_color", item.color)
+	holo_mat.set_shader_parameter("mark_scale", item.size)
+	holo_mat.set_shader_parameter("mark_texture", item.texture)
+	holo_mat.set_shader_parameter("ring_thickness", 0.00024 * item.thickness)
+	holo_mat.set_shader_parameter("dot_radius", 0.00042 * item.thickness)
 
 
 func create_peq_led_mat(col: Color) -> StandardMaterial3D:

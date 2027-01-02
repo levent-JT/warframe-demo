@@ -1,8 +1,7 @@
 extends "res://scripts/weapons/weapon_mesh_builder.gd"
 
 # Hard-surface weapon foundry (3rd-person + procedural 1st-person).
-# Data-driven via WeaponSkinRegistry: supports L1 palette skins, L2 custom shaders,
-# and L3 custom procedural geometry scripts or external GLB models with zero hardcoding.
+# Complete model packages share the same gameplay weapon definitions.
 
 const Handling = preload("res://scripts/weapons/weapon_handling.gd")
 const OpticMount = preload("res://scripts/weapons/geometry/optic_mount.gd")
@@ -30,7 +29,10 @@ static func _skin_scene(path: String) -> PackedScene:
 	if scene:
 		_skin_scenes.erase(path)
 	else:
-		scene = load(path) as PackedScene
+		if SkinRegistry.Files.internal(path):
+			scene = load(path) as PackedScene
+		else:
+			scene = preload("res://scripts/core/cosmetic_glb.gd").weapon_scene(path)
 		if not scene:
 			return null
 		if _skin_scenes.size() >= SKIN_CACHE_SIZE:
@@ -64,7 +66,7 @@ static func uses_native_glb(weapon_id: String, skin_id: String = "") -> bool:
 static func instantiate_glb_skin(weapon_id: String, skin_id: String = "", viewmodel := false) -> Node3D:
 	var desc := WeaponSpecs.get_skin_descriptor(weapon_id, skin_id)
 	var glb_path := String(desc.get("glb", ""))
-	if glb_path == "" or not ResourceLoader.exists(glb_path):
+	if glb_path == "":
 		return null
 	var scene := _skin_scene(glb_path)
 	if scene == null:
@@ -124,14 +126,6 @@ static func _standard_finish(gun_id: String, desc: Dictionary) -> ShaderMaterial
 		mat.set_shader_parameter("use_atlas",true)
 		for parameter: String in spec.atlas:
 			mat.set_shader_parameter(parameter,spec.atlas[parameter])
-		var palette: Dictionary = desc.get("palette",{})
-		for slot: String in ["primary","secondary"]:
-			if palette.has(slot):
-				var value: Variant = palette[slot]
-				if value is Dictionary:
-					value = value.get("color","")
-				mat.set_shader_parameter("tint_"+slot,true)
-				mat.set_shader_parameter(slot,SkinRegistry.parse_color(value))
 	return mat
 
 static func material_for_skin(gun_id: String, skin_id: String = "", enemy := false) -> ShaderMaterial:
@@ -150,21 +144,10 @@ static func material_for_skin(gun_id: String, skin_id: String = "", enemy := fal
 		if sh != null:
 			mat = ShaderMaterial.new()
 			mat.shader = sh
-			SkinRegistry.apply_shader_params(mat, desc)
+			for uniform in desc.shader_params:
+				mat.set_shader_parameter(uniform, desc.shader_params[uniform])
 	if mat == null:
 		mat = _standard_finish(gun_id,desc)
-		var lc_raw := String(desc.get("light_color", ""))
-		if lc_raw == "":
-			var pal: Dictionary = desc.get("palette", {})
-			if pal.has("glow"):
-				var glow_v: Variant = pal["glow"]
-				lc_raw = String(glow_v.get("color", "")) if glow_v is Dictionary else String(glow_v)
-		if lc_raw != "":
-			mat.set_shader_parameter("light_color", SkinRegistry.parse_color(lc_raw, Color("83d7cc")))
-		var en_raw := String(desc.get("enamel", ""))
-		if en_raw != "":
-			var ec := SkinRegistry.parse_color(en_raw, Color.WHITE)
-			mat.set_shader_parameter("enamel", Vector3(ec.r, ec.g, ec.b))
 	mat_cache[ckey] = mat
 	return mat
 
@@ -181,12 +164,12 @@ static func optic_fittings() -> ArrayMesh:
 		cache["|optic"] = builder.commit_mesh()
 	return cache["|optic"]
 
-static func _commit_parts(builder: RefCounted, mesh: ArrayMesh, palette: Dictionary) -> void:
+static func _commit_parts(builder: RefCounted, mesh: ArrayMesh) -> void:
 	if builder.actions.is_empty():
 		return
 	var parts := {}
 	for id in builder.actions:
-		parts[id] = SkinRegistry.remap_vertex_colors(builder.actions[id].commit_mesh(), palette)
+		parts[id] = builder.actions[id].commit_mesh()
 	mesh.set_meta(&"moving_parts", parts)
 
 static func fittings(spec: Dictionary, gun_id: String, skin_id: String) -> ArrayMesh:
@@ -196,9 +179,8 @@ static func fittings(spec: Dictionary, gun_id: String, skin_id: String) -> Array
 		builder.split_actions = true
 		builder.generate()
 		var mesh: ArrayMesh = builder.commit_mesh()
-		var desc := WeaponSpecs.get_skin_descriptor(gun_id,skin_id)
-		cache[key] = SkinRegistry.remap_vertex_colors(mesh,desc.get("palette",{}))
-		_commit_parts(builder, cache[key], desc.get("palette", {}))
+		cache[key] = mesh
+		_commit_parts(builder, mesh)
 	return cache[key]
 
 func build(part: String, distant := false, variant := "", viewmodel := false) -> ArrayMesh:
@@ -245,10 +227,13 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 			float(desc.get("glb_scale", 1.0)),
 			desc.get("glb_rot_deg", Vector3.ZERO) as Vector3
 		)
-		mesh = commit_mesh()
+		if not v.is_empty():
+			mesh = commit_mesh(_uv, _tangents)
+		_uv.clear()
+		_tangents.clear()
 	if mesh == null and draw_bow:
 		# Apply the skin before building the string's blend shape.
-		mesh = BowGeometry.draw_mesh(desc.get("palette", {}), viewmodel, distant)
+		mesh = BowGeometry.draw_mesh(viewmodel, distant)
 		cache[key] = mesh
 		return mesh
 	if mesh == null:
@@ -256,7 +241,7 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 			_import_parts(spec.glb_path, spec.glb_offset, spec.glb_scale, false, spec.has("atlas"))
 			append_accessories(spec)
 			if spec.has("fittings"):
-				# Append unpainted fittings before the shared world palette pass.
+				# Keep fittings separate from the UV-mapped body.
 				var builder = spec.fittings.new()
 				builder.generate()
 				append_geometry(builder)
@@ -281,11 +266,8 @@ func build(part: String, distant := false, variant := "", viewmodel := false) ->
 			else:
 				geometry.generate(resolved_part)
 			mesh = geometry.commit_mesh()
-	var palette: Dictionary = desc.get("palette", {})
-	if mesh != null and not palette.is_empty():
-		mesh = SkinRegistry.remap_vertex_colors(mesh, palette)
 	if geometry and viewmodel:
-		_commit_parts(geometry, mesh, palette)
+		_commit_parts(geometry, mesh)
 	cache[key] = mesh
 	return mesh
 
@@ -316,7 +298,7 @@ func _import_parts_xform(path: String, at: Vector3, scale: float, rot_deg: Vecto
 		return
 	var rot_rad := Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))
 	var frame := Transform3D(Basis.from_euler(rot_rad).scaled(Vector3.ONE * scale), at)
-	_collect(scene, frame, true)
+	_collect(scene, frame, true, true)
 	scene.free()
 
 func _collect(node: Node3D, parent: Transform3D, riser: bool, atlas := false) -> void:
@@ -341,12 +323,11 @@ func _collect(node: Node3D, parent: Transform3D, riser: bool, atlas := false) ->
 				"gun_accent_cyan": color = CYAN_TRIM
 				"tritium_glow", "peq_led": color = GLOW
 			var arr := mesh.surface_get_arrays(i)
-			if atlas:
-				_uv.append_array(arr[Mesh.ARRAY_TEX_UV])
-				_tangents.append_array(arr[Mesh.ARRAY_TANGENT])
 			var base := v.size()
 			var points: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			if atlas:
+				_append_mapping(arr, points.size(), frame.basis)
 			for k in points.size():
 				v.append(frame * points[k])
 				n.append((frame.basis * normals[k]).normalized())
@@ -360,3 +341,23 @@ func _collect(node: Node3D, parent: Transform3D, riser: bool, atlas := false) ->
 	for child in node.get_children():
 		if child is Node3D:
 			_collect(child, frame, riser, atlas)
+
+# Preserve the authored UVs even when a custom shader flattens a GLB.
+# Different surfaces may have different optional attributes.
+func _append_mapping(arr: Array, count: int, basis: Basis) -> void:
+	var coordinates: Variant = arr[Mesh.ARRAY_TEX_UV]
+	if coordinates == null: _uv.resize(_uv.size()+count)
+	else: _uv.append_array(coordinates)
+	var tangents: Variant = arr[Mesh.ARRAY_TANGENT]
+	for i in count:
+		var t := Vector3.RIGHT
+		var handedness := 1.0
+		if tangents != null:
+			var k := 4*i
+			t = Vector3(tangents[k], tangents[k+1], tangents[k+2])
+			handedness = tangents[k+3]
+		t = (basis*t).normalized()
+		_tangents.append(t.x)
+		_tangents.append(t.y)
+		_tangents.append(t.z)
+		_tangents.append(handedness)

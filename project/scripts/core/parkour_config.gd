@@ -144,6 +144,7 @@ var hard_landing_velocity: float:
 var hard_landing_duration: float = 0.42
 
 var hero := "keqing"
+var character_id := "default" # The active loadout owns persistence.
 const GRAPHICS_SCHEMA := 2
 const WeaponSkins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 var lance_skin := WeaponSkins.DEFAULT_LANCE

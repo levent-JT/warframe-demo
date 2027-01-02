@@ -4,14 +4,5 @@
 	"name": "流电 · 夜棘",
 	"author": "WARGAME",
 	"description": "紫晶护手、鳞甲鞭节和带棘刃尖。",
-	"sort_order": 10,
-	"mesh_script": "geometry.gd",
-	"shader": "res://shaders/melee_enamel.gdshader",
-	"shader_params": {
-		"light_color": "#ba56ff"
-	},
-	"fx": {
-		"slash_color": "#bf7dff",
-		"heavy_color": "#f5bfff"
-	}
+	"sort_order": 10
 }

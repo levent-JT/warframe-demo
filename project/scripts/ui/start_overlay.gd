@@ -10,7 +10,7 @@ signal launch(id: int)
 signal join_room(address: String, port: int)
 signal cancel_join()
 var online_panel := preload("res://scripts/ui/online_panel.gd").new()
-signal loadout_preview(hero_id: String, gun_id: String, gun_skin: String, optic_1x: String)
+signal loadout_preview(slot: Dictionary, secondary: bool)
 signal loadout_saved(slot_idx: int, slot_data: Dictionary)
 signal loadout_equipped(slot_idx: int, slot_data: Dictionary)
 signal preview_turn(radians: float)
@@ -138,10 +138,10 @@ func _build_loadout_page(parent: VBoxContainer) -> void:
 	parent.add_child(_loadout_panel)
 	_loadout_panel.setup(_loadouts)
 	_loadout_panel.back_requested.connect(func(): show_page("home"))
-	_loadout_panel.preview_changed.connect(func(hid: String, gid: String, skin_id: String, optic_id: String):
-		highlight_hero(hid)
-		_show_preview_weapon(gid)
-		loadout_preview.emit(hid, gid, skin_id, optic_id)
+	_loadout_panel.preview_changed.connect(func(slot: Dictionary, secondary: bool):
+		highlight_hero(slot.hero, slot.character_id)
+		_show_preview_weapon(slot.secondary if secondary else slot.primary, slot.secondary_skin if secondary else slot.primary_skin)
+		loadout_preview.emit(slot, secondary)
 	)
 	_loadout_panel.loadout_saved.connect(func(slot_idx: int, data: Dictionary):
 		refresh_loadout_summary()
@@ -263,23 +263,22 @@ func _preview_active_loadout() -> void:
 		return
 	var slot := _loadouts.get_active()
 	var gid := String(slot.secondary) if _previewing_secondary else String(slot.primary)
-	var sk := String(slot.secondary_skin) if _previewing_secondary else String(slot.primary_skin)
-	highlight_hero(String(slot.hero))
-	_show_preview_weapon(gid)
-	loadout_preview.emit(String(slot.hero), gid, sk, String(slot.optic_1x))
+	highlight_hero(slot.hero, slot.character_id)
+	_show_preview_weapon(gid, slot.secondary_skin if _previewing_secondary else slot.primary_skin)
+	loadout_preview.emit(slot, _previewing_secondary)
 
-func _show_preview_weapon(gid: String) -> void:
+func _show_preview_weapon(gid: String, skin_id := "") -> void:
 	if WeaponSpecs.is_melee(gid):
 		var mid := WeaponSpecs.resolve_melee_id(gid)
 		var ms := WeaponSpecs.get_melee_stats(mid)
-		_weapon_label.text = "副武器(近战) · %s / %.2fm" % [WeaponSpecs.get_melee_title(mid), float(ms.reach)]
+		_weapon_label.text = "副武器(近战) · %s / %.2fm" % [WeaponSpecs.get_melee_title(mid, skin_id), float(ms.reach)]
 		HudStyles.style_menu_button(_btn_prev_pri, false)
 		HudStyles.style_menu_button(_btn_prev_sec, true)
 		return
 	var info: Dictionary = WeaponSpecs.STATS.get(gid, WeaponSpecs.Standard.M4)
 	var is_sec := WeaponSpecs.is_secondary(gid)
 	var tag := "副武器" if is_sec else "主武器"
-	_weapon_label.text = "%s  ·  %s  /  %d 发" % [tag, WeaponSpecs.get_gun_title(gid), int(info.mag)]
+	_weapon_label.text = "%s  ·  %s  /  %d 发" % [tag, WeaponSpecs.get_gun_title(gid, skin_id), int(info.mag)]
 	HudStyles.style_menu_button(_btn_prev_pri, not is_sec)
 	HudStyles.style_menu_button(_btn_prev_sec, is_sec)
 
@@ -288,7 +287,7 @@ func refresh_loadout_summary() -> void:
 		return
 	var slot := _loadouts.get_active()
 	var idx := _loadouts.active_index
-	var hero_name := String(Roster.NAMES.get(slot.hero, slot.hero))
+	var hero_name := LoadoutManager.character_name(slot)
 	var hp := LoadoutManager.health_for_mobility(float(slot.mobility))
 	var pri_name := String(WeaponSpecs.STATS[slot.primary].title).get_slice(" ", 0)
 	var sec_id := String(slot.secondary)
@@ -337,12 +336,19 @@ func refresh(id: int, round_state) -> void:
 	_offline_panel.refresh_state(id, started, won)
 	refresh_loadout_summary()
 
-func highlight_hero(id: String) -> void:
+func highlight_hero(id: String, character_id := "default") -> void:
 	var heroes := Roster.NAMES.keys()
+	var ids := preload("res://scripts/characters/character_skins.gd").all_custom()
+	var idx := heroes.find(id)
 	_title.text = Roster.display_title(id)
-	var idx: int = heroes.find(id)
-	_number.text = "NO.  %02d     /     %02d" % [maxi(1, idx + 1), heroes.size()]
-	_number.add_theme_color_override("font_color", Roster.ACCENT.get(id, HudStyles.MENU_ICE))
+	if character_id != "default":
+		for i in ids.size():
+			if ids[i].id == character_id and ids[i].rig == id:
+				idx = heroes.size() + i
+				_title.text = ids[i].name
+				break
+	_number.text = "NO.  %02d     /     %02d" % [maxi(1, idx + 1), heroes.size()+ids.size()]
+	_number.add_theme_color_override("font_color", Roster.ACCENT.get(id, HudStyles.MENU_ICE) if character_id == "default" else HudStyles.MENU_ICE)
 
 func refresh_keybinds(kb: KeybindManager) -> void:
 	_keys.text = "%s+%s 子弹跳 · %s 翻滚 · %s 近战 · %s 视角 · %s 换肩" % [

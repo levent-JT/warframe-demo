@@ -1,0 +1,12 @@
+{
+	"id": "aurora",
+	"kind": "1x",
+	"name": "极昼 · 菱环",
+	"author": "WARGAME",
+	"shape": "diamond",
+	"color": "#0AEBC4",
+	"size": 1.15,
+	"thickness": 1.15,
+	"frame": "twin",
+	"frame_color": "#338B88"
+}

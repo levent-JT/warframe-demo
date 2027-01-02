@@ -4,9 +4,13 @@ signal hero_changed(id: String)
 
 const HitRig = preload("res://scripts/characters/combat_hit_rig.gd")
 const Wardrobe = preload("res://scripts/characters/playable_avatar.gd")
+const CharacterSkins = preload("res://scripts/characters/character_skins.gd")
 var costume: Wardrobe
 var detail := true
 var hero := "runner"
+var character_id := "default"
+var weapon_skin_override := ""
+var optic_override := ""
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
 const WeaponDisplay = preload("res://scripts/characters/rig/runner_weapon_display.gd")
@@ -134,11 +138,15 @@ func setup(is_enemy := false) -> void:
 		_rim = Showcase.fill(self,Vector3(1.35,2.17,-1.2),Color("b7dcff"))
 		_weapon_display.warm_meshes()
 
-func choose(id: String) -> void:
-	if enemy or id==hero or id not in Wardrobe.IDS: return
-	hero = id
-	_stride.select_body(id)
-	hero_changed.emit(id)
+func choose(id: String, selected_id: String = "default") -> void:
+	if enemy or id not in Wardrobe.IDS: return
+	var next_id := CharacterSkins.validate(id, selected_id)
+	if id == hero and next_id == character_id: return
+	character_id = next_id
+	if id != hero:
+		hero = id
+		_stride.select_body(id)
+		hero_changed.emit(id)
 	var coating := 3 if hero=="aha" else 0
 	_gun_material.set_shader_parameter("livery",coating)
 	if costume:
@@ -147,11 +155,11 @@ func choose(id: String) -> void:
 	suit.visible = false
 	costume = Wardrobe.new()
 	add_child(costume)
-	costume.build(id,detail)
+	costume.build(id,detail,character_id)
 	weapon.basis = weapon.basis.orthonormalized()
 
 func _apply_weapon_mesh() -> void:
-	_weapon_display.apply(grip, _distant, enemy, weapon, _gun_material, _flash_mat)
+	_weapon_display.apply(grip, _distant, enemy, weapon, _gun_material, _flash_mat, weapon_skin_override, optic_override)
 
 func refresh_weapon_skin() -> void:
 	if grip != "" and (WeaponSpecs.STATS.has(grip) or WeaponSpecs.is_melee(grip)):

@@ -77,11 +77,14 @@ static var lance_skin: String = Skins.DEFAULT_LANCE:
 		lance_skin = v
 		weapon_skins["awp"] = v
 static var optic_1x: String = Skins.DEFAULT_OPTIC_1X
+static var optic_scope: String = Skins.Optics.AUTO
 
 const LANCE_SKINS = Skins.LANCE_SKINS
 const LANCE_SKIN_NAMES = Skins.LANCE_SKIN_NAMES
-const OPTICS_1X = Skins.OPTICS_1X
-const OPTIC_1X_NAMES = Skins.OPTIC_1X_NAMES
+static var OPTICS_1X: Array[String]:
+	get: return Skins.OPTICS_1X
+static var OPTIC_1X_NAMES: Dictionary:
+	get: return Skins.OPTIC_1X_NAMES
 
 const STATS := {
 	"awp": Special.AWP,
@@ -168,8 +171,12 @@ static func is_secondary(id: String) -> bool:
 	return String(STATS.get(id, {}).get("slot_type", "primary")) == "secondary"
 
 static func scope_style(id: String) -> String:
+	if not is_scoped(id):
+		return "classic"
+	if optic_scope != Skins.Optics.AUTO and Skins.Optics.has_id("scope", optic_scope):
+		return optic_scope
 	var skin_scope := String(get_skin_descriptor(id).get("scope_style", ""))
-	if skin_scope != "":
+	if skin_scope != "" and skin_scope != Skins.Optics.AUTO and Skins.Optics.has_id("scope", skin_scope):
 		return skin_scope
 	return String(STATS.get(id, {}).get("scope_style", "classic"))
 
@@ -267,9 +274,9 @@ static func resolve_melee_id(id: String) -> String:
 static func get_melee_stats(id: String = DEFAULT_MELEE) -> Dictionary:
 	return MeleeDefs.get_stats(id)
 
-static func get_melee_title(id: String = DEFAULT_MELEE) -> String:
+static func get_melee_title(id: String = DEFAULT_MELEE, skin_id := "") -> String:
 	if MELEE_STATS.has(id):
-		var title_override := String(get_skin_descriptor(id).get("title_override", ""))
+		var title_override := String(get_skin_descriptor(id, skin_id).get("title_override", ""))
 		if title_override != "":
 			return title_override
 	return String(get_melee_stats(id).get("title", "长匕首"))
@@ -280,8 +287,8 @@ static func get_melee_short_name(id: String = DEFAULT_MELEE) -> String:
 static func get_melee_tip_offset(id: String = DEFAULT_MELEE) -> Vector3:
 	return get_melee_stats(id).get("tip_offset", Vector3(0.0, -0.018, -0.560)) as Vector3
 
-static func get_gun_title(gun_id: String) -> String:
-	var title_override := String(get_skin_descriptor(gun_id).get("title_override", ""))
+static func get_gun_title(gun_id: String, skin_id := "") -> String:
+	var title_override := String(get_skin_descriptor(gun_id, skin_id).get("title_override", ""))
 	if title_override != "":
 		return title_override
 	return String(STATS.get(gun_id, Standard.M4).title)

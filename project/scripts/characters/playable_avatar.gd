@@ -7,6 +7,7 @@ const GripFit = preload("res://scripts/characters/rig/avatar_grip_fit.gd")
 const Plan = preload("res://scripts/characters/body_plan.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
 const Materials = preload("res://scripts/characters/avatar_material_library.gd")
+const Skins = preload("res://scripts/characters/character_skins.gd")
 const ShaderDriver = preload("res://scripts/characters/avatar_shader_driver.gd")
 const IDS := Roster.NAMES
 var profile: Layout
@@ -23,6 +24,7 @@ var _acting: Array[ShaderMaterial] = []
 var listen := 0.0
 var focus_target := 0.0
 var _id := ""
+var _character: Dictionary = Skins.DEFAULT
 var _fine := false
 var _leg_scale := 1.0
 var _roll_balance := 0.0
@@ -49,8 +51,9 @@ var blink: float:
 	get: return _shader_driver.blink
 	set(v): _shader_driver.blink = v
 
-func build(id: String,detail: bool) -> void:
+func build(id: String,detail: bool,character_id: String = "default") -> void:
 	_id = id
+	_character = Skins.get_skin(id, character_id)
 	profile = Layout.new(id)
 	cloth.setup(profile)
 	_leg_scale = (profile.lengths.x+profile.lengths.y)/(Plan.THIGH+Plan.CALF)
@@ -79,17 +82,24 @@ func build(id: String,detail: bool) -> void:
 	model.custom_aabb = AABB(Vector3(-1.7,-0.6,-1.7),Vector3(3.4,3.5,3.4))
 	skin_rig.add_child(model)
 	model.skeleton = NodePath("..")
-	Materials.apply(model,id,profile.small,_acting,_face,obstacles)
+	if _character.id == "default":
+		Materials.apply(model,id,profile.small,_acting,_face,obstacles)
 
 func set_detail(detail: bool) -> void:
 	if model.mesh and detail==_fine: return
 	_fine = detail
-	var suffix := "_detail" if detail else "_play"
-	model.mesh = load("res://assets/models/"+_id+suffix+".res")
+	# Contact correction always reads the hero's own authored support points.
+	var base := load(Skins.model_path(_id, _fine, Skins.DEFAULT)) as ArrayMesh
+	if _character.has("meshes"):
+		model.mesh = _character.meshes["detail" if _fine else "play"]
+	elif _character.has("models"):
+		model.mesh = load(Skins.model_path(_id, _fine, _character))
+	else:
+		model.mesh = base
 	_soles.clear()
-	if model.mesh:
-		for side in 2: _soles.append(model.mesh.get_meta("boot_support_%d"%side,PackedVector3Array()))
-		_crown = model.mesh.get_meta("head_support",PackedVector3Array())
+	if base:
+		for side in 2: _soles.append(base.get_meta("boot_support_%d"%side,PackedVector3Array()))
+		_crown = base.get_meta("head_support",PackedVector3Array())
 	else:
 		_crown = PackedVector3Array()
 

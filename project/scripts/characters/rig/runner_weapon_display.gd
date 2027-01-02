@@ -12,6 +12,7 @@ var flex: Flexible
 var _descriptor := {}
 var _revision := -1
 var _distant := false
+var _optic := ""
 
 func warm_meshes() -> void:
 	for id in WeaponSpecs.GUN_ORDER + WeaponSpecs.MELEE_ORDER:
@@ -19,18 +20,29 @@ func warm_meshes() -> void:
 			foundry.build(id)
 
 func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
-		base_material: ShaderMaterial, flash_material: StandardMaterial3D) -> void:
+		base_material: ShaderMaterial, flash_material: StandardMaterial3D,
+		skin_override := "", optic_override := "") -> void:
 	if grip == "":
 		return
 	var wid := WeaponSpecs.resolve_melee_id(grip) if WeaponSpecs.is_melee(grip) else grip
 	var supports_skin := WeaponSpecs.STATS.has(wid) or WeaponSpecs.is_melee_weapon(wid)
 	var skin_id := ""
 	var desc := {}
+	var optic := ""
 	if supports_skin:
-		skin_id = WeaponSpecs.Skins.default_skin_for_weapon(wid) if enemy else WeaponSpecs.get_weapon_skin(wid)
+		if enemy:
+			skin_id = WeaponSpecs.Skins.default_skin_for_weapon(wid)
+		elif skin_override != "":
+			skin_id = skin_override
+			optic = optic_override
+		else:
+			skin_id = WeaponSpecs.get_weapon_skin(wid)
+			if WeaponSpecs.uses_optic_1x(wid): optic = WeaponSpecs.optic_1x
+			elif WeaponSpecs.is_scoped(wid): optic = WeaponSpecs.optic_scope
 		desc = WeaponSpecs.get_skin_descriptor(wid, skin_id)
-	if is_same(_descriptor, desc) and _distant == distant and _revision == Foundry.cache_revision:
+	if is_same(_descriptor, desc) and _distant == distant and _revision == Foundry.cache_revision and _optic == optic:
 		return
+	_optic = optic
 	_revision = Foundry.cache_revision
 	_descriptor = desc
 	_distant = distant
@@ -63,6 +75,8 @@ func apply(grip: String, distant: bool, enemy: bool, weapon: MeshInstance3D,
 		if WeaponSpecs.is_melee_weapon(wid) and WeaponSpecs.get_melee_stats(wid).get("flexible",false) and Flexible.supports(weapon.mesh,desc):
 			flex = Flexible.new()
 			flex.mount(weapon)
+	var style := String(desc.get("scope_style","")) if optic == "auto" else optic
+	WeaponModelFactory.apply_optic_frame(weapon, wid, style, weapon.layers)
 	if flash_material != null:
 		if (not enemy) and supports_skin and SkinRegistry.has_fx_color(desc, "muzzle_color"):
 			var mc := SkinRegistry.resolve_fx_color(desc, "muzzle_color", Color(1.0, 0.65, 0.22))

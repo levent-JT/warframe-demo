@@ -1,0 +1,12 @@
+{
+	"id": "ember",
+	"kind": "scope",
+	"name": "余烬 · 十字",
+	"author": "WARGAME",
+	"shape": "cross",
+	"color": "#FF912F",
+	"size": 0.9,
+	"thickness": 1.08,
+	"frame": "twin",
+	"frame_color": "#C28450"
+}

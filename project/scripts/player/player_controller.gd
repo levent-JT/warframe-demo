@@ -196,7 +196,7 @@ func setup(cfg: ParkourConfig, kb: KeybindManager, sfx: TacticalAudio) -> void:
 	avatar.setup()
 	add_child(avatar)
 	_hits.setup(self, true)
-	avatar.choose(config.hero)
+	avatar.choose(config.hero, config.character_id)
 	_hits.reset(avatar.hero)
 	avatar.hero_changed.connect(_hits.reset)
 	viewmodel.visible = false

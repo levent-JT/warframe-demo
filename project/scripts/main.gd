@@ -28,7 +28,7 @@ var room: OnlineRoom
 var session: Round
 var sys_font := SystemFont.new()
 
-var _showcase := ShowcaseCam.new()
+var _showcase: ShowcaseCam
 var _feedback := preload("res://scripts/core/combat_feedback_router.gd").new()
 var _capture := preload("res://scripts/presentation/capture_director.gd").new()
 var _save_delay := 0.0
@@ -37,6 +37,15 @@ var _settings_from_menu: bool = false
 var _first_deployment := true
 
 func _ready() -> void:
+	if "--check-cosmetics" in OS.get_cmdline_user_args():
+		process_mode = Node.PROCESS_MODE_DISABLED
+		# If a third-party builder fails to run, fail closed on the next frame.
+		var tree := get_tree()
+		var result := [1]
+		tree.process_frame.connect(func(): tree.quit(result[0]), CONNECT_ONE_SHOT)
+		result[0] = preload("res://scripts/core/cosmetic_check.gd").run()
+		return
+	_showcase = ShowcaseCam.new()
 	process_priority = 20
 	Input.use_accumulated_input = false
 
@@ -94,8 +103,10 @@ func _apply_loadout(slot_idx: int, restrict_loadout: bool, equip_primary: bool =
 		return
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
-	player.avatar.choose(String(slot.hero))
-	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail)
+	player.avatar.weapon_skin_override = ""
+	player.avatar.optic_override = ""
+	player.avatar.choose(slot.hero, slot.character_id)
+	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail, player.avatar.character_id)
 	player.viewmodel.set_weapon_skin(pri, String(slot.primary_skin))
 	if WeaponSpecs.is_melee_weapon(sec):
 		player.viewmodel.set_melee_weapon(sec, String(slot.secondary_skin))
@@ -105,29 +116,23 @@ func _apply_loadout(slot_idx: int, restrict_loadout: bool, equip_primary: bool =
 	player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
 	player.combat_sys.set_loadout_weapons(pri, sec, restrict_loadout, equip_primary)
 
-func _preview_loadout(hero_id: String, gun_id: String, gun_skin: String, optic_id: String) -> void:
+func _preview_loadout(slot: Dictionary, secondary: bool) -> void:
 	# The showroom shares the player rig and is hidden after first deployment.
 	if not _first_deployment or player == null:
 		return
-	if hero_id != "":
-		player.avatar.choose(hero_id)
+	player.avatar.choose(slot.hero, slot.character_id)
+	var gun_id: String = slot.secondary if secondary else slot.primary
+	# Keep the draft local to the visible rig. A preview must never change
+	# the gun picked later in free training or persist an uncommitted skin.
+	player.avatar.weapon_skin_override = slot.secondary_skin if secondary else slot.primary_skin
+	player.avatar.optic_override = slot.optic_scope if WeaponSpecs.is_scoped(gun_id) else slot.optic_1x
 	if WeaponSpecs.is_melee_weapon(gun_id):
-		var mel := WeaponSpecs.resolve_melee_id(gun_id)
-		var valid_mskin := WeaponSpecs.set_weapon_skin(mel, gun_skin)
-		player.combat_sys.selected_melee = mel
-		player.viewmodel.set_melee_weapon(mel, valid_mskin)
+		player.combat_sys.selected_melee = gun_id
 		player.active_weapon = "blade"
-		player.avatar.refresh_weapon_skin()
-		return
-	if WeaponSpecs.STATS.has(gun_id):
-		var valid_skin := WeaponSpecs.set_weapon_skin(gun_id, gun_skin)
-		player.viewmodel.set_weapon_skin(gun_id, valid_skin)
+	else:
 		player.combat_sys.selected_gun = gun_id
 		player.active_weapon = "rifle"
-		player.avatar.refresh_weapon_skin()
-	if WeaponSpecs.uses_optic_1x(gun_id):
-		WeaponSpecs.optic_1x = WeaponSpecs.Skins.validate_optic_1x(optic_id)
-		player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
+	player.avatar.refresh_weapon_skin()
 
 func load_arena(id: int, online := false) -> void:
 	_feedback.bind_world(null)
@@ -186,7 +191,7 @@ func set_quality(level: int) -> void:
 		return
 	quality = lvl
 	player.avatar.set_detail(lvl >= Quality.MAXED)
-	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail)
+	player.viewmodel.set_avatar(player.avatar.hero, player.avatar.detail, player.avatar.character_id)
 	Quality.apply(lvl, get_viewport(), svp, world)
 	_showcase.apply_quality(lvl)
 
@@ -239,7 +244,7 @@ func _connect_signals() -> void:
 		config.optic_1x = optic_id
 		WeaponSpecs.optic_1x = WeaponSpecs.Skins.validate_optic_1x(optic_id)
 		loadouts.sync_live_tuning(config)
-		player.viewmodel.set_optic_1x(WeaponSpecs.optic_1x)
+		player.avatar.refresh_weapon_skin()
 		keybinds.save_all(config, loadouts)
 	)
 	hud.loadout_preview.connect(_preview_loadout)

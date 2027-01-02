@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Components = preload("res://scripts/weapons/geometry/weapon_components.gd")
-const Palette = preload("res://scripts/weapons/weapon_skin_palette.gd")
 
 const STRING_TRAVEL := 0.155
 const DRAW_SHAPE := &"StringDraw"
@@ -9,7 +8,7 @@ const VIEW_SIGHT := Vector3(0.0, 0.182, -0.228)
 
 # Normalized target positions keep the arrow rigid and the two string ends
 # attached to the nock. Shared meshes remain immutable across viewports.
-static func draw_mesh(palette: Dictionary, first_person: bool, distant: bool) -> ArrayMesh:
+static func draw_mesh(first_person: bool, distant: bool) -> ArrayMesh:
 	var relaxed := Components.new()
 	var drawn := Components.new()
 	relaxed.low = distant
@@ -20,7 +19,7 @@ static func draw_mesh(palette: Dictionary, first_person: bool, distant: bool) ->
 	base.resize(Mesh.ARRAY_MAX)
 	base[Mesh.ARRAY_VERTEX] = relaxed.v
 	base[Mesh.ARRAY_NORMAL] = relaxed.n
-	base[Mesh.ARRAY_COLOR] = Palette.remap_colors(relaxed.c, palette)
+	base[Mesh.ARRAY_COLOR] = relaxed.c
 	base[Mesh.ARRAY_INDEX] = relaxed.idx
 	var target := []
 	target.resize(Mesh.ARRAY_MAX)

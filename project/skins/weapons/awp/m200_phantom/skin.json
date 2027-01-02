@@ -6,18 +6,5 @@
 	"description": "CheyTac M200 幻影英雄级重构模型、动态呼吸核心着色器与幻影全息狙击镜",
 	"sort_order": 10,
 	"title_override": "AWP · M200-幻影",
-	"shader": "res://shaders/m200_phantom.gdshader",
-	"shader_params": {
-		"core_color_a": "#1ad9ff",
-		"core_color_b": "#3d85ff",
-		"crest_color": "#ff4d6b",
-		"gold_accent": "#f2c24d",
-		"pulse_speed": 4.2
-	},
-	"mesh_script": "res://scripts/weapons/phantom_geometry.gd",
-	"scope_style": "phantom",
-	"fx": {
-		"muzzle_color": "#38d8ff",
-		"tracer_color": "#5ce6ff"
-	}
+	"scope_style": "phantom"
 }

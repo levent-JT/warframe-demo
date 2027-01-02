@@ -7,6 +7,8 @@ render_mode unshaded, depth_draw_never, cull_disabled;
 
 uniform vec4 reticle_color : source_color = vec4(0.96, 0.16, 0.28, 1.0);
 uniform int reticle_style = 0;
+uniform float mark_scale = 1.0;
+uniform sampler2D mark_texture : filter_linear_mipmap, repeat_disable;
 uniform float reticle_intensity : hint_range(0.5, 6.0) = 3.2;
 uniform vec4 glass_tint : source_color = vec4(0.04, 0.14, 0.16, 1.0);
 uniform float glass_opacity : hint_range(0.0, 0.35) = 0.008;
@@ -53,13 +55,13 @@ void fragment() {
 
 	// True collimated optical projection: reticle stays locked to the optic -Z barrel axis
 	vec2 collimated_xy = (-vdir.xy / max(vdir.z, 0.16)) * virtual_depth;
-	vec2 p = mix(v_local_xy, collimated_xy, parallax_strength);
+	vec2 p = mix(v_local_xy, collimated_xy, parallax_strength) / mark_scale;
 
 	// Rounded rectangular window clip mask so reticle never bleeds into hood edges
 	float win_dist = sd_box(v_local_xy - vec2(0.0, 0.0005), vec2(0.0176, 0.0156)) - 0.0022;
 	float window_mask = 1.0 - smoothstep(-0.0010, 0.0005, win_dist);
 
-	// --- Delta Force 1x Collimated Optics: 0=Panoramic, 1=Holo II, 2=Osight, 3=Cobra ---
+	// OpticRegistry.SHAPES controls the dispatch. All marks use the same optical axis.
 	float r = length(p);
 	float d_dot = r - dot_radius;
 	float sdf = d_dot;
@@ -101,7 +103,7 @@ void fragment() {
 		float c_side = sdf_coverage(d_arc, fwidth(d_arc)) * ang_mask;
 		float c_v = max(sdf_coverage(d_vl, fwidth(d_vl)), sdf_coverage(d_vr, fwidth(d_vr)));
 		ret_core = max(c_dot, max(c_side * 0.82, c_v * 0.85));
-	} else {
+	} else if (reticle_style == 3) {
 		// Cobra Collimator: inverted-V chevron at center + left/right horizontal stadia bars
 		float d_cl = sd_segment(p, vec2(0.0, 0.0), vec2(-0.0020, -0.0020)) - ring_thickness * 0.95;
 		float d_cr = sd_segment(p, vec2(0.0, 0.0), vec2(0.0020, -0.0020)) - ring_thickness * 0.95;
@@ -110,6 +112,21 @@ void fragment() {
 		float c_ch = max(sdf_coverage(d_cl, fwidth(d_cl)), sdf_coverage(d_cr, fwidth(d_cr)));
 		float c_bar = sdf_coverage(d_bar, fwidth(d_bar));
 		ret_core = max(sdf_coverage(d_dot, fwidth(d_dot)), max(c_ch, c_bar));
+	} else if (reticle_style == 4) {
+		vec2 q = vec2(max(abs(p.x), abs(p.y)), min(abs(p.x), abs(p.y)));
+		float d_cross = sd_box(q - vec2(0.0036, 0.0), vec2(0.0022, ring_thickness));
+		sdf = min(d_dot, d_cross);
+		ret_core = max(ret_core, sdf_coverage(d_cross, fwidth(d_cross)));
+	} else if (reticle_style == 5) {
+		vec2 q = vec2(max(abs(p.x), abs(p.y)), min(abs(p.x), abs(p.y)));
+		float d_diamond = sd_segment(q, vec2(0.0048, 0.0), vec2(0.00295, 0.00185)) - ring_thickness;
+		sdf = min(d_dot, d_diamond);
+		ret_core = max(ret_core, sdf_coverage(d_diamond, fwidth(d_diamond)));
+	} else {
+		// Bound the image to the centre of the glass. Never displace the aiming dot.
+		vec2 uv = p * vec2(1.0, -1.0) / 0.0116 + vec2(0.5);
+		float ink = texture(mark_texture, uv).a;
+		ret_core = max(ret_core, ink * step(max(abs(p.x), abs(p.y)), 0.0058));
 	}
 	float aa = max(fwidth(sdf), 0.000055);
 	float ret_halo = exp(-max(sdf, 0.0) * 1200.0) * 0.22 + exp(-max(sdf, 0.0) * 380.0) * 0.045;

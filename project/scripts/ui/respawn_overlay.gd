@@ -169,7 +169,7 @@ func _refresh_cards() -> void:
 		return
 	for i: int in LoadoutManager.MAX_SLOTS:
 		var s := _loadouts.get_slot(i)
-		var hero_n := String(Roster.NAMES.get(s.hero, s.hero))
+		var hero_n := LoadoutManager.character_name(s)
 		var hp := LoadoutManager.health_for_mobility(float(s.mobility))
 		var pri_n := String(WeaponSpecs.STATS[s.primary].title).get_slice(" ", 0)
 		var sec_n := LoadoutManager.secondary_short_name(String(s.secondary))
@@ -178,7 +178,7 @@ func _refresh_cards() -> void:
 		HudStyles.style_menu_button(_card_btns[i], i == _selected_idx, false, 10)
 
 	var cur := _loadouts.get_slot(_selected_idx)
-	var h_name := String(Roster.NAMES.get(cur.hero, cur.hero))
+	var h_name := LoadoutManager.character_name(cur)
 	var hp_c := LoadoutManager.health_for_mobility(float(cur.mobility))
 	var p_name := String(WeaponSpecs.STATS[cur.primary].title).get_slice(" ", 0)
 	var p_skin := Skins.get_weapon_skin_name(String(cur.primary), String(cur.primary_skin))

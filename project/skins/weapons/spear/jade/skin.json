@@ -4,14 +4,5 @@
 	"name": "破阵 · 碧霄",
 	"author": "WARGAME",
 	"description": "金翎枪翼、碧玉枪锋与朱红流苏。",
-	"sort_order": 10,
-	"mesh_script": "geometry.gd",
-	"shader": "res://shaders/melee_enamel.gdshader",
-	"shader_params": {
-		"light_color": "#24ffc1"
-	},
-	"fx": {
-		"slash_color": "#46ffc4",
-		"heavy_color": "#ffda68"
-	}
+	"sort_order": 10
 }

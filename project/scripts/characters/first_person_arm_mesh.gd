@@ -10,19 +10,20 @@ const STRIDE := 6 # Forearm, hand, grip pair, index pair.
 const SLEEVE_RADIUS := {"hutao": 0.11, "acheron": 0.20}
 static var _cache := {}
 
-static func get_arms(id: String, detail: bool, layout: Layout) -> ArrayMesh:
-	var key := id + ("_detail" if detail else "_play")
+static func get_arms(id: String, detail: bool, layout: Layout, desc: Dictionary = {"id":"default"}) -> ArrayMesh:
+	var key := id + ("_detail" if detail else "_play") + "/" + String(desc.id)
 	if _cache.has(key):
 		return _cache[key]
-	var path := "res://assets/models/" + key + ".res"
-	if not ResourceLoader.exists(path):
-		return null
+	var quality := "detail" if detail else "play"
+	var path: String = desc.get("models", {}).get(quality, "res://assets/models/" + id + "_" + quality + ".res")
+	if not desc.has("meshes") and (not path.begins_with("res://") or not ResourceLoader.exists(path)): return null
 	var source := MeshInstance3D.new()
-	source.mesh = load(path)
+	source.mesh = desc.meshes[quality] if desc.has("meshes") else load(path)
 	var acting: Array[ShaderMaterial] = []
 	var faces: Array[ShaderMaterial] = []
 	# Apply in the original slot order before dropping non-arm surfaces.
-	Materials.apply(source, id, layout.small, acting, faces, Obstacles.new())
+	if desc.id == "default":
+		Materials.apply(source, id, layout.small, acting, faces, Obstacles.new())
 	var mesh := ArrayMesh.new()
 	var palette := _bone_map(layout)
 	var used_sides := 0
@@ -48,6 +49,7 @@ static func get_arms(id: String, detail: bool, layout: Layout) -> ArrayMesh:
 	source.free()
 	if used_sides != 3:
 		return null
+	if _cache.size() >= 24: _cache.erase(_cache.keys()[0])
 	_cache[key] = mesh
 	return mesh
 

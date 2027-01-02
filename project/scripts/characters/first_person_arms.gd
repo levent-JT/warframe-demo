@@ -4,21 +4,24 @@ extends Node3D
 # so weapon animation cannot perturb the gameplay skeleton or the shot ray.
 const Layout = preload("res://scripts/characters/avatar_layout.gd")
 const ArmMesh = preload("res://scripts/characters/first_person_arm_mesh.gd")
+const Characters = preload("res://scripts/characters/character_skins.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
 var _layout: Layout
 var _rig: Skeleton3D
 var _model: MeshInstance3D
 var _id := ""
 var _detail := false
+var _character_id := "default"
 var _scale := 1.0
 
-func setup(id: String, detail: bool) -> bool:
-	if id == _id and detail == _detail and _layout != null:
+func setup(id: String, detail: bool, character_id: String = "default") -> bool:
+	if id == _id and detail == _detail and character_id == _character_id and _layout != null:
 		return true
 	if not Roster.NAMES.has(id):
 		return false
 	var layout := Layout.new(id)
-	var mesh := ArmMesh.get_arms(id, detail, layout)
+	var character := Characters.get_skin(id, character_id)
+	var mesh := ArmMesh.get_arms(id, detail, layout, character)
 	if not mesh:
 		return false
 	if not _rig:
@@ -36,6 +39,7 @@ func setup(id: String, detail: bool) -> bool:
 		_model.skeleton = NodePath("..")
 	_layout = layout
 	_model.mesh = mesh
+	_character_id = character.id
 	_id = id
 	_detail = detail
 	# Normalize the wrist-to-knuckle distance against a common grip. The

@@ -1,14 +1,17 @@
 extends RefCounted
 
-# Every datagram is fixed-width, little endian. No Variant/object decoding.
+# Movement datagrams stay fixed-width. Reliable appearance messages contain
+# short ASCII catalog keys only. No Variant/object decoding or asset paths.
 const Frame = preload("res://scripts/player/player_input_frame.gd")
 const Roster = preload("res://scripts/characters/roster.gd")
 const Wind = preload("res://scripts/world/wind_chant.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
 const HealthShield = preload("res://scripts/core/health_shield_component.gd")
+const Files = preload("res://scripts/core/cosmetic_files.gd")
 const WIND_SIZE := 16
 const WIND_FLAG := 0x80
-const VERSION := 3
+const VERSION := 4
+const MAX_HELLO := 6 + 3 * (1 + 48)
 const PORT := 24570
 const RATE := 32
 const CAPACITY := 12
@@ -26,16 +29,64 @@ const ROLLS := ["FORWARD", "SIDE_L", "SIDE_R", "BACKFLIP", "GLIDE_ROLL"]
 const WALLS := ["NONE", "CLIMB", "DASH", "LATCH"]
 static var _heroes := Roster.NAMES.keys()
 
-static func hello(hero: String, gun: String, mobility: float) -> PackedByteArray:
-	return PackedByteArray([87, 71, VERSION, _heroes.find(hero),
+static func hello(hero: String, gun: String, mobility: float, loadout: Dictionary = {}) -> PackedByteArray:
+	# The shared template index is authoritative for collision and movement.
+	# A custom character ID only changes which local model a client presents.
+	var b := PackedByteArray([87, 71, VERSION, _heroes.find(hero),
 		WeaponSpecs.GUN_ORDER.find(gun), roundi(mobility * 10)])
+	var optic: Variant = WeaponSpecs.Skins.DEFAULT_OPTIC_1X
+	if WeaponSpecs.is_scoped(gun):
+		optic = loadout.get("optic_scope", "auto")
+	elif WeaponSpecs.uses_optic_1x(gun):
+		optic = loadout.get("optic_1x", optic)
+	var skin: Variant = loadout.get("primary_skin", WeaponSpecs.Skins.default_skin_for_weapon(gun))
+	for key in [loadout.get("character_id", "default"), skin, optic]:
+		if not Files.valid_id(key): return PackedByteArray()
+		b.append(key.length())
+		b.append_array(key.to_ascii_buffer())
+	return b
 
 static func _valid_mobility(code: int) -> bool:
 	return code >= roundi(ParkourConfig.MOBILITY_MIN * 10) and code <= roundi(ParkourConfig.MOBILITY_MAX * 10)
 
 static func valid_hello(b: PackedByteArray) -> bool:
-	return b.size() == 6 and b[0] == 87 and b[1] == 71 and b[2] == VERSION and (
-		b[3] < Roster.NAMES.size() and b[4] < WeaponSpecs.GUN_ORDER.size() and _valid_mobility(b[5]))
+	return not _identity(b).is_empty()
+
+static func _identity(b: PackedByteArray) -> Dictionary:
+	if b.size() < 12 or b.size() > MAX_HELLO or b[0] != 87 or b[1] != 71 or b[2] != VERSION:
+		return {}
+	if b[3] >= _heroes.size() or b[4] >= WeaponSpecs.GUN_ORDER.size() or not _valid_mobility(b[5]):
+		return {}
+	var profile := {"hero": _heroes[b[3]], "gun": WeaponSpecs.GUN_ORDER[b[4]]}
+	var at := 6
+	for field in ["character_id", "primary_skin", "optic"]:
+		if at >= b.size(): return {}
+		var length := b[at]
+		at += 1
+		if at + length > b.size(): return {}
+		var key := b.slice(at, at+length).get_string_from_ascii()
+		if key.length() != length or not Files.valid_id(key): return {}
+		profile[field] = key
+		at += length
+	return profile if at == b.size() else {}
+
+# Server assigns the slot, then forwards the validated hello unchanged.
+# Reliable ordering keeps a leave (slot only) behind its corresponding join.
+static func appearance(slot: int, profile := PackedByteArray()) -> PackedByteArray:
+	var b := PackedByteArray([0, 0])
+	b.encode_u16(0, slot)
+	b.append_array(profile)
+	return b
+
+static func read_appearance(b: PackedByteArray) -> Dictionary:
+	if b.size() < 2 or b.size() > MAX_HELLO + 2: return {}
+	var slot := b.decode_u16(0)
+	if slot == 0: return {}
+	if b.size() == 2: return {"slot": slot, "left": true}
+	var profile := _identity(b.slice(2))
+	if profile.is_empty(): return {}
+	profile.slot = slot
+	return profile
 
 static func encode(f: Frame, history: PackedByteArray, life := 0) -> PackedByteArray:
 	var b := PackedByteArray()

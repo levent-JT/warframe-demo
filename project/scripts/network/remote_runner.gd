@@ -3,10 +3,11 @@ extends PlayerController
 # Use the same procedural rig and cloth as the local player, without a camera,
 # hitboxes, gameplay input, weapon simulation or a second movement solver.
 const Frame = preload("res://scripts/player/player_input_frame.gd")
+const Optics = preload("res://scripts/weapons/optic_registry.gd")
 var _launch := -1
 var _samples: Array[Dictionary] = []
 
-func configure(state: Dictionary, local: PlayerController) -> void:
+func configure(state: Dictionary, local: PlayerController, profile: Dictionary = {}) -> void:
 	remote_pose = true
 	collision_layer = 0
 	collision_mask = 0
@@ -20,10 +21,23 @@ func configure(state: Dictionary, local: PlayerController) -> void:
 	avatar.detail = local.avatar.detail
 	avatar.setup()
 	add_child(avatar)
-	avatar.choose(state.hero)
 	selected_gun = state.gun
+	apply_appearance(profile)
 	position = state.pos
 	set_physics_process(false)
+
+func apply_appearance(profile: Dictionary) -> void:
+	# The snapshot decides who and what is equipped. Catalog keys only
+	# select local cosmetics for that pair; never change the viewer's loadout.
+	if profile.get("hero") != config.hero or profile.get("gun") != selected_gun:
+		profile = {}
+	avatar.weapon_skin_override = WeaponSpecs.Skins.validate_weapon_skin(selected_gun, profile.get("primary_skin"))
+	var kind := "scope" if WeaponSpecs.is_scoped(selected_gun) else "1x"
+	avatar.optic_override = Optics.validate(kind, profile.get("optic"))
+	avatar.choose(config.hero, profile.get("character_id", "default"))
+	config.character_id = avatar.character_id
+	if kind == "1x": config.optic_1x = avatar.optic_override
+	avatar.refresh_weapon_skin()
 
 func push(tick: int, state: Dictionary) -> void:
 	if not _samples.is_empty() and _samples.back().life != state.life:

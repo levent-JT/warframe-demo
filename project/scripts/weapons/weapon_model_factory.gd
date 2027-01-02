@@ -6,7 +6,48 @@ extends RefCounted
 # handles (BoltCarrier, ChargingHandle, Magazine, Trigger, Pump), and configures Layer-2 lighting.
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
+const Optics = preload("res://scripts/weapons/optic_registry.gd")
+const OpticBand = preload("res://scripts/weapons/geometry/optic_band.gd")
 var _mats: WeaponMaterials
+
+static func apply_optic_frame(parent: Node3D, gun_id: String, optic_id: String, layer_mask: int, viewmodel := false) -> void:
+	var frame := parent.get_node_or_null("OpticBand") as MeshInstance3D
+	var scope := WeaponSpecs.is_scoped(gun_id)
+	var item := Optics.get_optic("scope" if scope else "1x", optic_id)
+	if item.frame == "none" or not (scope or WeaponSpecs.uses_optic_1x(gun_id)):
+		if frame: frame.hide()
+		return
+	if not frame:
+		frame = MeshInstance3D.new()
+		frame.name = "OpticBand"
+		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(frame)
+	var spec := WeaponSpecs.get_gun_spec(gun_id)
+	var style := "full"
+	if scope:
+		style = "short_scope" if spec.sight.z < 0.12 else "scope"
+	elif not viewmodel and not WeaponSpecs.GUN_SPECS.has(gun_id):
+		# Integrated world sights use a smaller hood. Native scenes with
+		# the standard mounted lens have the same footprint as the viewmodel.
+		style = "compact"
+		for node in parent.get_children():
+			if node is Node3D and node.visible and node.has_node("MountedOptic"):
+				style = "full"
+				break
+	frame.position = spec.sight
+	if scope: frame.position.z = 0.0
+	frame.scale = Vector3.ONE * (float(spec.optic_scale) if style == "full" else 1.0)
+	if item.frame == "model":
+		frame.mesh = item.model
+		frame.material_override = null
+		if style == "compact":
+			frame.position += Vector3(0,-0.033,-0.004)
+			frame.scale = Vector3.ONE * 0.67
+	else:
+		frame.mesh = OpticBand.band_mesh(style, item.frame == "twin")
+		frame.material_override = OpticBand.finish(item.frame_color)
+	frame.layers = layer_mask
+	frame.show()
 
 
 func build_all(rig: Node3D) -> Dictionary:

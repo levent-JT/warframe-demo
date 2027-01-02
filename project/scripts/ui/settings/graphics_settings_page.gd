@@ -7,11 +7,11 @@ signal graphics_changed(level: int)
 signal optic_1x_changed(optic_id: String)
 
 const Quality = preload("res://scripts/core/graphics_quality.gd")
-const WeaponSkins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
 
 var _config: ParkourConfig
 var _quality_btns: Array[Button] = []
-var _optic_buttons: Dictionary = {}
+const Optics = preload("res://scripts/weapons/optic_registry.gd")
+var _optic := preload("res://scripts/ui/cosmetic_picker.gd").new()
 var _fov_slider: HSlider
 var _fov_val_lbl: Label
 
@@ -68,28 +68,14 @@ func setup(cfg: ParkourConfig) -> void:
 	)
 	add_child(_fov_slider)
 
-	add_child(HudStyles.make_label("\n步枪 / 微冲一倍镜（三角洲热门）", 12, HudStyles.ACCENT_CYAN))
-	var optic_grid := GridContainer.new()
-	optic_grid.columns = 2
-	optic_grid.add_theme_constant_override("h_separation", 6)
-	optic_grid.add_theme_constant_override("v_separation", 6)
-	add_child(optic_grid)
-	for oid: String in WeaponSkins.OPTICS_1X:
-		var ob := Button.new()
-		ob.text = String(WeaponSkins.OPTIC_1X_NAMES[oid])
-		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ob.custom_minimum_size = Vector2(0, 32)
-		ob.add_theme_font_size_override("font_size", 12)
-		ob.pressed.connect(func():
-			if _config.optic_1x == oid:
-				return
-			_config.optic_1x = oid
-			sync_ui()
-			optic_1x_changed.emit(oid)
-			settings_changed.emit()
-		)
-		optic_grid.add_child(ob)
-		_optic_buttons[oid] = ob
+	add_child(_optic)
+	_optic.picked.connect(func(oid: String):
+		if _config.optic_1x == oid: return
+		_config.optic_1x = oid
+		sync_ui()
+		optic_1x_changed.emit(oid)
+		settings_changed.emit()
+	)
 
 func sync_ui() -> void:
 	for i: int in _quality_btns.size():
@@ -97,5 +83,4 @@ func sync_ui() -> void:
 	_fov_slider.set_value_no_signal(_config.base_fov)
 	var hfov: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(_config.base_fov * 0.5)) * (16.0 / 9.0)))
 	_fov_val_lbl.text = "%.0f°  (16:9 HFOV %.0f°)" % [_config.base_fov, hfov]
-	for oid: String in _optic_buttons.keys():
-		HudStyles.style_crimson_toggle(_optic_buttons[oid] as Button, _config.optic_1x == oid)
+	_optic.show_list("一倍镜", Optics.list_for("1x"), _config.optic_1x, "1x")

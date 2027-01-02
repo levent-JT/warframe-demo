@@ -64,7 +64,7 @@ wargame/
    ├─ project.godot                    # 引擎配置（Forward+, 240 Hz, 8192 阴影）
    ├─ scenes/                          # main.tscn 与 nahida.tscn
    ├─ materials/                       # 17 个纳西妲主材质、描边与边缘光 .tres
-   ├─ skins/weapons/                   # 开放式 Drop-In 武器皮肤插件目录（<weapon_id>/<skin_id>/skin.json）与 README.md 创作规范
+   ├─ skins/                           # characters/ 完整角色、weapons/ 既有武器整模、optics/ 独立瞄具，各目录有 README
    ├─ assets/
    │  ├─ models/                       # 18 个官方烘焙角色 *_play.res / *_detail.res + runner.res / runner_far.res + Nahida FBX
    │  ├─ world/mondstadt/              # 原神高清蒙德城 1.65M 三角面官方 3D 城池（8 分区实心块 + 4 植被水体带 + 7 座旋转风车 + 多高程寻路 + 47 张官方 VRAM WebP 贴图 + 提瓦特远景地形）
@@ -72,10 +72,10 @@ wargame/
    │  ├─ weapons/                      # 第一/第三人称枪械、瞄具、战术手部 8 个 GLB 与 15 张 PBR 贴图
    │  └─ textures/                     # 场地 2K CC0 PBR 贴图包（textures/arena/，31 张 BC7/BC5）与纳西妲/金属 MatCap 贴图（15 张）
    ├─ shaders/                         # 31 个 Forward+ 着色器与 12 个 .gdshaderinc 头文件
-   └─ scripts/                         # 210 个运行时 GDScript，按职责组织为 8 个一级目录
+   └─ scripts/                         # 219 个运行时 GDScript，按职责组织为 8 个一级目录
       ├─ main.gd / face_direction_updater.gd
       ├─ network/    (server, server_runner, room_protocol, online_room, prediction, remote_runner)
-      ├─ core/       (parkour_config, keybind_manager, settings_store, loadout_manager, health_shield_component,
+      ├─ core/       (parkour_config, keybind_manager, cosmetic_check, cosmetic_files, cosmetic_glb, settings_store, loadout_manager, health_shield_component,
       │               tactical_audio, spatial_audio_pool, graphics_quality, combat_feedback_router, active_slots)
       │  └─ audio/   (audio_synth, report_synth, tactical_sound_bank, movement_audio, wind_ambience, wind_cue)
       ├─ presentation/ (capture_director, showcase_camera_controller)
@@ -83,7 +83,7 @@ wargame/
       │               parkour_movement, maneuver_priority, ground_slide_solver, air_control_solver, parkour_maneuvers, wall_parkour_solver,
       │               ledge_mantle_solver, player_camera_rig, camera_boom, ads_transition, weapon_combat, weapon_trigger, weapon_reload, beam_cycle, loadout_inventory, bow_charge_controller,
       │               smart_lock_scanner, ballistics_solver, melee_combat, combat_feedback)
-      ├─ characters/ (roster, avatar_layout, body_plan, body_profiles, combat_hit_rig, playable_avatar, avatar_shader_driver, character_registry,
+      ├─ characters/ (roster, character_skins, avatar_layout, body_plan, body_profiles, combat_hit_rig, playable_avatar, avatar_shader_driver, character_registry,
       │               character_visual_rig, avatar_material_library, first_person_arm_mesh, first_person_arms,
       │               fitting_stage, runner_rig, runner_ik, runner_pose_buffer,
       │               parkour_pose, ground_stride, character_animator, character_fx,
@@ -93,14 +93,14 @@ wargame/
       │  ├─ rig/     (runner_facing, standing_pivot, locomotion_capture, ground_contact, avatar_grip_fit, runner_pose_solver, runner_weapon_pose, ground_weapon_pose, runner_weapon_display, melee_pose_library, melee_blend, slide_spin_pose, wall_stride, rotation_release, runner_lower_body, runner_showcase)
       │  ├─ layouts/ (aha_layout, keqing_layout, nahida_layout, official_layout)
       │  └─ materials/ (keqing_material_builder, aha_material_builder, official_material_builder)
-      ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_palette, weapon_model_factory, weapon_materials, weapon_animator, weapon_handling, melee_motion,
+      ├─ weapons/    (weapon_specs, weapon_skin_registry, weapon_skin_manifest, optic_registry, weapon_model_factory, weapon_materials, weapon_animator, weapon_handling, melee_motion,
       │               weapon_mesh_builder, weapon_geometry, phantom_geometry, viewmodel_viewport,
       │               viewmodel_rig, first_person_grip, viewmodel_recoil_spring, viewmodel_vfx, viewmodel_vfx_assets)
       │  ├─ definitions/ (standard_weapons, special_weapons, shotguns, melee_weapons, weapon_skins)
       │  ├─ geometry/ (weapon_components, long_dagger_geometry, melee_arsenal, flexible_whip, melee_ornament, melee_forge, awp_geometry, barrett_geometry, ak_geometry,
       │  │             knell_geometry, latron_geometry, bow_geometry, smart_pistol_geometry, deagle_geometry, furis_geometry, glock_geometry,
       │  │             over_under_geometry, auto_shotgun_geometry, flux_geometry, reload_hardware,
-      │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_mount, carbine_fittings, wsp_fittings)
+      │  │             rifle_profiles, pistol_parts, precision_fittings, optic_fittings, optic_band, optic_model, optic_mount, carbine_fittings, wsp_fittings)
       │  └─ vfx/     (viewmodel_particles, viewmodel_muzzle, charge_beam)
       ├─ world/      (circuit_maps, circuit_theme, safe_zone, wind_chant, wind_scene, offline_round, rival_ai_controller, world_builder, arena_layout, arena_prefabs,
       │               environment_setup, pbr_material_library, arena_texture_library, signage_kit,
@@ -109,10 +109,10 @@ wargame/
       │  ├─ maps/    (mondstadt, city_navigation, city_solids, mondstadt_ambient)
       │  ├─ prefabs/ (skyline_prefabs, parkour_prefabs)
       │  └─ vfx/     (wind_vortex, zone_boundary, impact_effects, tracer_effects, mobility_effects, mobility_vfx_assets)
-      └─ ui/         (start_overlay, online_panel, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
+      └─ ui/         (start_overlay, online_panel, cosmetic_picker, offline_map_panel, loadout_panel, respawn_overlay, tactical_hud,
                       reticle_canvas, hud_telemetry_bar, round_display, zone_indicator, wind_indicator, tuning_panel, hud_styles)
          ├─ settings/ (graphics_settings_page, sensitivity_settings_page, audio_settings_page, keybinds_settings_page)
-         ├─ scopes/ (classic_scope, phantom_scope)
+         ├─ scopes/ (classic_scope, phantom_scope, optic_marks)
          └─ telemetry/ (weapon_readout, mobility_readout)
 ```
 
@@ -120,9 +120,12 @@ wargame/
 
 ### 3.1 运行时资源与状态归属
 
+- `core/cosmetic_files.gd` 依次扫描 `res://skins`、`user://skins` 及发布版程序旁的 `skins`。外置模型只由 `core/cosmetic_glb.gd` 读取自包含 GLB，不能从外置目录加载 Godot 资源和脚本。角色使用双档蒙皮模型，武器为静态节点和三角网格。`校验外观.bat` 调用 `-- --check-cosmetics` 做清单和模型回归。校验失败时返回非零退出码。
+- `optic_registry.gd` 独立管理 1× 分划与高倍镜。`optic_scope=auto` 时跟随枪械皮肤，显式选择的预设优先。镜框和 HUD 使用相同预设，倍率来源保持为 `WeaponSpecs`。联机双方自行安装同版包，缺少时回退模板、原厂武器和默认瞄具。
+
 - **直连跑酷第一阶段**。入口为 `network/server.gd`（独立 SceneTree，32 Hz，单房上限 12，ENet UDP 24570）与 `ui/online_panel.gd`。Windows [启动本地服务器.bat](启动本地服务器.bat) 复用离线解压流程，仅监听 127.0.0.1。Linux 启动参数见 README。客户端独立运行 240 Hz，成功入房才释放离线对局，取消或超时保留原局。Esc 离开，离线再次选择同图时重建 AI。联机开放跑酷、风暴和移动毒圈。毒伤与重生由服务器结算，开火、换枪、近战、玩家间伤害和计分尚未接入。
 - `network/server_runner.gd` 与本地角色共用 `ParkourMovement.attach_capsule()`、`PlayerInputBuffer.push_edge()`、机动解算器和打断规则。服务端只使用移动胶囊与 `world/maps/city_solids.gd` 的八区碰撞、桥面、桥栏、桥墩、湖底和边界。后续修改桥梁保持 MeshBatcher 的碰撞开关，避免两端地图分叉。无玩家时仅轮询连接。服务端每帧最多执行 8 个物理步，独立于客户端的 16 步上限。加入与重生都调用 `SafeZone.spawn()`，根据其他玩家的位置在圈内分散出生。
-- `network/room_protocol.gd` 协议 v3。通道 0 可靠提交版本、角色、主武器和机动档，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每个网络步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 24 字节头部加每人 64 字节。相对 v2 增加圈心坐标（3 个 f32）和接收者自己的生命、护盾（2 个 u16，每单位 1/16 点）。常态满员净快照出站约 2.43 Mbps。输入与角色记录的动作标志高四位同步 3 位重生计数和 1 位毒伤死因，重生后丢弃旧输入、预测和远端插值历史。头部人数高位标识事件，预警和拉力期间每包额外附 16 字节（编号、已过步数各 u16，世界坐标三个 f32），支持中途加入和丢包恢复。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
+- `network/room_protocol.gd` 协议 v4。通道 0 可靠提交版本、骨架模板、主武器和机动档，随后是三个带长度的 ASCII 外观 ID（角色、主武器皮肤、适用瞄具）。握手 12–153 字节，服务器只转发校验后的 ID，加入和离开时更新，晚加入补发已有角色。外观不占逐帧快照，通道 1 有序不可靠传输输入与快照。每条 24 字节命令传输 PlayerInputFrame 的移动、视角和按住状态，附最近 8 步的按键边沿，每个网络步最多 4 次，按原序号去重。连续 5 步无输入时停用按住状态，6 秒无有效包断线。全量快照为 24 字节头部加每人 64 字节。其中包含圈心坐标（3 个 f32）和接收者自己的生命、护盾（2 个 u16，每单位 1/16 点）。常态满员净快照出站约 2.43 Mbps。输入与角色记录的动作标志高四位同步 3 位重生计数和 1 位毒伤死因，重生后丢弃旧输入、预测和远端插值历史。头部人数高位标识事件，预警和拉力期间每包额外附 16 字节（编号、已过步数各 u16，世界坐标三个 f32），支持中途加入和丢包恢复。更改包布局、角色或武器索引顺序须同步提升协议版本，两端使用同一版本。
 - `network/online_room.gd` 管理房间。客户端 `prediction.gd` 用整数相位从 240 Hz 采样到 32 Hz（交替间隔 8 步和 7 步，每 15 步发两包），按确认序号比较历史位置，保留未确认位移，沿碰撞平滑校正，大偏差直接对齐。尚未实现完整动作状态回滚重放。`remote_runner.gd` 缓冲约 2 步快照驱动第三人称骨架、衣料与脚步，无本地控制、镜头和战斗碰撞。回归应覆盖两个独立客户端、不同角色、乱序或丢包、退出重连、同图恢复离线以及 12 个模拟连接。
 - 蒙德城在 `CircuitMaps.MAP_SPECS` 开启 `safe_zone`。离线 `OfflineRound` 和有人的 32 Hz 权威服务器分别推进 `world/safe_zone.gd`，客户端只用快照同步。安全区半径 34 m，圈心从喷泉广场附近出发，沿 `city_navigation.gd` 的连通 A* 网格以 1.5 m/s 在八个地标间随机移动。对局暂停和结束时停表，空房销毁。出生点通过寻路网格、地面与邻域射线、站立胶囊检测，在圈内 25 m 范围优先远离存活角色。
 - 圈外按水平距离严格大于半径判定，`HealthShieldComponent.drain_health()` 按有效物理步连续扣 10 HP/s，不受翻滚、护盾和出生保护影响，保留回盾状态。离线玩家和 AI 环境死亡用 `ArenaRival.ZONE_SOURCE` 区分，不得索引计分数组或触发击杀回血。离线玩家沿用 3 秒复活选择，联机立即自动重生。客户端 `world/vfx/zone_boundary.gd` 用场景深度合成边界和外侧虚线，`ui/zone_indicator.gd` 用水平视角画方向、距离和失血警告。训练场不挂载。
@@ -130,16 +133,16 @@ wargame/
 - `world/wind_scene.gd` 负责客户端时钟和视听表现，`world/vfx/wind_vortex.gd` 与同名着色器按事件进度生成龙卷风。`ui/wind_indicator.gd` 画方位、距离、倒计时和字幕。`core/audio/wind_cue.gd` 优先使用 `user://wind_chant.ogg`，否则使用本机中文 TTS。`wind_ambience.gd` 合成风声，Dummy 驱动下不播放。离线暂停时冻结时钟并停声，换图或离房时解除角色引用。
 
 - **双视角瞄准**：`PlayerCameraRig.third_person` 保留 `F` 选择的基础视角（默认第三人称），`Q` 保留左右肩位。右键由 `ads_transition.gd` 推进到安全眼位并收窄视野，松开反向过渡。只在起镜时采样中心深度用于视差补偿。物理 `ads_blend` 控制散射与灵敏度，`pose_ads` 和 `render_ads` 控制动画，`viewmodel_weight` 交接手臂视口，`first_person_view` 选择枪焰。弹道和智慧手枪共用 `shot_origin()`，镜头尚有偏移时复查掩体。翻滚和子弹跳立即取消开镜精度，镜头单独平滑退回。
-- **角色手臂**：`first_person_arm_mesh.gd` 按角色及画质缓存前臂、手指与袖口的独立蒙皮网格，沿用原角色材质。`first_person_arms.gd` 持有本地骨架，`first_person_grip.gd` 从枪械握点、扳机、换弹与拉弓状态求手腕姿势。配装、复活和画质变更时预载。武器使用独立 66° 视口。1× 使用实体光学镜片上的分划，程序化枪身与第三人称瞄具分开缓存。战弓的拉弦形变同时作用于第一和第三人称。
+- **角色手臂**：`first_person_arm_mesh.gd` 按模板、角色 ID 及画质缓存前臂、手指与袖口的独立蒙皮网格，沿用原角色材质。`first_person_arms.gd` 持有本地骨架，`first_person_grip.gd` 从枪械握点、扳机、换弹与拉弓状态求手腕姿势。配装、复活和画质变更时预载。武器使用独立 66° 视口。1× 使用实体光学镜片上的分划，程序化枪身与第三人称瞄具分开缓存。战弓的拉弦形变同时作用于第一和第三人称。
 
 - 暂停恢复保留现有武器、弹匣及换弹计时。展示棚只在首次部署前借用玩家模型。开局、切图、复活和主动出战分别应用配装，`LoadoutInventory.set_loadout()` 不补弹，弹匣在初始化及 `reset()` 时补满。`LoadoutManager.sync_live_tuning()` 只回写实际修改过的机动性或瞄具，避免覆盖「仅保存槽位」的内容。生命上限变更统一经 `OfflineRound.sync_player_max_hp()` 按比例同步。
 - `PlayerInputBuffer` 保留同一物理帧内跳跃与蹲下的先后次序，先跳后蹲不能反向触发子弹跳。重落地取消依据碰撞前的实际 `AIM_GLIDE` 状态，滑翔能量耗尽后按住右键仍会触发重落地。
 
 - `avatar_layout.gd` 在 15 根基础骨和 8 根手部骨之间调用各布局（`keqing_layout`、`nahida_layout`、`aha_layout`、`official_layout`）的 `populate(layout, id)`。投影只在主文件定义。
-- 射击判定以 `characters/body_profiles.gd` 为唯一尺寸表。新增角色在 `BY_HERO` 指定档位，未登记时回退少年档。站立高度 / 头球半径 / 躯干胶囊半径（cm）依次为儿童 145 / 15 / 14、少年 165 / 13 / 17、成人 180 / 11 / 20。保持头球下缘与躯干上缘相切、腿胶囊覆盖至髋部。训练靶由 `CharacterRegistry` 合并同一尺寸表，`CharacterAnimator` 只更新姿态。
+- 射击判定以 `characters/body_profiles.gd` 为唯一尺寸表。内置模板在 `BY_HERO` 指定档位，外置角色沿用 `rig` 对应档位，清单不能覆盖。站立高度 / 头球半径 / 躯干胶囊半径（cm）依次为儿童 145 / 15 / 14、少年 165 / 13 / 17、成人 180 / 11 / 20。保持头球下缘与躯干上缘相切、腿胶囊覆盖至髋部。训练靶由 `CharacterRegistry` 合并同一尺寸表，`CharacterAnimator` 只更新姿态。
 - `combat_hit_rig.gd` 挂在玩家或竞技场对手的物理根节点下。每个物理步从 `RunnerRig.sync_hits()` 读取髋、胸、头与腿骨姿态，第一人称也持续采样。世界、靶与对手、玩家移动、玩家受击的碰撞位值分别是 1、2、4、8。玩家射线掩码为 3，AI 射线掩码为 11 并排除自身。阵亡关闭受击层，换人和复活时重新应用体型。所有档位共用原移动胶囊（半径 0.42 m，站高 1.82 m，低姿 1.06 m）。
 - 外观在 `AvatarLayout.MODEL_FIT`（出战与展示棚）及 `CharacterRegistry.model_scale`（训练靶的独立源模型）等比校准。射击判定禁止读取网格包围盒或显示缩放。XPBD 保持 240 Hz，开放布片受压时最多做 6 轮应变修正，满足约束时提前退出。
-- `WeaponSpecs.STATS` 汇合 15 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（`long_dagger`、`katana`、`greatsword`、`spear`、`whip`）二选一**：带近战副武器时按 `E` 攻击，竞技场可用 `2`/滚轮切出；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 13 把枪与 5 把近战的原厂模型均由 `geometry/` 程序化构建）。所有主/副/近战武器涂装均由 `WeaponSkinRegistry` 自动扫描 `res://skins/weapons/<weapon_id>/<skin_id>/skin.json` 注册，经 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 统一驱动 1P/3P/展示棚与枪焰/曳光/刀光/瞄具外观（`awp` 皮肤向后兼容同步 `ParkourConfig.lance_skin`），对手狙击固定使用经典款；新增皮肤**零公共文件改动、零 MR 冲突**（创作规范见 `project/skins/weapons/README.md`）。
+- `WeaponSpecs.STATS` 汇合 15 把重做枪械定义，`WeaponSpecs.MELEE_STATS` 与 `GUN_BUTT_STATS`（定义于 `weapons/definitions/melee_weapons.gd`）作为可扩展近战与枪托兜底的单一真源注册表。副武器槽位（`LoadoutManager.secondary_weapons()`）合并为 **手枪（`deagle`/`furis`/`glock`）与近战武器（`long_dagger`、`katana`、`greatsword`、`spear`、`whip`）二选一**：带近战副武器时按 `E` 攻击，竞技场可用 `2`/滚轮切出；带手枪副武器时 `LoadoutManager.resolve_melee_for_secondary()` 自动映射为 **枪托近战（`gun_butt`）**，保留当前持枪不切刀并支持完整 1P/3P 枪托挥砸动作。`GUN_SPECS` 含 `m4`/`wsp` 两把基础 GLB 枪（其余 13 把枪与 5 把近战的原厂模型均由 `geometry/` 程序化构建）。`WeaponSkinRegistry` 只接受既有武器 ID，通过 `WeaponSpecs.weapon_skins` 与 `WeaponSkins.get_skin_descriptor()` 应用完整外观。`RunnerRig.weapon_skin_override` 和 `optic_override` 单独记录展示棚草稿或联机远端的选择，不能把预览写回出战配置。
 - `WeaponSpecs.MELEE_ORDER` 控制副武器的近战顺序。新增四把近战的 `hit_phase` 同步伤害与动作，`hit_dot` 区分突刺和横扫，旋风斩与下砸使用径向判定。首段/二段/三段伤害与基础距离分别为武士刀 65/75/105（3.85 m）、重剑 105/120/165（4.4 m）、长枪 75/80/120（5.25 m）、鞭子 45/55/80（6 m）。`melee_motion.gd` 共用挥击曲线和握点，`support_z` 指定双手持械时的辅助手位置。`flexible_whip.gd` 用独立 MultiMesh 实例驱动 鞭身和鞭尖（原厂和夜棘 32 段，编皮长鞭 96 段，鞭身总长 2.208 m），仅影响外观。
 - `characters/rig/slide_spin_pose.gd` 按角色保存旋风斩角度、角速度和收腿、蓄力、蹬转、伸展、随挥、卸力和视线引导的权重。连续 `MELEE_SPIN` 可在没有空闲帧的情况下重置战斗计时，表现层识别进度回绕，结合当前转速预估惯性，选取下一次回正朝向并保留支撑腿的折叠程度。取消时各权重独立回落。旋转基准跟随滑铲方向，双手握持与横扫轨迹按 `anim_style` 分派。第一人称 `melee_motion.gd` 按武器命中相位驱动横扫，连按或中断从上一帧握姿过渡。地面滑铲减少预备姿势的肩髋扭转，后脚掌依鞋底轮廓接地，髋部先行、肩臂跟进，前腿在收势时展开。所有过渡均不阻塞输入，伤害和打断窗口由原战斗逻辑控制。
 - `weapons/melee_motion.gd` 以 `hit_phase`（缺省 0.22）驱动双视角连斩和飞扑。`weapon_animator.gd` 按动作切换与进度回绕承接上一帧握姿。`melee_pose_library.gd` 负责第三人称髋肩发力，`parkour_pose.gd` 保存空中换腿权重。`avatar_grip_fit.gd` 依据角色臂长共同约束双手握点，下砸起身时绕主手腕校正刃尖，动作取消即解除。软鞭的 `advance()` 只推进时钟，`fit_handle()` 在角色握柄定位后逐节沿地面弯曲，并在布料着色器取样前发布鞭梢位置。以上表现层不向战斗逻辑回写位置或时钟。
@@ -207,7 +210,7 @@ wargame/
   - 微冲（`wsp`）使用 `falloff_start = 50.0`、`falloff_end = 100.0`、`falloff_min = 0.25`。50 米内满伤，此后每 10 米线性减少基础伤害的 15%，100 米起保留 25%。
   - 副武器手枪按两档线性衰减。沙漠之鹰（`deagle`）50–100 米从 80 降至 60（75%），弗里斯（`furis`）和格洛克（`glock`）30–80 米分别从 20 降至 5、从 35 降至 8.75（25%）。
   - 主武器智慧手枪（`smart_pistol`）20 米内 15 伤，每 5 米线性减少 1 点，70 米起 5 伤。`WeaponSpecs.smart_range()` 从武器定义读取 70 米上限，供扫描、锁定射线和配装页共用。相机决定视野，索敌距离按最终射线起点到目标瞄准点计算，避免第三人称镜头后移缩短锁定范围。射击伤害仍按实际碰撞点计算。
-  - 武器数值与弹道平衡：**15 把远程武器（12 主 + 3 副）**，全默认武器参考 OW 极低后坐力（格洛克三连发和圣装远古丧钟双连发具备真实上跳后坐力）；常规枪械实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），开镜消除瞄准误差，霰弹保留弹群散布，极光始终沿准星发射；AWP、巴雷特与极光实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`knell`/`latron`）支持 4 款三角洲行动热门 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra`），持久化于 `ParkourConfig.optic_1x`。
+  - 武器数值与弹道平衡：**15 把远程武器（12 主 + 3 副）**，全默认武器参考 OW 极低后坐力（格洛克三连发和圣装远古丧钟双连发具备真实上跳后坐力）；常规枪械实装腰射动态散射惩罚（移动/滞空/连发扩张，下蹲 `0.78×`），开镜消除瞄准误差，霰弹保留弹群散布，极光始终沿准星发射；AWP、巴雷特与极光实装严格 `3.0×` 光学倍率镜（`ads_vfov = 2·atan(tan(fov/2)/M)`）；步枪与微冲（`m4`/`ak`/`wsp`/`knell`/`latron`）支持五种随附的 1× 光学瞄具（`panoramic` / `holo2` / `osight` / `cobra` / `aurora`）和独立瞄具包，持久化于 `ParkourConfig.optic_1x`。
 
 ---
 
@@ -216,10 +219,10 @@ wargame/
 为支撑后续持续扩容（更多武器/涂装/配件、更多角色与地图、在线联机模式与更多玩法设置），任何新功能必须遵守以下架构边界，防止文件膨胀与耦合爆炸：
 
 1. **单一真源注册表（禁止跨模块硬编码 ID 分支）**
-   - **武器与皮肤**：新增武器、近战武器或涂装只在 `weapons/definitions/`（`standard_weapons`、`special_weapons`、`melee_weapons`、`weapon_skins`）、`weapons/geometry/` 与 `WeaponSpecs` 登记完整数据标量与能力标志（严禁在 `melee_combat.gd`/`mobility_effects.gd` 中硬编码武器类型特判或字符串前缀编码）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
+   - **武器与皮肤**：武器注册与战斗数值由项目本体独占，外观作者不得增删武器。维护现有武器时只在 `weapons/definitions/`（`standard_weapons`、`special_weapons`、`melee_weapons`、`weapon_skins`）、`weapons/geometry/` 与 `WeaponSpecs` 登记完整数据标量与能力标志（严禁在 `melee_combat.gd`/`mobility_effects.gd` 中硬编码武器类型特判或字符串前缀编码）。严禁在 `main.gd`、`runner_rig.gd`、`viewmodel_rig.gd`、`reticle_canvas.gd`、`weapon_combat.gd`、`ballistics_solver.gd` 或 `offline_round.gd` 中散落 `if gun_id == "awp"` / `"knell"` / `"bow"` 类分支。
    - **地图注册表（`CircuitMaps.MAP_SPECS`）**：每张地图通过 `MapSpec` 统一声明 `id`、`tag`、`name`、`menu_label`、`tip`、`theme`、`has_match`、`restrict_loadout`、`default_spawn` 与 `layout_key`。`main.gd`、`WorldBuilder`、`CircuitTheme`、`OfflineMapPanel` 一律查询 `MapSpec`，严禁散落 `map_id == 0` / `idx == 1` / `== "MONDSTADT"` 二元特判。
-   - **角色元数据**：`Roster` 是角色显示名、副标题、主题色与展示棚构图参数（`Roster.showcase_profile(id)`）的唯一真源；新增角色不得修改 `main.gd` 或 `start_overlay.gd`。
-   - **开放式 Drop-In 武器皮肤体系（零冲突多人并行 MR）**：所有主/副/近战武器皮肤通过 `project/skins/weapons/<weapon_id>/<skin_id>/skin.json` 自动发现（`weapon_skin_registry.gd`，`export_presets.cfg` 已放行 `*.json`），支持 **L1 纯 JSON 调色板/特效配色**、**L2 自定义 `.gdshader` 与贴图**、**L3 自定义程序化 `geometry.gd` 或外部 `model.glb` 与瞄具样式**，1P/3P/展示棚自动同步且严格屏蔽一切数值字段（契合 32-tick 权威服只同步 `(weapon_id, skin_id)`）。外部协作者与 AI 直接阅读 [project/skins/weapons/README.md](project/skins/weapons/README.md) 即可独立新增皮肤目录并无冲突提交 MR，无需改动任何公共脚本。
+   - **角色元数据**　`Roster` 只管理基础模板和镜头构图。`CharacterSkins` 从 `characters/<id>/character.json` 加载完整新角色，禁止把自定义 ID 插进 `Roster.NAMES` 破坏协议索引。配装中的 `hero` 选择骨架和命中体型，`character_id` 为整套角色 ID，默认 `default`。第一人称手部缓存按模板、独立角色和画质区分。
+   - **外观包权限**　作者只可添加整套新角色、现有武器的完整模型皮肤、独立瞄具预设。禁止通过包添加武器、替换数值表、修改判定或单独微调配色、材质参数、音效、动作与布料。武器清单不得指定脚本。游戏原有九套程序化外观及固定表现由 `weapon_skin_manifest.gd` 内部绑定，第三方武器包提供完整 GLB。审核过的内置 GLB 可用配套着色器。规则和目录见 [外观包指南](project/skins/README.md)。
 
 2. **高内聚单职责拆分与文件体量上限（防止巨型文件拖垮协作）**
    - **文件体量红线**：新增或迭代 GDScript 应保持单一职责，**软上限 `~350` 行、硬警戒线 `500` 行**；达到警戒线时优先按职责抽离独立子模块，禁止向现有协调器不断堆叠分支。新增 helper 类一律通过 `const X = preload("res://...")` 显式引入，不依赖编辑器生成的 `global_script_class_cache.cfg`，确保仓库克隆后双击即玩零失败。
@@ -239,12 +242,13 @@ wargame/
 
 ## 4. 角色资产矩阵、布料拓扑与武器配置
 
-### 4.1 可选角色（9 名全官方阵容：原神 5 名 + 崩坏：星穹铁道 4 名）
+### 4.1 可选角色（9 个内置骨架模板及原创完整角色隼翼）
 
 全部 9 名官方二次元角色均通过 `playable_avatar.gd` 从共享 15 关节驱动骨架重定向（外加 8 个左右手握把/食指扳机关节 = 23 基础关节），按三档体型选择射击判定，共用移动胶囊，体型不改变跑速、弹道与生命值。原 5 名自研 Atelier 角色（霁锋/绮奏/澜汐/绯烬/夜棠）与玩家可选战甲已从出战池移除；电脑对手固定使用战甲（`runner.res` 72,666 面近景 / `runner_far.res` 5,816 面远景，9 m 内近景 / 12 m 外远景）。
 
 | ID | 名称（来源） | 性能档三角面 (`_play.res`) | 满配档三角面 (`_detail.res`) | 蒙皮关节 | 布料 / 头发物理拓扑 | 主着色器 |
 |---|---|---:|---:|---:|---|---|
+| `kestrel` | 隼翼（原创） | 17,188 | 100,148 | 复用 `keqing` 布局 | 独立双档装甲、头盔、双推进器与手套 | 8 个 StandardMaterial3D 材质表面 |
 | `keqing` | 刻晴（原神 · 默认） | 19,979 | 79,916 | **148** | `16×4 Panel` 百褶裙 + 统一 `3×5 Cloak` 开放二维莲瓣披风 + 4 束分层双马尾 `TailL0/L1/R0/R1` + 2 条独立 5 节 `Ribbon0/1` | `keqing_toon.gdshader` + `keqing_outline.gdshader` |
 | `nahida` | 纳西妲（原神） | 30,591 | 119,292 | **133** | 非对称前短后长 `16×4 Panel` 莲瓣钟形裙 + `5×5 LeafCape`（25 关节、16 气动面片）叶翼披风 + 6 节侧马尾 `Pony` + 冠部防穿地凸包 + 专属展示站姿 | `toon.gdshader` / `toon_doublesided.gdshader` + `toon_common.gdshaderinc` |
 | `furina` | 芙宁娜（原神） | 33,542 | 134,168 | **147** | `16×4 Panel` 礼服腰摆 + 独立双侧 `2×6 TailCoatL/R` 枫丹燕尾 + 4 束分层 240 Hz XPBD 垂地长发 + 8 指握把 + 3D 校准 Face SDF + 真实 PMX 眨眼 | `official_toon.gdshader` + `keqing_outline.gdshader` |
@@ -267,11 +271,11 @@ wargame/
 |---|---|---|---|---|---:|---:|---:|---|
 | `1` | `awp` | AWP（主 · 狙击枪） | 点射 | 拉栓 `0.5s`（120 RPM） | `175` | `5` | `3.0s` | 真 `3.0×` 光学镜；可选 `classic` / `m200_phantom` 皮肤 |
 | `2` | `barrett` | 巴雷特（主 · 狙击枪） | 点射 | 无拉栓 `210` RPM | `125` | `8` | `4.0s` | 真 `3.0×` 光学镜 |
-| `3` | `m4` | M4（主 · 步枪 · 默认） | 连射 | `600` RPM | `35` | `35` | `2.0s` | 支持 4 款三角洲 1× 瞄具 |
-| `4` | `ak` | AK（主 · 步枪） | 连射 | `450` RPM | `45` | `30` | `2.0s` | 支持 4 款三角洲 1× 瞄具 |
-| `5` | `wsp` | WSP（主 · 微冲） | 连射 | `800` RPM | `30` | `50` | `2.5s` | 支持 4 款三角洲 1× 瞄具 |
+| `3` | `m4` | M4（主 · 步枪 · 默认） | 连射 | `600` RPM | `35` | `35` | `2.0s` | 支持 5 款 1× 瞄具 |
+| `4` | `ak` | AK（主 · 步枪） | 连射 | `450` RPM | `45` | `30` | `2.0s` | 支持 5 款 1× 瞄具 |
+| `5` | `wsp` | WSP（主 · 微冲） | 连射 | `800` RPM | `30` | `50` | `2.5s` | 支持 5 款 1× 瞄具 |
 | `6` | `knell` | 圣装远古丧钟（主 · 杠杆步枪） | 双连发 | 综合 `200` RPM | `45 × 2` | `20` | `2.0s` | 满伤距离内每发爆头 67.5，支持 1× 瞄具 |
-| `7` | `latron` | 拉特龙（主 · 特殊步枪） | 点射 | WF 原版 `250.2` RPM（4.17 rps） | `70` | `15` | `2.4s` | `1.5×` 精确倍率 + 4 款 1× 瞄具 |
+| `7` | `latron` | 拉特龙（主 · 特殊步枪） | 点射 | WF 原版 `250.2` RPM（4.17 rps） | `70` | `15` | `2.4s` | `1.5×` 精确倍率 + 5 款 1× 瞄具 |
 | `8` | `bow` | 复合战弓（主 · 弓箭） | 蓄力释放 | 最长拉弓 `2.5s` | `50–300` | `10` | `1.5s` | 默认 `50`，每拉 `0.5s` 增加 `50` 伤（`50/100/150/200/250/300`）+ 5 段蓄力准星环 |
 | `9` | `smart_pistol` | 智慧手枪（主 · 自瞄武器） | 点射 | `300` RPM | `15` | `25` | `3.0s` | 自动锁定并瞄准 `70m` 内相机视野中最近无遮挡敌人 + 2D 实时锁定框 |
 | `0` | `deagle` | 沙漠之鹰（副武器） | 点射 | `260` RPM | `80` | `7` | `2.5s` | OW 极低后坐力重型手枪 |
@@ -284,10 +288,10 @@ wargame/
 ### 4.3 随仓直玩完整性清单（克隆即玩）
 
 - **离线资源**　`project/.godot/imported/` 随仓分发，175 份导入配置各对应一份导入资源和 `.md5`。清理素材前还需检查蒙德城按表面名加载的纹理、FBX 和 GLB 内嵌路径、皮肤清单及 `tools-archive` 的调用。删除源资源时一并移除对应导入记录和 `uid_cache.bin` 中的失效路径，保留其他资源的 UID。
-- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `433 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
-- 四个批处理入口共用 [启动试玩.bat](启动试玩.bat) 中的环境准备逻辑。编辑器与构建脚本通过 `call` 加 `--prepare` 获取路径并按需补齐引擎文件，本地服务器使用 `--local-server`。批处理文件保持 UTF-8 无 BOM 和 CRLF。
+- **便携引擎与轻量 Release 导出**：`tools/godot/Godot_v4.4.1-stable_win64.exe.zip`（66.07 MB）+ `tools/godot/_sc_` + [启动试玩.bat](启动试玩.bat) / [打开Godot编辑器.bat](打开Godot编辑器.bat)；另配 [project/export_presets.cfg](project/export_presets.cfg) 与 [构建发布包.bat](构建发布包.bat)，安装 4.4.1 Windows Release 导出模板后可一键导出约 `434 MiB`（`WARGAME.exe` + `WARGAME.pck`）的独立 Windows Release 发布包（输出至已 gitignore 的 `dist/`）。
+- 五个批处理入口共用 [启动试玩.bat](启动试玩.bat) 中的环境准备逻辑。编辑器与构建脚本通过 `call` 加 `--prepare` 获取路径并按需补齐引擎文件，本地服务器使用 `--local-server`。批处理文件保持 UTF-8 无 BOM 和 CRLF。
 - `project/import/weapon_textures.gd` 是 7 款武器 GLB 的编辑器导入脚本。按材质去重，转为无损 `PortableCompressedTexture2D` 前后比较格式、尺寸、mipmap 和全部字节，有任意差异就保留原始贴图。更新时同步提交 GLB 的 `.import` 和 `.godot/imported` 下匹配的 `.scn`、`.md5`。构建时排除该编辑器脚本。
-- **完整素材包**　包含 18 个角色烘焙模型、2 个对手战甲、纳西妲 FBX、阿哈与刻晴 GLB、蒙德城 19 个分区和风车网格、远景及寻路资源。武器目录包含 8 个基础 GLB 和 15 张 PBR 贴图，皮肤目录另有 8 个 GLB。项目含 31 个 `.gdshader`、12 个 `.gdshaderinc` 和 210 个 `scripts/` 运行时脚本。
+- **完整素材包**　包含 18 个角色烘焙模型、2 个对手战甲、纳西妲 FBX、阿哈与刻晴 GLB、蒙德城 19 个分区和风车网格、远景及寻路资源。武器目录包含 8 个基础 GLB 和 15 张 PBR 贴图，皮肤目录另有 8 个 GLB。项目含 31 个 `.gdshader`、12 个 `.gdshaderinc` 和 219 个 `scripts/` 运行时脚本。
 
 ---
 

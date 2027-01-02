@@ -3,12 +3,11 @@ extends Node3D
 
 # Thin Gen-2 First-Person Weapon Rig Orchestrator:
 # Coordinates WeaponModelFactory, WeaponAnimator, ViewmodelRecoilSpring, ViewmodelVfx,
-# and dynamic L1/L2/L3 drop-in skins for ALL firearms (GLB & procedural) + melee weapons.
+# and complete model skins for ALL firearms (GLB & procedural) + melee weapons.
 
 const Foundry = preload("res://scripts/characters/armor_foundry.gd")
 const Flexible = preload("res://scripts/weapons/geometry/flexible_whip.gd")
 const Arms = preload("res://scripts/characters/first_person_arms.gd")
-const SkinRegistry = preload("res://scripts/weapons/weapon_skin_registry.gd")
 const VIEW_FOV := WeaponSpecs.VIEW_FOV
 
 var roots: Dictionary
@@ -18,6 +17,7 @@ var _spring: ViewmodelRecoilSpring
 var _animator: WeaponAnimator
 var _arms: Arms
 var _hero := ""
+var _character_id := ""
 var _detail := false
 var _vfx: ViewmodelVfx
 var _laser_beams: Array[MeshInstance3D] = []
@@ -70,15 +70,16 @@ func setup() -> void:
 		set_melee_weapon(WeaponSpecs.DEFAULT_MELEE, default_mskin)
 
 
-func set_avatar(hero: String, detail: bool) -> void:
-	if hero == _hero and detail == _detail:
+func set_avatar(hero: String, detail: bool, skin_id := "default") -> void:
+	if hero == _hero and detail == _detail and skin_id == _character_id:
 		return
 	_hero = hero
+	_character_id = skin_id
 	_detail = detail
 	if not _arms:
 		_arms = Arms.new()
 		add_child(_arms)
-	_arms.visible = _arms.setup(hero, detail)
+	_arms.visible = _arms.setup(hero, detail, skin_id)
 	_animator.set_arms(_arms if _arms.visible else null)
 
 
@@ -133,11 +134,7 @@ func set_weapon_skin(gun_id: String, skin_id: String) -> void:
 			if spec.has("atlas") or String(desc.get("shader", "")) != "":
 				WeaponModelFactory.apply_uniform_material(glb_inst, Foundry.material_for_skin(gun_id, normalized, false))
 			else:
-				var mat_map := _base_weapon_mats.duplicate()
-				var overrides := SkinRegistry.build_glb_material_overrides(_base_weapon_mats, desc)
-				for k: String in overrides.keys():
-					mat_map[k] = overrides[k]
-				WeaponModelFactory.apply_material_map(glb_inst, mat_map)
+				WeaponModelFactory.apply_material_map(glb_inst, _base_weapon_mats)
 		return
 
 	if _custom_meshes.has(gun_id):
@@ -223,6 +220,10 @@ func set_melee_weapon(melee_id: String, skin_id: String = "") -> void:
 func set_optic_1x(optic_id: String) -> void:
 	for hm: ShaderMaterial in _holo_mats:
 		WeaponMaterials.apply_optic_1x(hm, optic_id)
+	for id: String in WeaponSpecs.GUN_ORDER:
+		if WeaponSpecs.uses_optic_1x(id) or WeaponSpecs.is_scoped(id):
+			var selection := optic_id if WeaponSpecs.uses_optic_1x(id) else WeaponSpecs.scope_style(id)
+			WeaponModelFactory.apply_optic_frame(roots[id], id, selection, 2, true)
 
 
 func reset_visual_state() -> void:
@@ -265,7 +266,7 @@ func world_muzzle(gun_id: String, camera: Camera3D) -> Vector3:
 
 
 func update_rig(player: PlayerController, dt: float) -> void:
-	set_avatar(player.avatar.hero, player.avatar.detail)
+	set_avatar(player.avatar.hero, player.avatar.detail, player.avatar.character_id)
 	var impact := player.cam_rig.visual_impact
 	position = Vector3(impact.x, -impact.y, 0.0) * 0.036
 	_spring.step(player, dt)

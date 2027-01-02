@@ -1,0 +1,10 @@
+{
+	"id": "kestrel",
+	"name": "隼翼",
+	"rig": "keqing",
+	"models": {
+		"play": "play.res",
+		"detail": "detail.res"
+	},
+	"author": "WARGAME"
+}

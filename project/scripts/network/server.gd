@@ -54,6 +54,12 @@ func _drop(peer: ENetPacketPeer) -> void:
 	if _actors.has(peer):
 		var actor: Runner = _actors[peer]
 		_actors.erase(peer)
+		var left := Wire.appearance(actor.slot)
+		for other: ENetPacketPeer in _actors:
+			# ENet can disconnect several peers in one poll before all
+			# of their disconnect events have been delivered.
+			if other.get_state() == ENetPacketPeer.STATE_CONNECTED:
+				other.send(0, left, ENetPacketPeer.FLAG_RELIABLE)
 		if _actors.is_empty():
 			wind = null
 			zone = null
@@ -61,11 +67,15 @@ func _drop(peer: ENetPacketPeer) -> void:
 		actor.queue_free()
 
 func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
-	if not _seen.has(peer): return
+	if not _seen.has(peer) or peer.get_state() != ENetPacketPeer.STATE_CONNECTED: return
 	if _actors.has(peer):
 		if channel == 1 and _actors[peer].receive(b):
 			_seen[peer] = _tick
-	elif channel == 0 and Wire.valid_hello(b) and _actors.size() < Wire.CAPACITY:
+	elif channel == 0:
+		if not Wire.valid_hello(b) or _actors.size() >= Wire.CAPACITY:
+			_seen.erase(peer)
+			peer.peer_disconnect_now(0)
+			return
 		var actor := Runner.new()
 		_city.add_child(actor)
 		_id = _id%65535+1
@@ -76,6 +86,14 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 			zone = Zone.new()
 		actor.setup(_id, b, _spawn(actor), _silent)
 		actor.motor.wind = wind
+		# Two short messages per existing peer, once per join. No catalog
+		# lookup here; the dedicated server doesn't need any client skins.
+		var joined := Wire.appearance(actor.slot, actor.profile)
+		for other: ENetPacketPeer in _actors:
+			if other.get_state() != ENetPacketPeer.STATE_CONNECTED: continue
+			var runner: Runner = _actors[other]
+			other.send(0, joined, ENetPacketPeer.FLAG_RELIABLE)
+			peer.send(0, Wire.appearance(runner.slot, runner.profile), ENetPacketPeer.FLAG_RELIABLE)
 		_actors[peer] = actor
 		_seen[peer] = _tick
 		print("Joined ", _id, " | players ", _actors.size())
@@ -107,7 +125,8 @@ func _physics_process(dt: float) -> bool:
 		if zone.damage(actor.vitals, actor.position, dt) or fell:
 			actor.respawn(_spawn(actor))
 	var packet := Wire.snapshot(_tick, actors, wind, zone)
-	for peer in _actors:
+	for peer: ENetPacketPeer in _actors:
+		if peer.get_state() != ENetPacketPeer.STATE_CONNECTED: continue
 		var target: Runner = _actors[peer]
 		Wire.set_recipient(packet, target.slot, target.vitals)
 		peer.send(1, packet, 0)

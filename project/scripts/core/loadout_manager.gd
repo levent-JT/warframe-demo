@@ -4,11 +4,13 @@ extends RefCounted
 # Persistent 10-slot Custom Loadout Manager.
 # Each slot stores:
 #   name (String), hero (String), mobility (float 0.6..1.2 -> HP 175..25 + 100 Shield),
-#   primary (String), primary_skin (String), secondary (String), secondary_skin (String), optic_1x (String).
+#   character_id, primary, primary_skin, secondary, secondary_skin, optic_1x, optic_scope (stable IDs).
 
 const MAX_SLOTS := 10
 const Roster = preload("res://scripts/characters/roster.gd")
 const Skins = preload("res://scripts/weapons/definitions/weapon_skins.gd")
+const Characters = preload("res://scripts/characters/character_skins.gd")
+const Optics = preload("res://scripts/weapons/optic_registry.gd")
 
 const DEFAULT_PRESETS := [
 	{"name": "配装 01 · 均衡突击", "hero": "keqing",  "mobility": ParkourConfig.DEFAULT_MOBILITY, "primary": "m4",           "primary_skin": "default",      "secondary": "deagle",      "secondary_skin": "default", "optic_1x": "panoramic"},
@@ -64,6 +66,11 @@ static func secondary_short_name(id: String) -> String:
 static func health_for_mobility(mob: float) -> int:
 	return int(ParkourConfig.health_for_mobility(mob))
 
+static func character_name(slot: Dictionary) -> String:
+	var character: Dictionary = Characters.get_skin(slot.hero, slot.get("character_id","default"))
+	if character.id != "default": return character.name
+	return Roster.NAMES.get(slot.hero, slot.hero)
+
 static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	var base: Dictionary = DEFAULT_PRESETS[clampi(slot_idx, 0, MAX_SLOTS - 1)]
 	var d: Dictionary = raw if raw is Dictionary else {}
@@ -99,12 +106,14 @@ static func sanitize_slot(raw: Variant, slot_idx: int) -> Dictionary:
 	return {
 		"name": name_val,
 		"hero": hero_val,
+		"character_id": Characters.validate(hero_val, d.get("character_id", "default")),
 		"mobility": mob_val,
 		"primary": pri_val,
 		"primary_skin": pri_skin,
 		"secondary": sec_val,
 		"secondary_skin": sec_skin,
 		"optic_1x": optic_val,
+		"optic_scope": Optics.validate("scope", d.get("optic_scope", "auto")),
 	}
 
 func reset_defaults() -> void:
@@ -131,12 +140,14 @@ func save_slot(idx: int, data: Dictionary) -> Dictionary:
 func apply_to_config(idx: int, config: ParkourConfig) -> Dictionary:
 	var slot := set_active(idx)
 	config.hero = String(slot.hero)
+	config.character_id = slot.character_id
 	config.mobility = float(slot.mobility)
 	var pri := String(slot.primary)
 	var sec := String(slot.secondary)
 	WeaponSpecs.set_weapon_skin(pri, String(slot.primary_skin))
 	WeaponSpecs.set_weapon_skin(sec, String(slot.secondary_skin))
 	config.lance_skin = WeaponSpecs.lance_skin
+	WeaponSpecs.optic_scope = slot.optic_scope
 	if Skins.uses_optic_1x(pri):
 		config.optic_1x = Skins.validate_optic_1x(slot.optic_1x)
 		WeaponSpecs.optic_1x = config.optic_1x

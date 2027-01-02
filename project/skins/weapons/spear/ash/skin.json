@@ -5,11 +5,5 @@
 	"author": "WARGAME",
 	"title_override": "长枪  白蜡木翼枪",
 	"description": "直纹木杆，锻钢柳叶枪头，铆接护条和锥形尾鐏。",
-	"sort_order": 5,
-	"mesh_script": "geometry.gd",
-	"shader": "res://shaders/melee_forge.gdshader",
-	"fx": {
-		"slash_color": "#a7b3bd18",
-		"heavy_color": "#c7ced327"
-	}
+	"sort_order": 5
 }

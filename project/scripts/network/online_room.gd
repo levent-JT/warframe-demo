@@ -16,6 +16,7 @@ const Prediction = preload("res://scripts/network/prediction.gd")
 const Remote = preload("res://scripts/network/remote_runner.gd")
 var active := false
 var remotes := {}
+var _profiles := {}
 var _host := ENetConnection.new()
 var _peer: ENetPacketPeer
 var _hello: PackedByteArray
@@ -30,7 +31,7 @@ var _open := false
 func begin(player: PlayerController, address: String, port: int, loadout: Dictionary) -> void:
 	process_physics_priority = 10
 	_player = player
-	_hello = Wire.hello(loadout.hero, loadout.primary, loadout.mobility)
+	_hello = Wire.hello(loadout.hero, loadout.primary, loadout.mobility, loadout)
 	if not address.is_valid_ip_address() or port < 1 or port > 65535 or not Wire.valid_hello(_hello):
 		close("请检查服务器 IP、端口和当前配装")
 		return
@@ -57,6 +58,7 @@ func _shutdown() -> void:
 		_weather.detach()
 		_weather = null
 	_prediction = null
+	_profiles.clear()
 	active = false
 	if _open:
 		if _peer and _peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
@@ -64,6 +66,19 @@ func _shutdown() -> void:
 		_host.destroy()
 		_open = false
 	set_physics_process(false)
+
+func _appearance(b: PackedByteArray) -> void:
+	var profile := Wire.read_appearance(b)
+	if profile.is_empty(): return
+	var id := int(profile.slot)
+	if profile.get("left", false):
+		_profiles.erase(id)
+		return
+	if id == _slot or _profiles.has(id) or _profiles.size() >= Wire.CAPACITY: return
+	# The reliable message may arrive on either side of the first snapshot.
+	_profiles[id] = profile
+	if remotes.has(id):
+		remotes[id].apply_appearance(profile)
 
 func _accept(b: PackedByteArray) -> void:
 	var states := Wire.states(b)
@@ -100,7 +115,7 @@ func _accept(b: PackedByteArray) -> void:
 		if not remotes.has(key):
 			var other := Remote.new()
 			add_child(other)
-			other.configure(states[key], _player)
+			other.configure(states[key], _player, _profiles.get(key, {}))
 			# The remote rig only samples the shared storm for cloth motion.
 			other.movement.wind = wind
 			remotes[key] = other
@@ -119,7 +134,11 @@ func _physics_process(dt: float) -> void:
 				_peer.send(0, _hello, ENetPacketPeer.FLAG_RELIABLE)
 				_host.flush()
 			ENetConnection.EVENT_RECEIVE:
-				_accept(_peer.get_packet())
+				var packet := _peer.get_packet()
+				if event[3] == 0:
+					_appearance(packet)
+				elif event[3] == 1:
+					_accept(packet)
 			_:
 				_peer = null
 				close("连接已断开，请检查地址、版本或房间人数")
