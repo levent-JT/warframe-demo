@@ -185,6 +185,10 @@ func _resolve_raycast_pattern(
 	var crouching := player.crouching if player else false
 	var spread_angle := WeaponSpecs.dynamic_spread(selected_gun, ads_blend, h_speed, airborne, crouching, bloom)
 	var has_smart_lock := smart_target != null and is_instance_valid(smart_target) and smart_target.alive
+	var scanner := player.combat_sys.smart_scanner
+	if player.online_match and WeaponSpecs.is_smart_aim(selected_gun) and scanner.has_lock():
+		has_smart_lock = true
+		smart_point = scanner.point
 
 	var phase: float = randf() * TAU if spread_angle > 0.00005 else 0.0
 	var victim_count: int = 0
@@ -223,12 +227,22 @@ func _resolve_raycast_pattern(
 			if offset_view:
 				_shot_ray.force_raycast_update()
 				var aim := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else origin + dir * 260.0
+				if player.online_match:
+					aim = origin + dir * scanner.remote_depth(origin,dir,origin.distance_to(aim))
 				_shot_ray.global_position = start
 				_shot_ray.target_position = start.direction_to(aim) * 260.0
 		# A lock changes the aim ray only. Both paths obey the same muzzle cover.
 		_shot_ray.force_raycast_update()
+		var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
+		var visual_hit := false
+		if player.online_match:
+			var ray := _shot_ray.target_position.normalized()
+			var limit := start.distance_to(target)
+			var depth := scanner.remote_depth(start,ray,limit)
+			if depth < limit:
+				target = start + ray * depth
+				visual_hit = true
 		if offset_view:
-			var target := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
 			if not barrel_hit.is_empty():
 				if start.distance_squared_to(barrel_hit.position) < start.distance_squared_to(target):
 					_emit_cover_hit(start, barrel_hit, beam_phase)
@@ -241,6 +255,12 @@ func _resolve_raycast_pattern(
 					_emit_cover_hit(muzzle, obstruction, beam_phase)
 					continue
 
+		if visual_hit:
+			# Predicted tracers stop on remote bodies. Only the authoritative
+			# hit message can flash the reticle or award damage and points.
+			if beam_phase >= 0.0: beam_traced.emit(muzzle, target, beam_phase)
+			else: shot_fired.emit(muzzle, target, Vector3.UP, false, "")
+			continue
 		if beam_phase >= 0.0:
 			var end := _shot_ray.get_collision_point() if _shot_ray.is_colliding() else start + _shot_ray.target_position
 			beam_traced.emit(muzzle, end, beam_phase)

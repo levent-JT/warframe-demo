@@ -13,6 +13,7 @@ var _render_dt := 0.0
 var _pose_pending := false
 signal hit_confirmed(killed: bool, is_headshot: bool)
 signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit_world: bool, surface: String)
+signal combat_edge(bit: int)
 signal wall_hop_fx(point: Vector3, normal: Vector3)
 signal bullet_jump_fx(pos: Vector3, dir: Vector3)
 signal double_jump_fx(pos: Vector3)
@@ -49,7 +50,7 @@ var combat_sys := WeaponCombat.new()
 var _collider: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _shot_ray: RayCast3D
-var online_parkour := false
+var online_match := false
 var remote_grounded := false
 var remote_pose := false
 
@@ -294,9 +295,14 @@ func handle_input_event(event: InputEvent) -> void:
 	if not mouse_captured:
 		return
 	var action: String = input_buf.handle_event(event, get_viewport())
-	if online_parkour and action not in ["mouse_motion", "autosprint", "perspective", "shoulder"]:
-		input_buf.consume_melee()
-		return
+	if online_match:
+		# Preserve short taps between the 32 Hz network samples. A client
+		# may request actions, never a hit, damage value or spawn position.
+		match action:
+			"reset_pos": return
+			"fire_tap": combat_edge.emit(1)
+			"reload": combat_edge.emit(2)
+			"melee": combat_edge.emit(4)
 	match action:
 		"mouse_motion":
 			var mm := event as InputEventMouseMotion
@@ -428,13 +434,13 @@ func scoped() -> bool:
 func _process(dt: float) -> void:
 	if camera == null:
 		return
-	var held: bool = not online_parkour and mouse_captured and input_buf.is_fire_held()
+	var held: bool = mouse_captured and input_buf.is_fire_held()
 	combat_sys.update_recoil_render(dt, held)
 	_render_dt = dt
 	_pose_pending = true
 	# Hitstop freezes the per-weapon and equip clocks together.
 	if not mouse_captured or hitstop_timer <= 0.0:
-		combat_sys.tick_trigger(dt,held,mouse_captured and not online_parkour,input_buf.melee_buffer > 0.0)
+		combat_sys.tick_trigger(dt,held,mouse_captured,input_buf.melee_buffer > 0.0)
 	_present_pose()
 	combat_sys.clear_melee_started()
 

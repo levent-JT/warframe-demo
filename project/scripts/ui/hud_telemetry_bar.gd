@@ -29,9 +29,10 @@ func setup() -> void:
 	_mobility.setup(self)
 	_weapons.setup(self)
 
-func refresh_keybinds(keybinds: KeybindManager) -> void:
+func refresh_keybinds(keybinds: KeybindManager, online := false) -> void:
 	_weapons.refresh_keybinds(keybinds)
-	_lbl_keys_hint.text = "[%s] 视角   [%s] 换肩   [TAB] 设置   [ESC] 地图" % [keybinds.get_short_label("perspective"), keybinds.get_short_label("shoulder")]
+	var hint := "[TAB] 得分   [ESC] 离开" if online else "[TAB] 设置   [ESC] 地图"
+	_lbl_keys_hint.text = "[%s] 视角   [%s] 换肩   %s" % [keybinds.get_short_label("perspective"), keybinds.get_short_label("shoulder"), hint]
 
 func push_cancel_event(from_s: String, to_s: String, speed: float) -> void:
 	var idx: int = _cancel_next

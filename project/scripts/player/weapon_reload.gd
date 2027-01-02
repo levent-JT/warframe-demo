@@ -21,6 +21,21 @@ func reset() -> void:
 func can_interrupt_with_fire() -> bool:
 	return timer > 0.0 and _shell_time > 0.0
 
+# Restore the authoritative phase without replaying a reload start or a
+# shell insertion. The normal client clock takes over between snapshots.
+func sync_phase(inventory: Inventory, left: float, total: float) -> void:
+	if left <= 0.0:
+		if timer > 0.0: reset()
+		return
+	var stats := WeaponSpecs.get_gun_stats(inventory.selected_gun)
+	timer = left
+	duration = total
+	_insert_played = left <= total * 0.48
+	_shell_time = float(stats.get("shell_time",0.0))
+	if _shell_time > 0.0:
+		var count := inventory.current_max_ammo() - inventory.current_ammo()
+		_until_insert = maxf(EPSILON, left - maxi(0,count-1)*_shell_time)
+
 func insert_weight() -> float:
 	if not can_interrupt_with_fire() or _until_insert >= _shell_time:
 		return 0.0

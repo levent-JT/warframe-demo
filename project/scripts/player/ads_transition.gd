@@ -17,6 +17,7 @@ var _swap_t := 1.0
 var _focus_ray := PhysicsRayQueryParameters3D.new()
 var _shoulder_offset := Vector3.ZERO
 var _depth := 0.0
+var player_depth: Callable
 
 func _init() -> void:
 	_focus_ray.collision_mask = 3 # World and targets. Exclude the player capsule.
@@ -73,6 +74,8 @@ func converge(camera: Camera3D, offset: Vector3) -> void:
 		_focus_ray.to = _focus_ray.from - basis.z * FOCUS_LIMIT
 		var hit := camera.get_world_3d().direct_space_state.intersect_ray(_focus_ray)
 		_depth = _focus_ray.from.distance_to(hit.position) if not hit.is_empty() else FOCUS_LIMIT
+		if player_depth.is_valid():
+			_depth = player_depth.call(_focus_ray.from, -basis.z, _depth)
 	# Relative parallax follows the lens, even when ADS is reversed halfway.
 	# Limit the correction for geometry too close to aim at from the eye.
 	var ray := _shoulder_offset * travel()

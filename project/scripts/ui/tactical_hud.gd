@@ -8,7 +8,10 @@ extends CanvasLayer
 signal join_room(address: String, port: int)
 signal cancel_join()
 signal resume_requested()
-var room_size := 0
+var room_size := 0:
+	set(value):
+		room_size = value
+		if _telemetry: _telemetry.refresh_keybinds(keybinds, room_size > 0)
 signal open_settings_requested()
 signal close_settings_requested()
 signal settings_changed()
@@ -185,7 +188,7 @@ func push_cancel_event(from_s: String, to_s: String, speed: float) -> void:
 	_telemetry.push_cancel_event(from_s, to_s, speed)
 
 func refresh_keybind_texts() -> void:
-	_telemetry.refresh_keybinds(keybinds)
+	_telemetry.refresh_keybinds(keybinds,room_size > 0)
 	_start_overlay.refresh_keybinds(keybinds)
 	_start_overlay.refresh_loadout_summary()
 	_start_overlay.show_weapon(player.selected_gun, keybinds)
@@ -193,11 +196,11 @@ func refresh_keybind_texts() -> void:
 func update_hud(zone_name: String, dt: float) -> void:
 	if player == null:
 		return
-	round_display.queue_redraw()
+	round_display.update_display(not (_start_overlay.visible or tuning_open or respawn_open))
 	if _start_overlay.visible or respawn_open:
 		return
 	if room_size > 0:
-		zone_name = "联机跑酷  %d/12  ·  Esc 离开" % room_size
+		zone_name = "联机混战  %d/12  ·  P%02d" % [room_size,round_display.room.duel.slot]
 	_telemetry.update_telemetry(player, config, zone_name, dt)
 	_reticle.tick(dt)
 
@@ -206,6 +209,7 @@ func room_status(waiting: bool, hint: String) -> void:
 
 func configure_menu(id: int, _quality: int, state) -> void:
 	round_display.session = state
+	round_display.minimap.select_map(id)
 	_start_overlay.refresh(id, state)
 	_start_overlay.show_weapon(player.selected_gun, keybinds)
 

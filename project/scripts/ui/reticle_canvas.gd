@@ -192,14 +192,15 @@ func _draw_smart_pistol_lock(c: Vector2) -> void:
 	# Subtle Titanfall-style wide scan frame corners around reticle
 	var half := Vector2(minf(size.x * 0.16, 150.0), minf(size.y * 0.16, 95.0))
 	var corner := 14.0
-	var frame_col := Color(gold.r, gold.g, gold.b, 0.42) if cs.smart_lock_target != null else Color(cyan.r, cyan.g, cyan.b, 0.28)
+	var locked := cs.smart_scanner.has_lock()
+	var frame_col := Color(gold.r, gold.g, gold.b, 0.42) if locked else Color(cyan.r, cyan.g, cyan.b, 0.28)
 	for sx: float in [-1.0, 1.0]:
 		for sy: float in [-1.0, 1.0]:
 			var p := c + Vector2(half.x * sx, half.y * sy)
 			draw_line(p, p + Vector2(-sx * corner, 0.0), frame_col, 1.5, true)
 			draw_line(p, p + Vector2(0.0, -sy * corner), frame_col, 1.5, true)
 
-	if cs.smart_lock_target == null or not is_instance_valid(cs.smart_lock_target) or not cs.smart_lock_target.alive:
+	if not locked:
 		return
 	var cam := _player.camera
 	if cam == null or cam.is_position_behind(cs.smart_lock_point):

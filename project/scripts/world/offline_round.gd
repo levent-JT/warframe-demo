@@ -10,6 +10,7 @@ const Rival = preload("res://scripts/characters/arena_rival.gd")
 const RivalAi = preload("res://scripts/world/rival_ai_controller.gd")
 const Maps = preload("res://scripts/world/circuit_maps.gd")
 const HealthShield = preload("res://scripts/core/health_shield_component.gd")
+const Radar = preload("res://scripts/world/radar_contacts.gd")
 
 const NAMES := ["你", "RIFT", "MICA", "ONYX", "LUX", "EMBER"]
 const GOAL := 15
@@ -19,6 +20,7 @@ signal player_died(killer_name: String)
 signal player_respawned()
 
 var scores: Array[int] = []
+var contacts := Radar.new()
 var player_vitals := HealthShield.new()
 var max_hp: float:
 	get: return player_vitals.max_hp
@@ -74,6 +76,8 @@ func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: 
 		weather.running = active
 	var map_arena = world.arena if world != null else null
 	_ai.setup(nav, map_arena, zone)
+	_ai.fired.connect(contacts.reveal)
+	player.combat_sys.shot_committed.connect(_on_player_fire)
 	_spawns.clear()
 	if map_arena != null and not map_arena.spawns.is_empty():
 		_spawns = map_arena.spawns
@@ -105,6 +109,14 @@ func setup(arena: WorldBuilder, user: PlayerController, nav: AStarGrid2D, font: 
 			rival.badge.visibility_range_end = 75.0
 		fighters.append(rival)
 
+func _on_player_fire() -> void:
+	# Spawn protection affects incoming damage only.
+	if active and player_vitals.alive:
+		contacts.reveal(0, player.global_position)
+
+func _exit_tree() -> void:
+	contacts.clear()
+
 func _on_rival_eliminated(victim_slot: int, killer_slot: int, death_pos: Vector3, scatter_dir: Vector3) -> void:
 	if world != null:
 		world.spawn_sparks(death_pos, scatter_dir, 18, Color(1.0, 0.48, 0.18), CombatVfxPool.Surface.ARMOR)
@@ -116,6 +128,7 @@ func _source_name(source: int) -> String:
 func record(source: int, victim: int) -> void:
 	if winner >= 0:
 		return
+	contacts.forget(victim)
 	message = "%s   ›   %s" % [_source_name(source), NAMES[victim]]
 	feed_time = 2.0
 	if victim == 0:
@@ -134,6 +147,7 @@ func record(source: int, victim: int) -> void:
 	if scores[source] >= GOAL:
 		winner = source
 		active = false
+		contacts.clear()
 		for fi: int in range(1, fighters.size()):
 			(fighters[fi] as Rival).match_locked = true
 		player.mouse_captured = false
@@ -183,6 +197,7 @@ func _physics_process(dt: float) -> void:
 	if not active or winner >= 0:
 		return
 	seconds += dt
+	contacts.advance(dt)
 	if zone:
 		zone.advance(dt)
 	protection = maxf(0.0, protection - dt)

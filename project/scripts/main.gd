@@ -280,6 +280,7 @@ func _deploy_online(spawn: Vector3) -> void:
 	audio.stop_world()
 	_apply_loadout(loadouts.active_index, true)
 	hud.round_display.room = room
+	room.duel.world = world
 	player.spawn_pos = spawn
 	player.reset_position()
 	player.yaw = room.zone.facing_from(spawn)

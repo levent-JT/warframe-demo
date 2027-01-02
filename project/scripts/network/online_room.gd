@@ -14,6 +14,7 @@ var _weather: WindScene
 const Wire = preload("res://scripts/network/room_protocol.gd")
 const Prediction = preload("res://scripts/network/prediction.gd")
 const Remote = preload("res://scripts/network/remote_runner.gd")
+var duel := preload("res://scripts/network/client_match.gd").new()
 var active := false
 var remotes := {}
 var _profiles := {}
@@ -51,9 +52,10 @@ func _exit_tree() -> void:
 	_shutdown()
 
 func _shutdown() -> void:
+	duel.stop()
 	if _prediction and is_instance_valid(_player):
 		_prediction.stop()
-		_player.online_parkour = false
+		_player.online_match = false
 	if is_instance_valid(_weather):
 		_weather.detach()
 		_weather = null
@@ -73,6 +75,7 @@ func _appearance(b: PackedByteArray) -> void:
 	var id := int(profile.slot)
 	if profile.get("left", false):
 		_profiles.erase(id)
+		duel.forget(id)
 		return
 	if id == _slot or _profiles.has(id) or _profiles.size() >= Wire.CAPACITY: return
 	# The reliable message may arrive on either side of the first snapshot.
@@ -94,10 +97,11 @@ func _accept(b: PackedByteArray) -> void:
 	if not active:
 		_slot = id
 		active = true
-		_player.online_parkour = true
+		_player.online_match = true
 		_cursor = tick - 2.0
 		joined.emit(local.pos)
 		if not _open: return
+		duel.setup(_player,id)
 		_weather = WindScene.new()
 		add_child(_weather)
 		_weather.setup(_player, wind, true)
@@ -109,6 +113,7 @@ func _accept(b: PackedByteArray) -> void:
 	_prediction.reconcile(local)
 	for key in remotes.keys():
 		if not states.has(key):
+			duel.forget(key)
 			remotes[key].queue_free()
 			remotes.erase(key)
 	for key in states:
@@ -120,12 +125,14 @@ func _accept(b: PackedByteArray) -> void:
 			other.movement.wind = wind
 			remotes[key] = other
 		remotes[key].push(tick, states[key])
+	duel.snapshot(local,states,tick,remotes)
 	if changed: population.emit(1 + remotes.size())
 	_last_receive = Time.get_ticks_msec()
 
 func _physics_process(dt: float) -> void:
 	if not _open: return
 	respawn_flash = maxf(0.0, respawn_flash - dt)
+	if active: duel.advance(dt)
 	for i in 64:
 		var event := _host.service(0)
 		match event[0]:
@@ -136,7 +143,10 @@ func _physics_process(dt: float) -> void:
 			ENetConnection.EVENT_RECEIVE:
 				var packet := _peer.get_packet()
 				if event[3] == 0:
-					_appearance(packet)
+					if packet.size() >= 2 and packet.decode_u16(0) == 0:
+						duel.receive(packet,_tick,remotes)
+					else:
+						_appearance(packet)
 				elif event[3] == 1:
 					_accept(packet)
 			_:
@@ -148,7 +158,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if not active: return
 	_prediction.correct(dt)
-	var cmd := _prediction.sample()
+	var cmd := _prediction.sample(_tick)
 	if not cmd.is_empty():
 		_peer.send(1, cmd, 0)
 		_host.flush()

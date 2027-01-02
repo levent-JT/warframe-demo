@@ -8,6 +8,9 @@ var _frame := Frame.new()
 var _edges := 0
 var _shift := 0
 var _history := PackedByteArray()
+var _combat_history := PackedByteArray()
+var _combat_edges := 0
+var _last_command := 0
 var _positions := {}
 var _ack := 0
 var _remaining := Vector3.ZERO
@@ -19,13 +22,18 @@ func start(player: PlayerController, spawn_id := 0) -> void:
 	_player = player
 	life = spawn_id
 	_history.resize(Wire.HISTORY)
+	_combat_history.resize(Wire.HISTORY)
 	player.input_buf.movement_edge.connect(record)
+	player.combat_edge.connect(record_combat)
 
 func respawn(s: Dictionary) -> void:
 	# Keep the command sequence monotonic, but don't replay any displacement
 	# or pending presses from the previous life, even if a snapshot was lost.
 	life = s.life
 	_history.fill(0)
+	_combat_history.fill(0)
+	_combat_edges = 0
+	_last_command = 0
 	_edges = 0
 	_shift = 0
 	_positions.clear()
@@ -43,6 +51,7 @@ func respawn(s: Dictionary) -> void:
 
 func stop() -> void:
 	_player.input_buf.movement_edge.disconnect(record)
+	_player.combat_edge.disconnect(record_combat)
 
 func record(edge: int) -> void:
 	# Up to four ordered presses per network step (including a double tap).
@@ -50,12 +59,28 @@ func record(edge: int) -> void:
 		_edges |= edge << _shift
 		_shift += 2
 
-func sample() -> PackedByteArray:
+func record_combat(bit: int) -> void:
+	# Match the local trigger queue: a later melee or shot supersedes the
+	# opposite action if both landed between network samples.
+	if bit & 1: _combat_edges &= ~4
+	if bit & 4: _combat_edges &= ~1
+	_combat_edges |= bit & Wire.PRESS_MASK
+
+func sample(view_tick := 0) -> PackedByteArray:
+	var controls := _player.input_buf
+	# Replays supply command frames directly instead of emitting input events.
+	if controls.command:
+		var pressed := controls.command.buttons & ~_last_command
+		if pressed & Frame.BTN_FIRE: record_combat(1)
+		if pressed & Frame.BTN_RELOAD: record_combat(2)
+		if pressed & Frame.BTN_MELEE: record_combat(4)
+		_last_command = controls.command.buttons
+	else:
+		_last_command = 0
 	_phase += Wire.RATE
 	if _phase < Engine.physics_ticks_per_second:
 		return PackedByteArray()
 	_phase -= Engine.physics_ticks_per_second
-	var controls := _player.input_buf
 	_frame.tick += 1
 	_frame.yaw = _player.yaw
 	_frame.pitch = _player.pitch
@@ -65,13 +90,23 @@ func sample() -> PackedByteArray:
 	if controls.is_jump_held(): _frame.buttons |= Frame.BTN_JUMP
 	if controls.wants_sprint(): _frame.buttons |= Frame.BTN_SPRINT
 	if controls.is_aim_held(): _frame.buttons |= Frame.BTN_AIM
+	var secondary := _player.active_weapon == "blade" or _player.selected_gun == _player.combat_sys.secondary_gun
+	if controls.command and controls.command.weapon_slot >= 0:
+		secondary = controls.command.weapon_slot == 1
+	var combat := _combat_edges
+	if controls.is_fire_held(): combat |= Wire.HOLD_FIRE
+	if secondary: combat |= Wire.SECONDARY
+	_combat_history.insert(0,combat)
+	_combat_history.resize(Wire.HISTORY)
+	_combat_edges = 0
 	_history.insert(0, _edges)
 	_history.resize(Wire.HISTORY)
 	_edges = 0
 	_shift = 0
 	_positions[_frame.tick] = _player.position - _offset
 	_positions.erase(_frame.tick-96)
-	return Wire.encode(_frame, _history, life)
+	return Wire.encode(_frame, _history, life, _combat_history, view_tick,
+		_player.camera.global_position, -_player.camera.global_basis.z)
 
 func reconcile(s: Dictionary) -> void:
 	if s.ack <= _ack or not _positions.has(s.ack): return

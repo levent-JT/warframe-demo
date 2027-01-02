@@ -16,6 +16,9 @@ const AdsTransition = preload("res://scripts/player/ads_transition.gd")
 
 var third_person := true
 var _ads := AdsTransition.new()
+func set_player_depth(query: Callable) -> void:
+	_ads.player_depth = query
+
 var pose_ads: float:
 	get: return _ads.visual
 var render_ads: float:

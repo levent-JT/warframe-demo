@@ -7,6 +7,7 @@ extends RefCounted
 # hitscan/recoil to BallisticsSolver, and melee combos to MeleeCombat.
 
 signal prepare_shot()
+signal shot_committed()
 signal hit_confirmed(killed: bool, is_headshot: bool)
 signal shot_fired(start_pos: Vector3, end_pos: Vector3, hit_normal: Vector3, hit_world: bool, surface: String)
 signal slam_shockwave_fx(pos: Vector3)
@@ -161,6 +162,12 @@ func lever_stroke() -> float:
 
 func get_current_ammo() -> int:
 	return inventory.current_ammo()
+
+func sync_network_magazine(gun: String, rounds: int, left: float, total: float) -> void:
+	if gun != selected_gun: return
+	ammo[gun] = clampi(rounds, 0, get_current_max_ammo())
+	if (left > 0.0) != (reload_timer > 0.0) or absf(left-reload_timer) > 0.12:
+		_reload.sync_phase(inventory,left,total)
 
 func get_current_max_ammo() -> int:
 	return inventory.current_max_ammo()
@@ -371,6 +378,8 @@ func _perform_shoot(override_damage: float = -1.0) -> float:
 	if is_smart and smart_scanner.target != null and not smart_scanner.target.alive:
 		refresh_smart_lock()
 	ammo[selected_gun] = int(ammo[selected_gun]) - cost
+	# One paid discharge, independent of pellet count or beam render samples.
+	shot_committed.emit()
 
 	if stats.has("beam_duration"):
 		beam.start(stats)

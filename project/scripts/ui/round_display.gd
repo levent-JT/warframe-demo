@@ -4,7 +4,10 @@ const WindIndicator = preload("res://scripts/ui/wind_indicator.gd")
 const ZoneIndicator = preload("res://scripts/ui/zone_indicator.gd")
 const OnlineRoom = preload("res://scripts/network/online_room.gd")
 const HealthShield = preload("res://scripts/core/health_shield_component.gd")
+const Minimap = preload("res://scripts/ui/minimap.gd")
+const Events = preload("res://scripts/network/combat_events.gd")
 
+var minimap := Minimap.new()
 var room: OnlineRoom
 var session
 var player: PlayerController
@@ -17,6 +20,20 @@ func setup(face: Font, p: PlayerController = null) -> void:
 	player = p
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(minimap)
+	minimap.show_behind_parent = true
+	minimap.setup(font)
+
+func update_display(playing: bool) -> void:
+	queue_redraw()
+	if not playing:
+		minimap.hide()
+	elif is_instance_valid(room) and room.active:
+		minimap.present(player, room.zone, room.duel.contacts, room.duel.slot)
+	elif is_instance_valid(session):
+		minimap.present(player, session.zone, session.contacts, 0)
+	else:
+		minimap.present(player, null, null, 0)
 
 func _text(caption: String, x: float, y: float, pixels: int, tint: Color, width := 240.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	draw_string(font,Vector2(x,y),caption,align,width,pixels,tint)
@@ -50,26 +67,38 @@ func _draw() -> void:
 			_text(str(session.scores[slot]), x + 210, 190 + i * 45, 19, tint, 112)
 		return
 
-	if has_session:
+	var online := is_instance_valid(room) and room.active
+	var battle = room.duel if online else session
+	if has_session or online:
 		draw_rect(Rect2(mid-175,18,350,42),ink)
-		var lead: int = session.scores.max()
-		_text("你    %02d" % session.scores[0],mid-175,45,17,cyan,105)
-		_text("目标   %d" % session.GOAL,mid-65,45,15,Color.WHITE,130)
+		var lead: int = battle.lead if online else session.scores.max()
+		var score: int = battle.scores.get(battle.slot,0) if online else session.scores[0]
+		_text("你    %02d" % score,mid-175,45,17,cyan,105)
+		_text("目标   %d" % (Events.GOAL if online else session.GOAL),mid-65,45,15,Color.WHITE,130)
 		_text("领先   %02d" % lead,mid+65,45,16,pink,105)
-		if session.feed_time>0:
+		if online and battle.win_left > 0.0:
+			draw_rect(Rect2(mid-162,65,324,32),ink)
+			_text("%s  获胜   ·   新一局已开始" % battle.winner,mid-162,87,16,gold,324)
+		elif (battle.feed_left if online else session.feed_time) > 0:
 			draw_rect(Rect2(mid-100,65,200,32),ink)
-			_text(session.message,mid-100,87,15,Color.WHITE,200)
+			_text(battle.feed if online else session.message,mid-100,87,15,Color.WHITE,200)
+	if online:
+		if battle.damage_left > 0.0:
+			var pt := size * 0.5 + Vector2(27,-26)
+			var text := str(battle.last_damage)
+			draw_string_outline(font,pt,text,HORIZONTAL_ALIGNMENT_LEFT,64,15,3,INK_DARK)
+			draw_string(font,pt,text,HORIZONTAL_ALIGNMENT_LEFT,64,15,Color.WHITE)
+		if Input.is_physical_key_pressed(KEY_TAB): _scoreboard()
 
 	if is_instance_valid(player):
-		WindIndicator.draw(self, font, player, 102.0 if has_session else 18.0)
+		WindIndicator.draw(self, font, player, 102.0 if has_session or online else 18.0)
 
-	var online := is_instance_valid(room) and room.active
 	var zone: ZoneIndicator.Zone = room.zone if online else (session.zone if has_session else null)
 	var vitals: HealthShield = room.vitals if online else (session.player_vitals if has_session else null)
 	var exposed := false
-	if zone and vitals.alive and not hide_respawn_banner:
+	if zone and vitals.alive and minimap.visible:
 		exposed = zone.outside(player.global_position)
-		ZoneIndicator.draw(self, font, player, zone, room.respawn_flash if online else 0.0)
+		ZoneIndicator.draw(self, font, player, zone, room.respawn_flash if online else 0.0, Minimap.FOOT)
 
 	# Unified Warframe-style Dual Shield (100) + Mobility-Scaled Health (25..175) Vitals Panel
 	var cur_max_hp: float = vitals.max_hp if vitals else (player.config.get_max_health() if player and player.config else ParkourConfig.BASE_HEALTH)
@@ -94,8 +123,8 @@ func _draw() -> void:
 	_text("护盾  %03d / %03d" % [ceili(cur_sh), roundi(cur_max_sh)], px + 14.0, py + 23.0, 14, sh_col, 150.0, HORIZONTAL_ALIGNMENT_LEFT)
 	var sh_tag := ""
 	var sh_tag_col := Color(0.70, 0.80, 0.88)
-	if has_session and session.protection > 0.0:
-		sh_tag = "保护 %.1fs" % session.protection
+	if battle and battle.protection > 0.0:
+		sh_tag = "保护 %.1fs" % battle.protection
 		sh_tag_col = Color.WHITE
 	elif cur_sh < cur_max_sh - 0.1:
 		if sh_delay > 0.0:
@@ -111,27 +140,45 @@ func _draw() -> void:
 	draw_rect(Rect2(px + 14.0, py + 30.0, (pw - 28.0) * sh_ratio, 7.0), cyan)
 
 	# Health row
-	var hp_col := mint if (has_session and session.heal_flash > 0.05) else (Color.WHITE if hp_ratio > 0.35 else pink)
-	var hp_bar_col := mint if (has_session and session.heal_flash > 0.05) else (Color("e8f2ff") if hp_ratio > 0.35 else pink)
+	var hp_col := mint if (battle and battle.heal_flash > 0.05) else (Color.WHITE if hp_ratio > 0.35 else pink)
+	var hp_bar_col := mint if (battle and battle.heal_flash > 0.05) else (Color("e8f2ff") if hp_ratio > 0.35 else pink)
 	if exposed:
 		hp_col = pink
 		hp_bar_col = pink
 	var hp_display := maxi(1, ceili(cur_hp - 0.000001)) if cur_hp > 0.0 else 0
 	_text("生命  %03d / %03d" % [hp_display, roundi(cur_max_hp)], px + 14.0, py + 58.0, 15, hp_col, 150.0, HORIZONTAL_ALIGNMENT_LEFT)
-	if has_session and session.heal_flash > 0.05:
+	if battle and battle.heal_flash > 0.05:
 		_text("击杀回满", px + 168.0, py + 58.0, 12, mint, 110.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		_text("总计 %d" % [hp_display + ceili(cur_sh)], px + 168.0, py + 58.0, 12, Color(0.68, 0.78, 0.86), 110.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(px + 14.0, py + 65.0, pw - 28.0, 7.0), Color("3a2530"))
 	draw_rect(Rect2(px + 14.0, py + 65.0, (pw - 28.0) * hp_ratio, 7.0), hp_bar_col)
 
-	if has_session:
-		if session.hurt > 0.0:
-			draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.18,0.09,session.hurt*0.42))
-		if session.shield_broken_flash > 0.0:
-			draw_rect(Rect2(Vector2.ZERO,size),Color(0.20,0.82,1.0,session.shield_broken_flash*0.26))
-		if session.heal_flash > 0.0:
-			draw_rect(Rect2(Vector2.ZERO,size),Color(0.24,0.96,0.62,session.heal_flash*0.14))
-		if session.respawn>0 and not hide_respawn_banner:
+	if battle:
+		if battle.hurt > 0.0:
+			draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.18,0.09,battle.hurt*0.42))
+		var broken: float = battle.shield_flash if online else session.shield_broken_flash
+		if broken > 0.0:
+			draw_rect(Rect2(Vector2.ZERO,size),Color(0.20,0.82,1.0,broken*0.26))
+		if battle.heal_flash > 0.0:
+			draw_rect(Rect2(Vector2.ZERO,size),Color(0.24,0.96,0.62,battle.heal_flash*0.14))
+		if has_session and session.respawn>0 and not hide_respawn_banner:
 			draw_rect(Rect2(mid-170,size.y*0.54,340,58),ink)
 			_text("重新部署    %.1f s" % session.respawn,mid-170,size.y*0.54+37,20,Color.WHITE,340)
+
+const INK_DARK := Color("081420e8")
+
+func _scoreboard() -> void:
+	var match_state := room.duel
+	var order := match_state.scores.keys()
+	order.sort_custom(func(a:int,b:int) -> bool:
+		return a < b if match_state.scores[a] == match_state.scores[b] else match_state.scores[a] > match_state.scores[b])
+	var x := size.x - 306.0
+	draw_rect(Rect2(x,75,280,62+order.size()*32),INK_DARK)
+	_text("自由混战  /  实时得分",x+18,108,16,Color("68eaff"),244,HORIZONTAL_ALIGNMENT_LEFT)
+	for i in order.size():
+		var id: int = order[i]
+		var color := Color("68eaff") if id == match_state.slot else Color.WHITE
+		var y := 146.0+i*32.0
+		_text("%02d    P%02d%s" % [i+1,id,"   你" if id == match_state.slot else ""],x+18,y,15,color,172,HORIZONTAL_ALIGNMENT_LEFT)
+		_text(str(match_state.scores[id]),x+190,y,16,color,68,HORIZONTAL_ALIGNMENT_RIGHT)

@@ -6,6 +6,10 @@ const Frame = preload("res://scripts/player/player_input_frame.gd")
 const Optics = preload("res://scripts/weapons/optic_registry.gd")
 var _launch := -1
 var _samples: Array[Dictionary] = []
+var _profile := {}
+var _shown := ""
+var _beam: BeamEffect
+var _beam_left := 0.0
 
 func configure(state: Dictionary, local: PlayerController, profile: Dictionary = {}) -> void:
 	remote_pose = true
@@ -21,6 +25,9 @@ func configure(state: Dictionary, local: PlayerController, profile: Dictionary =
 	avatar.detail = local.avatar.detail
 	avatar.setup()
 	add_child(avatar)
+	combat_sys.primary_gun = state.gun
+	combat_sys.secondary_gun = state.secondary
+	selected_melee = LoadoutManager.resolve_melee_for_secondary(state.secondary)
 	selected_gun = state.gun
 	apply_appearance(profile)
 	position = state.pos
@@ -29,15 +36,31 @@ func configure(state: Dictionary, local: PlayerController, profile: Dictionary =
 func apply_appearance(profile: Dictionary) -> void:
 	# The snapshot decides who and what is equipped. Catalog keys only
 	# select local cosmetics for that pair; never change the viewer's loadout.
-	if profile.get("hero") != config.hero or profile.get("gun") != selected_gun:
+	if profile.get("hero") != config.hero or profile.get("gun") != combat_sys.primary_gun or profile.get("secondary") != combat_sys.secondary_gun:
 		profile = {}
-	avatar.weapon_skin_override = WeaponSpecs.Skins.validate_weapon_skin(selected_gun, profile.get("primary_skin"))
-	var kind := "scope" if WeaponSpecs.is_scoped(selected_gun) else "1x"
-	avatar.optic_override = Optics.validate(kind, profile.get("optic"))
+	_profile = profile
 	avatar.choose(config.hero, profile.get("character_id", "default"))
 	config.character_id = avatar.character_id
-	if kind == "1x": config.optic_1x = avatar.optic_override
+	_equip(active_weapon == "blade" or selected_gun == combat_sys.secondary_gun)
 	avatar.refresh_weapon_skin()
+
+func _equip(second: bool) -> void:
+	var id := combat_sys.secondary_gun if second else combat_sys.primary_gun
+	_shown = id
+	active_weapon = "blade" if WeaponSpecs.is_melee_weapon(id) else "rifle"
+	selected_gun = combat_sys.primary_gun if active_weapon == "blade" else id
+	var key := "secondary_skin" if second else "primary_skin"
+	avatar.weapon_skin_override = WeaponSpecs.Skins.validate_weapon_skin(id, _profile.get(key))
+	var kind := "scope" if WeaponSpecs.is_scoped(id) else "1x"
+	avatar.optic_override = Optics.validate(kind, _profile.get("optic"))
+	if kind == "1x": config.optic_1x = avatar.optic_override
+
+func beam_trace(start: Vector3, end: Vector3, phase: float) -> void:
+	if not _beam:
+		_beam = BeamEffect.new()
+		add_child(_beam)
+	_beam.trace(start,end,phase)
+	_beam_left = 0.18
 
 func push(tick: int, state: Dictionary) -> void:
 	if not _samples.is_empty() and _samples.back().life != state.life:
@@ -45,6 +68,7 @@ func push(tick: int, state: Dictionary) -> void:
 		_samples.clear()
 		_launch = -1
 		avatar.reset_motion()
+		if _beam: _beam.clear()
 	state.tick = tick
 	_samples.append(state)
 	if _samples.size() > 10:
@@ -65,6 +89,18 @@ func present(cursor: float, dt: float) -> void:
 	remote_grounded = bool(a.flags & 1)
 	crouching = bool(a.flags & 2)
 	input_buf.command.buttons = Frame.BTN_AIM if a.flags & 8 else 0
+	if _shown != (a.secondary if a.secondary_active else a.gun):
+		_equip(a.secondary_active)
+	ads_blend = lerpf(a.ads,b.ads,t)
+	combat = a.combat
+	combat_duration = a.combat_duration
+	combat_timer = lerpf(a.combat_timer,b.combat_timer,t) if a.combat == b.combat else a.combat_timer
+	combat_sys.bow_charge = a.bow_charge
+	combat_sys.bow_drawing = a.bow_drawing
+	combat_sys.ammo[selected_gun] = a.ammo
+	reload_duration = a.reload_duration
+	reload_timer = lerpf(a.reload_left,b.reload_left,t) if b.reload_left <= a.reload_left else a.reload_left
+	recoil_kick = move_toward(recoil_kick,0.0,dt*5.5)
 	locomotion = a.mode
 	roll_kind = a.roll
 	roll_timer = lerpf(a.timer, b.timer, t) if b.timer <= a.timer else a.timer
@@ -91,5 +127,8 @@ func present(cursor: float, dt: float) -> void:
 		avatar.costume.obstacles.sample(self)
 
 func _process(dt: float) -> void:
+	if _beam_left > 0.0:
+		_beam_left -= dt
+		if _beam_left <= 0.0: _beam.clear()
 	if _launch >= 0:
 		avatar.update_player(self, dt)

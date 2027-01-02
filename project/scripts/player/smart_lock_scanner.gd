@@ -8,14 +8,60 @@ var target: TargetBot = null
 var point: Vector3 = Vector3.ZERO
 var distance: float = 0.0
 var _los := PhysicsRayQueryParameters3D.new()
+var _remote_slot := -1
+var _assist := preload("res://scripts/network/aim_assist.gd").new()
+var _pose := preload("res://scripts/network/server_hit_pose.gd").new()
+var _centers := {}
+var _remotes := {}
 
 func _init() -> void:
 	_los.collision_mask = 1
 
 func clear() -> void:
 	target = null
+	_remote_slot = -1
 	point = Vector3.ZERO
 	distance = 0.0
+
+func has_lock() -> bool:
+	return _remote_slot > 0 or (is_instance_valid(target) and target.alive)
+
+func remote_depth(origin: Vector3, dir: Vector3, limit: float) -> float:
+	for id: int in _remotes:
+		var other := _remotes[id] as PlayerController
+		if not is_instance_valid(other) or other.is_queued_for_deletion(): continue
+		_pose.sample_display(other)
+		limit = minf(limit, _pose.intersect(origin,dir,limit))
+	return limit
+
+# Display only. A remote player's body must never become a local TargetBot
+# or be passed to the offline damage path. The server makes its own choice.
+func sync_opponents(others: Dictionary, remotes: Dictionary = {}) -> void:
+	_remotes = remotes
+	_centers.clear()
+	for id: int in others:
+		var state: Dictionary = others[id]
+		var offset := _pose.chest_offset(state)
+		_centers[id] = offset if remotes.has(id) else state.pos + offset
+	if not _centers.has(_remote_slot): _remote_slot = -1
+
+func _scan_online(gun: String, rig: PlayerCameraRig, audio: TacticalAudio, space: PhysicsDirectSpaceState3D) -> void:
+	var cam := rig.camera
+	var forward := -cam.global_basis.z
+	_assist.begin(space, gun, rig.ads_blend, rig.shot_origin(), cam.global_position, forward, forward.cross(Vector3.UP).normalized())
+	for id: int in _centers:
+		var p: Vector3 = _centers[id]
+		if _remotes.has(id):
+			var remote := _remotes[id] as Node3D
+			if not is_instance_valid(remote) or remote.is_queued_for_deletion(): continue
+			p += remote.global_position
+		_assist.consider(id,p)
+	if _assist.index > 0 and _assist.index != _remote_slot and audio:
+		audio.play("smart_lock", -10.5, 1.0, 0.03)
+	target = null
+	_remote_slot = _assist.index
+	point = _assist.point
+	distance = _assist.distance if _remote_slot > 0 else 0.0
 
 func scan(
 	gun_id: String,
@@ -36,6 +82,9 @@ func scan(
 	var space: PhysicsDirectSpaceState3D = body.get_world_3d().direct_space_state
 	if tree == null or space == null:
 		clear()
+		return
+	if not _centers.is_empty():
+		_scan_online(gun_id,cam_rig,audio,space)
 		return
 
 	var max_range := WeaponSpecs.smart_range(gun_id)

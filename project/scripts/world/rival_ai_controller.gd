@@ -9,6 +9,8 @@ const Wind = preload("res://scripts/world/wind_chant.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
 const Rival = preload("res://scripts/characters/arena_rival.gd")
 
+signal fired(slot: int, position: Vector3)
+
 var _grid: AStarGrid2D
 var _zone: Zone
 var _nav_origin := Vector2.ZERO
@@ -295,6 +297,7 @@ func _fire(
 	var heavy := WeaponSpecs.is_ai_heavy(bot.weapon_id)
 	bot.cooldown = randf_range(0.75, 1.12) if heavy else randf_range(0.20, 0.36)
 	bot.recoil = 0.65
+	fired.emit(bot.slot, bot.global_position)
 	bot.rig.fired(bot.weapon_id)
 	var tip := bot.rig.weapon.to_global(WeaponSpecs.get_gun_spec(bot.weapon_id).muzzle_offset)
 	var muzzle := tip if _clear(space, from, tip) else from

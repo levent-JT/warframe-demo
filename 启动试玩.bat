@@ -19,7 +19,7 @@ if /i "%~1"=="--local-server" goto :localserver
 start "" "%GODOT_GUI%" --path "%~dp0project"
 exit /b 0
 :localserver
-echo [WARGAME] 本机跑酷房间 127.0.0.1  UDP 24570
+echo [WARGAME] 本机混战房间 127.0.0.1  UDP 24570
 echo 看到 ready 后请另开启动试玩，关闭此窗口即可停服。
 "%GODOT_CONSOLE%" --path "%~dp0project" --headless --audio-driver Dummy --script res://scripts/network/server.gd -- --bind=127.0.0.1
 if not errorlevel 1 exit /b 0

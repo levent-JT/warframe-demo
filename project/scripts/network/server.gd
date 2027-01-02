@@ -6,6 +6,8 @@ const Solids = preload("res://scripts/world/maps/city_solids.gd")
 const Runner = preload("res://scripts/network/server_runner.gd")
 const Wind = preload("res://scripts/world/wind_chant.gd")
 const Zone = preload("res://scripts/world/safe_zone.gd")
+const Battle = preload("res://scripts/network/server_match.gd")
+var _battle: Battle
 var wind: Wind
 var zone: Zone
 var _host := ENetConnection.new()
@@ -53,6 +55,7 @@ func _drop(peer: ENetPacketPeer) -> void:
 	_seen.erase(peer)
 	if _actors.has(peer):
 		var actor: Runner = _actors[peer]
+		_battle.remove(actor.slot)
 		_actors.erase(peer)
 		var left := Wire.appearance(actor.slot)
 		for other: ENetPacketPeer in _actors:
@@ -63,6 +66,7 @@ func _drop(peer: ENetPacketPeer) -> void:
 		if _actors.is_empty():
 			wind = null
 			zone = null
+			_battle = null
 		print("Left ", actor.slot, " | players ", _actors.size())
 		actor.queue_free()
 
@@ -84,8 +88,11 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 		if _actors.is_empty():
 			wind = Wind.new()
 			zone = Zone.new()
+			_battle = Battle.new()
+			_battle.broadcast.connect(_broadcast)
 		actor.setup(_id, b, _spawn(actor), _silent)
 		actor.motor.wind = wind
+		_battle.add(actor)
 		# Two short messages per existing peer, once per join. No catalog
 		# lookup here; the dedicated server doesn't need any client skins.
 		var joined := Wire.appearance(actor.slot, actor.profile)
@@ -95,8 +102,14 @@ func _receive(peer: ENetPacketPeer, channel: int, b: PackedByteArray) -> void:
 			other.send(0, joined, ENetPacketPeer.FLAG_RELIABLE)
 			peer.send(0, Wire.appearance(runner.slot, runner.profile), ENetPacketPeer.FLAG_RELIABLE)
 		_actors[peer] = actor
+		_battle.recent(peer,_tick)
 		_seen[peer] = _tick
 		print("Joined ", _id, " | players ", _actors.size())
+
+func _broadcast(data: PackedByteArray) -> void:
+	for peer: ENetPacketPeer in _actors:
+		if peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
+			peer.send(0, data, ENetPacketPeer.FLAG_RELIABLE)
 
 func _physics_process(dt: float) -> bool:
 	if not _listening: return false
@@ -120,10 +133,7 @@ func _physics_process(dt: float) -> bool:
 	zone.advance(dt)
 	wind.advance(dt, _city.get_world_3d().direct_space_state, zone)
 	var actors := _actors.values()
-	for actor: Runner in actors:
-		var fell := actor.simulate(dt)
-		if zone.damage(actor.vitals, actor.position, dt) or fell:
-			actor.respawn(_spawn(actor))
+	_battle.step(_tick, dt, actors, zone, _spawn)
 	var packet := Wire.snapshot(_tick, actors, wind, zone)
 	for peer: ENetPacketPeer in _actors:
 		if peer.get_state() != ENetPacketPeer.STATE_CONNECTED: continue
