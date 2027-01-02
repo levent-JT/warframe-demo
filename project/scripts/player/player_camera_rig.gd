@@ -5,6 +5,7 @@ extends RefCounted
 # damped harmonic landing dip spring, anti-nausea camera banking, and render-clock position interpolation.
 
 const STAND_EYE_HEIGHT := 1.62
+const PITCH_LIMIT := 1.51
 const CROUCH_EYE_HEIGHT := 0.86
 const THIRD_PERSON_SLIDE_EYE := 1.18
 const THIRD_PERSON_CROUCH_EYE := 1.08
@@ -201,7 +202,7 @@ func apply_mouse_motion(rel: Vector2, locomotion: String, selected_gun: String, 
 	# Pulling mouse DOWN eats active recoil climb first, so releasing trigger NEVER snaps crosshair into floor!
 	if dpitch < 0.0 and absorb_recoil.is_valid():
 		dpitch = float(absorb_recoil.call(dpitch))
-	pitch = clampf(pitch + dpitch, -1.51, 1.51)
+	pitch = clampf(pitch + dpitch, -PITCH_LIMIT, PITCH_LIMIT)
 
 func add_fov_kick(amount: float) -> void:
 	# Additive clamped FOV kick so chained parkour combos (Slide -> BJ -> DJ -> Air Roll) feel palpably cumulative!

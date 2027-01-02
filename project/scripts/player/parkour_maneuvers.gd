@@ -33,6 +33,8 @@ var bullet_jump_timer: float = 0.0
 var hard_land_timer: float = 0.0
 var ground_jump_grace: float = 0.0
 const LINK_TIME := 0.056
+const GROUND_LOFT_LIMIT := 0.52
+const ZENITH_BLEND_START := deg_to_rad(80.0)
 var chain_window := 0.0
 var _link_left := 0.0
 var _link_velocity := Vector3.ZERO
@@ -148,9 +150,9 @@ func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: V
 		# Deep look-down at feet (-45°..-75°) launches vertically upward!
 		var angle := lerpf(atan(_config.bullet_jump_loft), PI * 0.5, smoothstep(0.68, 1.24, -_cam_rig.pitch))
 		dir = _cam_rig.get_horizontal_forward() * cos(angle) + Vector3.UP * sin(angle)
-	elif was_on_ground and dir.y < 0.52:
+	elif was_on_ground and dir.y < GROUND_LOFT_LIMIT:
 		# Smooth aerodynamic loft when launching level on ground
-		var loft := 1.0 - smoothstep(0.05, 0.52, dir.y)
+		var loft := 1.0 - smoothstep(0.05, GROUND_LOFT_LIMIT, dir.y)
 		dir.y += _config.bullet_jump_loft * loft
 		dir = dir.normalized()
 	elif not was_on_ground and dir.y > -0.25 and dir.y < 0.45:
@@ -159,16 +161,27 @@ func perform_bullet_jump(was_on_ground: bool, h_speed: float, push_off_normal: V
 		dir.y += _config.bullet_jump_loft * 0.72 * loft
 		dir = dir.normalized()
 
+	# The camera stops short of the zenith. Ease the last few degrees into
+	# a straight ascent, keeping any required wall push-off intact.
+	if _cam_rig.pitch > ZENITH_BLEND_START and push_off_normal.is_zero_approx():
+		dir = dir.slerp(Vector3.UP, smoothstep(ZENITH_BLEND_START, PlayerCameraRig.PITCH_LIMIT, _cam_rig.pitch))
+
 	var bonus: float = maxf(0.0, h_speed - _config.walk_speed) * _config.bullet_jump_momentum_inherit
 	var launch_speed: float = minf(_config.bullet_jump_max_speed, _config.bullet_jump_speed + bonus)
-	_body.velocity = dir * launch_speed
+	var launch := dir * launch_speed
+	if dir.y > GROUND_LOFT_LIMIT:
+		# Fade out inherited lift above the ground-loft range. Looking all
+		# the way up and jumping at one's feet reach the same height.
+		var vertical := _config.vertical_bullet_jump_speed(_body.get_physics_process_delta_time())
+		launch.y = lerpf(launch.y, vertical * dir.y, smoothstep(GROUND_LOFT_LIMIT, 1.0, dir.y))
+	_body.velocity = launch
 
 	_cam_rig.add_fov_kick(_config.bullet_jump_fov_kick)
 	_cam_rig.add_dip_impulse(-1.15)
 	_cam_rig.set_pitch_offset(-0.013)
 	_cam_rig.add_screen_shake(0.24)
 	_audio.play_motion("bullet_jump", _body.global_position, 1.0 + clampf(bonus / 18.0, 0.0, 0.12))
-	bullet_jump_fx.emit(_body.global_position, dir)
+	bullet_jump_fx.emit(_body.global_position, launch.normalized())
 
 func perform_ground_jump() -> void:
 	_cancel_cb.call("JUMP")
@@ -261,7 +274,11 @@ func perform_double_jump(wish_dir: Vector3, h_speed: float) -> void:
 	var linked := chain_window > 0.0
 	var min_boost := _body.velocity.y + 3.2 * sqrt(_config.mobility)
 	var base_vy := _config.double_jump_up_speed + maxf(0.0, _body.velocity.y) * (0.24 if linked else 0.25)
-	var vy := minf(19.5 * sqrt(_config.mobility), maxf(base_vy, min_boost if _body.velocity.y > 0.0 else base_vy))
+	# A steep bullet jump can already exceed the ordinary double-jump cap.
+	# Keep the follow-up impulse when chaining out of that launch.
+	var vy := maxf(base_vy, min_boost)
+	if not linked:
+		vy = minf(19.5 * sqrt(_config.mobility), vy)
 	var speed := 0.0
 	if not wish_dir.is_zero_approx():
 		speed = maxf(h_speed, _config.sprint_speed * 1.12) if linked else maxf(h_speed * _config.double_jump_preserve_ratio, _config.sprint_speed * 1.08)
@@ -338,8 +355,6 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 			speed = maxf(h_speed * 0.96, _config.roll_speed)
 	else:
 		var floor_speed := _config.roll_speed * (1.04 if (linked or glide_roll) else 0.94)
-		var boost := _config.roll_air_boost * (1.15 if glide_roll else 0.92)
-		var cap := _config.bullet_jump_max_speed + (2.4 * _config.mobility if glide_roll else 1.6 * _config.mobility)
 		if roll_kind == "BACKFLIP":
 			# Warframe Aerial Backflip: decisively arrests forward overshoot and flips backward!
 			speed = _config.roll_backflip_speed
@@ -352,7 +367,12 @@ func perform_roll(wish_dir: Vector3, grounded: bool, h_speed: float, aim_held: b
 			if glide_roll:
 				vy = clampf(vy, 0.5, 2.2)
 		else:
-			speed = minf(cap, maxf(floor_speed, h_speed + boost))
+			# Only add speed up to the roll limit. An early roll can still
+			# redirect a faster launch without braking it to that limit.
+			var boost := _config.roll_air_boost * (1.15 if glide_roll else 0.92)
+			var allowance := (2.4 if glide_roll else 1.6) * _config.mobility
+			var boosted := minf(h_speed + boost, _config.bullet_jump_speed + allowance)
+			speed = clampf(maxf(h_speed, boosted), floor_speed, _config.bullet_jump_max_speed + allowance)
 		if glide_roll and roll_kind == "GLIDE_ROLL":
 			# Warframe Glide-Roll: arrests fast fall / damps excessive rise and launches flat horizontally!
 			vy = clampf(vy, 1.15, 2.6)

@@ -79,7 +79,7 @@ func select_body(hero: String) -> void:
 	sprint = SPRINT[Profiles.BY_HERO.get(hero, Profiles.YOUTH)]
 
 static func _sprint_blend(speed: float) -> float:
-	return smoothstep(6.2, 9.0, speed)
+	return smoothstep(6.2, ParkourConfig.DEFAULT_SPRINT_SPEED, speed)
 
 func landing_scale() -> float:
 	return lerpf(1., sprint.landing, _sprint_blend(_speed))

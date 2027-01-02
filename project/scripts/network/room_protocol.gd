@@ -10,7 +10,8 @@ const HealthShield = preload("res://scripts/core/health_shield_component.gd")
 const Files = preload("res://scripts/core/cosmetic_files.gd")
 const WIND_SIZE := 16
 const WIND_FLAG := 0x80
-const VERSION := 5
+# v6 shares v5's layout. Reject the previous prediction rules before play.
+const VERSION := 6
 const MAX_HELLO := 7 + 4 * (1 + 48)
 const PORT := 24570
 const RATE := 32

@@ -19,12 +19,13 @@ var bullet_jump_fov_kick := 6.8
 var auto_sprint: bool = false
 
 # Warframe Conclave Mobility & Survivability Trade-off:
-# Gear tiers retain their HP budgets. Movement formulas keep their 1.0 speed
-# reference, so the new balanced tier also slows down walking and sprinting.
+# Sprint and vertical bullet jump are calibrated at the balanced tier.
 const MOBILITY_MIN := 0.6
 const MOBILITY_MAX := 1.2
 const MOBILITY_STEP := 0.1
 const DEFAULT_MOBILITY := 0.9
+const DEFAULT_SPRINT_SPEED := 8.0
+const DEFAULT_VERTICAL_BULLET_JUMP_HEIGHT := 10.0
 const BASE_HEALTH := 100.0
 const BASE_SHIELD := 100.0
 const HEALTH_PER_TENTH_MOBILITY := 25.0
@@ -64,7 +65,7 @@ var air_drag: float = 0.16
 var walk_speed: float:
 	get: return 6.2 * (1.0 + (mobility - 1.0) * 0.25)
 var sprint_speed: float:
-	get: return 9.6 * (1.0 + (mobility - 1.0) * 0.35)
+	get: return DEFAULT_SPRINT_SPEED * (1.0 + (mobility - DEFAULT_MOBILITY) * 0.35)
 var crouch_speed: float:
 	get: return 3.8 * (1.0 + (mobility - 1.0) * 0.25)
 var ground_accel: float = 25.0
@@ -96,18 +97,24 @@ var double_jump_up_speed: float:
 var double_jump_preserve_ratio: float = 0.99
 var bullet_jump_speed: float:
 	get: return 21.0 * mobility
-var bullet_jump_momentum_inherit: float = 0.28
+var bullet_jump_momentum_inherit: float = 0.24
 var bullet_jump_max_speed: float:
 	get: return 27.5 * mobility
 var bullet_jump_loft: float = 0.285
 # Warframe Bullet Jump internal re-trigger cooldown (prevents floor/ramp/ceiling BJ spam while keeping normal chains effortless).
 var bullet_jump_cooldown: float = 0.45
 
+func vertical_bullet_jump_speed(dt: float) -> float:
+	# AirControlSolver applies gravity before the first displacement. Offset
+	# half a step so the 32 Hz and 240 Hz trajectories reach the same apex.
+	var speed := sqrt(2.0 * gravity * DEFAULT_VERTICAL_BULLET_JUMP_HEIGHT)
+	return speed * (mobility / DEFAULT_MOBILITY) + 0.5 * gravity * dt
+
 # Roll / Backflip (Backspring) / Side Roll (Sidespring) — exact WF timings & once-per-air-phase rule
 var roll_speed: float:
-	get: return 17.6 * mobility
+	get: return 17.0 * mobility
 var roll_air_boost: float:
-	get: return 5.8 * mobility
+	get: return 2.2 * mobility
 var roll_backflip_speed: float:
 	get: return 13.6 * mobility
 var roll_backflip_up_speed: float:
